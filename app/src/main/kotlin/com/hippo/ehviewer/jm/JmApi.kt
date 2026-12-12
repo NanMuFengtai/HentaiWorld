@@ -224,6 +224,25 @@ object JmApi {
         return primitive.content.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * 丢掉接口里的占位条目。
+     *
+     * 禁漫会在正常列表里塞广告位：`id` 是 0（或空串）、`name` 是个短串、没有封面。
+     * 官方客户端拿它们当广告，我们直接丢掉——不丢的话列表里就是一排占位图，
+     * 点进去是「JM0 / 0 页」的空页（12-12 用户截图报的就是这个）。
+     */
+    internal fun Page.withoutPlaceholders(): Page {
+        val valid = content.filter { item -> item.albumId > 0 && !item.isPlaceholder() }
+        return if (valid.size == content.size) this else copy(content = valid)
+    }
+
+    /**
+     * 占位条目的判据（12-12 实测）：`image` 和 `author` 都是空串、`name` 是短串、id 却有效。
+     * 这种条目 `/album` 接口返回空（页面是「JM0 / 0 页」），封面 404 变成占位图。
+     * 真实作品极少两者同时为空；只有其中之一为空时仍然保留——那种卡还能看。
+     */
+    internal fun AlbumItem.isPlaceholder(): Boolean = image.isBlank() && author.isBlank()
+
     /** 列表 / 分类 / 搜索。 */
     suspend fun list(page: Int, category: String = CATEGORY_ALL, order: String = "mr", query: String = ""): Page {
         val params = mutableMapOf("page" to "$page")
@@ -231,12 +250,23 @@ object JmApi {
             // 禁漫对单个字符的关键词直接回 total=0（J、S、雲 实测都是），必须加通配符才搜得到
             params["search_query"] = if (query.length == 1) "*$query*" else query
             params["o"] = order
-            return jmJson.decodeFromString(getJson("/search", params))
+            return decodeList("search", jmJson.decodeFromString<Page>(getJson("/search", params)))
         }
         if (category.isNotEmpty()) params["c"] = category
         params["order"] = ""
         params["o"] = order
-        return jmJson.decodeFromString(getJson("/categories/filter", params))
+        return decodeList("filter", jmJson.decodeFromString<Page>(getJson("/categories/filter", params)))
+    }
+
+    /** 解码 + 丢占位 + 打一行日志（判据只看 JM-LIST 那行，不用再点进去猜）。 */
+    private fun decodeList(tag: String, page: Page): Page {
+        val cleaned = page.withoutPlaceholders()
+        com.hippo.ehviewer.util.AppLog.i(
+            "JM-LIST",
+            "src=$tag raw=${page.content.size} kept=${cleaned.content.size} " +
+                "head=${page.content.take(4).joinToString { "${it.id}|${it.name}|img=${it.image}|au=${it.author}|cat=${it.category.title}" }}",
+        )
+        return cleaned
     }
 
     suspend fun album(albumId: Long): Album = jmJson.decodeFromString(getJson("/album", mapOf("id" to "$albumId")))
