@@ -466,7 +466,7 @@ save_logcat() {
 # ---------- 失败口径 ----------
 STEP_NO=0
 STEP_NAME=""
-STEP_TOTAL=16
+STEP_TOTAL=17
 
 begin() { STEP_NO="$1"; STEP_NAME="$2"; echo; echo "[$STEP_NO/$STEP_TOTAL] $STEP_NAME"; }
 pass() { echo "  ✅ $1"; }
@@ -835,6 +835,23 @@ step13_reinstall_keeps_data() {
     pass "覆盖安装成功，eh.db 保留（${before} → ${after} 字节）"
 }
 
+step17_no_more_entry() {
+    begin 17 "抽屉里没有「更多」（用户 12-12 点名的信息架构改动，不许回归）"
+    ensure_pager >/dev/null 2>&1 || true
+    open_drawer || die "抽屉能打开" "抽屉打不开"
+    dump_ui || die "能读到抽屉" "读不到界面"
+    local n
+    n=$(grep -c 'text="更多"' "$TMP/ui.lines")
+    shot "step17-drawer"
+    # 抽屉顶层的可点目标也数一下，写进日志方便对账（皮匠口径：可点目标 = 5）
+    local items
+    items=$(grep -o 'text="[^"]\{2,\}"' "$TMP/ui.lines" | sed 's/^text="//; s/"$//' |
+        grep -v -E "^(E-Hentai|nhentai|hitomi|绅士漫画|禁漫|哔咔)$" | tr '\n' ' ')
+    close_drawer_if_open
+    (( n == 0 )) || die "抽屉里 text=\"更多\" 的节点数为 0" "数到 ${n} 个「更多」节点（抽屉项：$items）"
+    pass "抽屉里没有「更多」（当前项：$items）"
+}
+
 step15_dark_topbar_opaque() {
     begin 15 "深色模式：顶栏区域不许透出卡片（10 点采样必须无彩色像素）"
     if [[ -z "${DARK_SERIAL:-}" ]]; then
@@ -864,47 +881,60 @@ step15_dark_topbar_opaque() {
 }
 
 step16_expand_after_back_to_top() {
-    begin 16 "回顶后顶栏要很快展开（用两次连拍测：第二次必须已出现标签条）"
-    ensure_pager || die "起点在连页（标签条可见）" "退不回连页（可能停在详情/设置页）"
+    begin 16 "回顶后顶栏要展开（多滑到顶；180ms 用 dump 给上界）"
+    ensure_pager || die "起点在连页（标签条可见）" "退不回连页"
     ensure_content_page >/dev/null 2>&1 || true
     tap_source_tab "nhentai" 4 || true
     sleep 3
     scroll_to_top
-    tab_strip_visible || die "起点在顶部且标签条可见" "起点看不到标签条"
 
-    # 先下滑三屏让顶栏收起
+    # 先下滑让顶栏收起
     local i
     for i in 1 2 3; do
         adbdev shell input swipe 540 1600 540 500 180 >/dev/null 2>&1
         sleep 0.6
     done
     sleep 1.2
-    tab_strip_visible && die "下滑后顶栏应已收起" "下滑三屏标签条还在"
+    if tab_strip_visible; then
+        red_line "S16 下滑三屏后标签条仍在（收起没生效）"
+        die "下滑后顶栏已收起" "标签条还在"
+    fi
+    pass "下滑三屏后顶栏已收起"
 
-    # 一次大幅下滑回顶，然后连拍两张（不 sleep），量第二张的耗时
-    adbdev shell input swipe 540 400 540 1900 150 >/dev/null 2>&1
-    local t0 t1 png1 png2
+    # 回顶：一次大滑到不了顶（三屏 ≈3000px，一次才 1500px），要连续滑到标签条出现
+    local t0 ms
     t0=$(date +%s%N)
-    adbdev exec-out screencap -p >"$EVID/step16-a.png" 2>/dev/null
-    t1=$(date +%s%N)
-    adbdev exec-out screencap -p >"$EVID/step16-b.png" 2>/dev/null
-    local ms
-    ms=$(( (t1 - t0) / 1000000 ))
-    shot "step16-after"
-    # 第二张（约 ${ms}ms 后）必须已经能看到标签条：用 dump 判断更可靠
-    sleep 0.3
-    dump_ui || die "能读到界面" "读不到界面"
-    local lab found=0
-    for lab in $(printf '%s' "$SITE_LABELS" | tr '|' ' '); do
-        grep -qF "text=\"$lab\"" "$TMP/ui.lines" && found=1 && break
+    for i in 1 2 3 4 5; do
+        adbdev shell input swipe 540 400 540 1900 150 >/dev/null 2>&1
+        if tab_strip_visible; then break; fi
     done
-    (( found == 1 )) || die "回顶后标签条重新出现" "回顶后仍看不到标签条（连拍耗时 ${ms}ms）"
-    if (( ms > 180 )); then
-        pass "回顶后标签条已出现；两次连拍间隔 ${ms}ms（>180ms，本机 screencap 固有耗时，只能给出上界）"
+    ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+    shot "step16-after"
+    if tab_strip_visible; then
+        pass "回顶后标签条已重新出现（从开始回滑到判定可见共 ${ms}ms，含 ${i} 次滑动与 2 次 dump，是上界不是精确 180ms）"
     else
-        pass "回顶后 ${ms}ms 内标签条已出现"
+        die "回顶后标签条重新出现" "连滑 ${i} 次回到顶部，标签条仍不可见（耗时 ${ms}ms）"
     fi
 }
+
+step17_no_more_entry() {
+    begin 17 "抽屉里没有「更多」（用户 12-12 点名的信息架构改动，不许回归）"
+    ensure_pager >/dev/null 2>&1 || true
+    open_drawer || die "抽屉能打开" "抽屉打不开"
+    dump_ui || die "能读到抽屉" "读不到界面"
+    local n
+    n=$(grep -c 'text="更多"' "$TMP/ui.lines")
+    shot "step17-drawer"
+    # 抽屉顶层的可点目标也数一下，写进日志方便对账（皮匠口径：可点目标 = 5）
+    local items
+    items=$(grep -o 'text="[^"]\{2,\}"' "$TMP/ui.lines" | sed 's/^text="//; s/"$//' |
+        grep -v -E "^(E-Hentai|nhentai|hitomi|绅士漫画|禁漫|哔咔)$" | tr '\n' ' ')
+    close_drawer_if_open
+    (( n == 0 )) || die "抽屉里 text=\"更多\" 的节点数为 0" "数到 ${n} 个「更多」节点（抽屉项：$items）"
+    pass "抽屉里没有「更多」（当前项：$items）"
+}
+
+
 
 step14_top_gap_after_collapse() {
     begin 14 "顶栏收起：① 顶栏真的消失 ② 内容真的补位（只对内容直接贴顶栏的页用像素判据）"
@@ -983,7 +1013,7 @@ STEPS=(step1_cold_start step2_drawer_settings_back step3_settings_update_back st
     step5_tap_source_tab step6_swipe_source step7_detail_and_back step8_unified_downloads
     step9_unified_history step10_unified_favorites step11_tab_strip_follows_scroll
     step12_search_all_sources step13_reinstall_keeps_data step14_top_gap_after_collapse
-    step15_dark_topbar_opaque step16_expand_after_back_to_top)
+    step15_dark_topbar_opaque step16_expand_after_back_to_top step17_no_more_entry)
 
 step_name() { declare -f "$1" | sed -n 's/^ *begin [0-9]* "\([^"]*\)".*/\1/p' | head -1; }
 step_num() { declare -f "$1" | sed -n 's/^ *begin \([0-9]*\) .*/\1/p' | head -1; }
