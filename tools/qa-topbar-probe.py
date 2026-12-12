@@ -97,6 +97,35 @@ def cmd_band(args):
     return 0 if (colorful == 0 and far == 0) else 1
 
 
+def cmd_point(args):
+    png, x, y = args[0], int(args[1]), int(args[2])
+    tol = 40
+    want = None
+    for i, a in enumerate(args):
+        if a == "--want":
+            h = args[i + 1]
+            want = tuple(int(h[j:j + 2], 16) for j in (0, 2, 4))
+        if a == "--tol":
+            tol = int(args[i + 1])
+    img = Image.open(png).convert("RGB")
+    px = img.load()
+    # 取中心 7x7 的均值，单点会被抗锯齿坑
+    r = g = b = n = 0
+    for dx in range(-3, 4):
+        for dy in range(-3, 4):
+            xx, yy = x + dx, y + dy
+            if 0 <= xx < img.width and 0 <= yy < img.height:
+                c = px[xx, yy]
+                r += c[0]; g += c[1]; b += c[2]; n += 1
+    c = (r // n, g // n, b // n)
+    print("COLOR=%02x%02x%02x" % c)
+    if want is not None:
+        d = dist(c, want)
+        print("DIST=%d" % d)
+        return 0 if d <= tol else 1
+    return 0
+
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__)
@@ -107,6 +136,8 @@ def main():
         return cmd_gap(args)
     if cmd == "band":
         return cmd_band(args)
+    if cmd == "point":
+        return cmd_point(args)
     print("unknown cmd", cmd)
     return 2
 

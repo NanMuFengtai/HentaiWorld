@@ -466,7 +466,7 @@ save_logcat() {
 # ---------- 失败口径 ----------
 STEP_NO=0
 STEP_NAME=""
-STEP_TOTAL=17
+STEP_TOTAL=18
 
 begin() { STEP_NO="$1"; STEP_NAME="$2"; echo; echo "[$STEP_NO/$STEP_TOTAL] $STEP_NAME"; }
 pass() { echo "  ✅ $1"; }
@@ -835,6 +835,72 @@ step13_reinstall_keeps_data() {
     pass "覆盖安装成功，eh.db 保留（${before} → ${after} 字节）"
 }
 
+step18_entry_hides_on_scroll() {
+    begin 18 "左下角抽屉按钮：滚动时隐藏、回顶后回来"
+    ensure_pager || die "起点在连页" "退不回连页"
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    sleep 1.2
+
+    local c bx by
+    dump_ui || die "能读到界面" "读不到界面"
+    c=$(grep -F 'content-desc="打开导航菜单"' "$TMP/ui.lines" |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk 'NR==1 { printf "%d %d", ($1+$3)/2, ($2+$4)/2 }')
+    [[ -n "$c" ]] || die "顶部能看到抽屉按钮" "找不到 content-desc=\"打开导航菜单\""
+    bx=${c% *}; by=${c#* }
+
+    # 只比较「同一位置在不同状态下」的颜色，不假设按钮一定是某个固定色值
+    # （实测按钮渲染成 #603145，不是文档里写的 #F986B1，可能叠了 alpha）
+    adbdev exec-out screencap -p >"$EVID/step18-top.png" 2>/dev/null
+    local top_rgb
+    top_rgb=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" point "$EVID/step18-top.png" "$bx" "$by" 2>/dev/null |
+        tr -d '\r' | sed -n 's/^COLOR=//p')
+    [[ -n "$top_rgb" ]] || die "顶部能取到按钮颜色" "取色失败"
+    pass "顶部按钮颜色 #$top_rgb（位置 $bx,$by）"
+
+    adbdev shell input swipe 540 1600 540 700 200 >/dev/null 2>&1
+    sleep 1.5
+    adbdev exec-out screencap -p >"$EVID/step18-scrolled.png" 2>/dev/null
+    local hide_rgb
+    hide_rgb=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" point "$EVID/step18-scrolled.png" "$bx" "$by" 2>/dev/null |
+        tr -d '\r' | sed -n 's/^COLOR=//p')
+    local d1
+    d1=$(PYTHONIOENCODING=utf-8 "$PY" - "$top_rgb" "$hide_rgb" <<'EOF'
+import sys
+a=sys.argv[1]; b=sys.argv[2]
+va=[int(a[i:i+2],16) for i in (0,2,4)]; vb=[int(b[i:i+2],16) for i in (0,2,4)]
+print(sum(abs(x-y) for x,y in zip(va,vb)))
+EOF
+)
+    if [[ -n "$d1" ]] && (( d1 < 60 )); then
+        red_line "S18 下滑后按钮仍在原位（颜色与顶部几乎一致：#$top_rgb vs #$hide_rgb，差 $d1）"
+    else
+        pass "下滑后按钮已隐藏（#$top_rgb → #$hide_rgb，差 ${d1:-?}）"
+    fi
+
+    scroll_to_top
+    sleep 1.5
+    adbdev exec-out screencap -p >"$EVID/step18-backtop.png" 2>/dev/null
+    local back_rgb
+    back_rgb=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" point "$EVID/step18-backtop.png" "$bx" "$by" 2>/dev/null |
+        tr -d '\r' | sed -n 's/^COLOR=//p')
+    local d2
+    d2=$(PYTHONIOENCODING=utf-8 "$PY" - "$top_rgb" "$back_rgb" <<'EOF'
+import sys
+a=sys.argv[1]; b=sys.argv[2]
+va=[int(a[i:i+2],16) for i in (0,2,4)]; vb=[int(b[i:i+2],16) for i in (0,2,4)]
+print(sum(abs(x-y) for x,y in zip(va,vb)))
+EOF
+)
+    if [[ -n "$d2" ]] && (( d2 > 40 )); then
+        red_line "S18 回顶后按钮没回来（#$top_rgb vs #$back_rgb，差 $d2）"
+    else
+        pass "回顶后按钮已回来（#$back_rgb，与顶部差 ${d2:-?}）"
+    fi
+    (( ${#RED_LINES[@]} == 0 )) || die "按钮滚动隐藏、回顶回来" "见上"
+}
+
 step17_no_more_entry() {
     begin 17 "抽屉里没有「更多」（用户 12-12 点名的信息架构改动，不许回归）"
     ensure_pager >/dev/null 2>&1 || true
@@ -1013,7 +1079,8 @@ STEPS=(step1_cold_start step2_drawer_settings_back step3_settings_update_back st
     step5_tap_source_tab step6_swipe_source step7_detail_and_back step8_unified_downloads
     step9_unified_history step10_unified_favorites step11_tab_strip_follows_scroll
     step12_search_all_sources step13_reinstall_keeps_data step14_top_gap_after_collapse
-    step15_dark_topbar_opaque step16_expand_after_back_to_top step17_no_more_entry)
+    step15_dark_topbar_opaque step16_expand_after_back_to_top step17_no_more_entry
+    step18_entry_hides_on_scroll)
 
 step_name() { declare -f "$1" | sed -n 's/^ *begin [0-9]* "\([^"]*\)".*/\1/p' | head -1; }
 step_num() { declare -f "$1" | sed -n 's/^ *begin \([0-9]*\) .*/\1/p' | head -1; }
