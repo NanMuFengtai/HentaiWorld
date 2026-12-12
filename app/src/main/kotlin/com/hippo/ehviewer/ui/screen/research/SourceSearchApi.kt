@@ -196,6 +196,29 @@ fun sourceErrorText(source: ResearchSource, error: Throwable): String = when (so
 
 private const val SEARCH_PAGE_SIZE = 25
 
+/**
+ * 把搜索页的筛选翻译成 [ListUrlBuilder] 的字段。
+ *
+ * 单独抽出来是为了能单测：`build()` 会去读 Android 全局设置（域名/登录态），
+ * 纯 JVM 测试里跑不了；而「UI 的值有没有落到字段上」正是最容易出错的一段。
+ * 字段 → URL 参数（`f_cats` / `f_srdd` / `f_spf` / `f_spt` / `f_sto`）由既有的
+ * [ListUrlBuilder] 负责，那个每个列表页都在用。
+ */
+internal fun ehSearchUrlBuilder(text: String, filter: SearchFilter?): ListUrlBuilder = ListUrlBuilder(
+    mode = MODE_NORMAL,
+    keyword = text,
+    category = SearchFilterOptions.ehCategoryMask(filter?.categories.orEmpty()),
+    language = SearchFilterOptions.ehLanguageIndex(filter?.language),
+    minRating = filter?.minStars ?: -1,
+    pageFrom = filter?.pagesFrom ?: -1,
+    pageTo = filter?.pagesTo ?: -1,
+    // 「浏览已删除的画廊」在 E 站就是 advanced search 的 f_sto
+    advanceSearch = if (filter?.includeDeleted == true) AdvanceTable.STO else -1,
+)
+
+/** E 站搜索 URL 的唯一拼装点（真机 logcat 里有 `EH url=` 一行可对）。 */
+internal fun ehSearchUrl(text: String, filter: SearchFilter?): String = ehSearchUrlBuilder(text, filter).build()
+
 private fun defaultHandlers(): Map<ResearchSource, SourceSearchHandler> = mapOf(
     ResearchSource.EH to EhSearchHandler,
     ResearchSource.NHENTAI to NhentaiSearchHandler,
@@ -212,17 +235,10 @@ private object EhSearchHandler : SourceSearchHandler {
         filter: SearchFilter?,
     ): SourceSearchPage {
         // 翻页时直接用上一页给的 URL（E 站的分页状态在 URL 里，重建会丢 seek/prev/next）
-        val url = nextUrl ?: ListUrlBuilder(
-            mode = MODE_NORMAL,
-            keyword = mapping.text,
-            category = SearchFilterOptions.ehCategoryMask(filter?.categories.orEmpty()),
-            language = SearchFilterOptions.ehLanguageIndex(filter?.language),
-            minRating = filter?.minStars ?: -1,
-            pageFrom = filter?.pagesFrom ?: -1,
-            pageTo = filter?.pagesTo ?: -1,
-            // 「浏览已删除的画廊」在 E 站就是 advanced search 的 f_sto
-            advanceSearch = if (filter?.includeDeleted == true) AdvanceTable.STO else -1,
-        ).build()
+        val url = nextUrl ?: ehSearchUrl(mapping.text, filter).also {
+            // 一行日志把真正发出去的 URL 打出来：以后问「筛选传没传」不用再翻代码
+            AppLog.i("SourceSearch", "EH url=$it")
+        }
         val result = EhEngine.getGalleryList(url)
         val items = result.galleryInfoList.map { info ->
             ResearchItem(

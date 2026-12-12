@@ -1,0 +1,192 @@
+﻿--------- beginning of main
+12-13 02:04:37.472 D/TaplEvents( 1077): TIS / TouchInteractionService.onInputEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=540.0, y[0]=85.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=830471, downTime=830471, deviceId=-1, source=0x1002, displayId=0, eventId=-934406673 }
+12-13 02:04:37.476 D/TaplEvents( 1077): TIS / TouchInteractionService.onInputEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=540.0, y[0]=85.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=830471, downTime=830471, deviceId=-1, source=0x1002, displayId=0, eventId=-856291614 }
+12-13 02:04:37.482 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:207c3c21: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-13 02:04:37.483 I/ImeTracker(  559): com.nmft.hentaiworld.app.debug:207c3c21: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-13 02:04:37.483 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:3b9a09c8: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-13 02:04:37.484 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:3b9a09c8: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+12-13 02:04:37.486 I/GoogleInputMethodService( 1347): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.nmft.hentaiworld.app.debug fieldId=0 fieldName=null extras=null}, true)
+12-13 02:04:37.486 I/GoogleInputMethodService( 1347): GoogleInputMethodService.shouldHideHeaderOnInitialState():4008 ShouldHideHeaderOnInitialState = false
+12-13 02:04:37.486 I/GoogleInputMethodService( 1347): GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 2, unlocked = true
+12-13 02:04:37.486 W/SessionManager( 1347): SessionManager.beginSession():53 Try to begin an already begun session [INPUT_SESSION], end it first
+12-13 02:04:37.487 I/HardKeyTracker( 1347): HardKeyTracker.registerKeySequence():62 Register key sequence hox{callback=eac@424d905, lastModifier=0, keyCodes=[57, 57], actions=[1, 0]}
+12-13 02:04:37.487 I/HardKeyTracker( 1347): HardKeyTracker.registerKeySequence():62 Register key sequence hox{callback=eac@be24468, lastModifier=0, keyCodes=[58, 58], actions=[1, 0]}
+12-13 02:04:37.492 I/GoogleInputMethodService( 1347): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x8001(Normal) imeOptions=0x2000003 privateImeOptions=null actionName=SEARCH actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.nmft.hentaiworld.app.debug fieldId=-1 fieldName=null extras=Bundle[mParcelledData.dataSize=404]}, true)
+12-13 02:04:37.492 I/GoogleInputMethodService( 1347): GoogleInputMethodService.shouldHideHeaderOnInitialState():4008 ShouldHideHeaderOnInitialState = false
+12-13 02:04:37.492 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:70c3fd59: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT_BY_INSETS_API
+12-13 02:04:37.492 D/InsetsController( 4694): show(ime(), fromIme=false)
+12-13 02:04:37.493 I/GoogleInputMethodService( 1347): GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 2, unlocked = true
+12-13 02:04:37.493 W/SessionManager( 1347): SessionManager.beginSession():53 Try to begin an already begun session [INPUT_SESSION], end it first
+12-13 02:04:37.493 D/InputMethodManager( 4694): showSoftInput() view=androidx.compose.ui.platform.AndroidComposeView{47ff71e VFED..... .F....ID 0,0-1080,2400 aid=1073741824} flags=0 reason=SHOW_SOFT_INPUT_BY_INSETS_API
+--------- beginning of system
+12-13 02:04:37.494 W/ProcessStats(  559): Tracking association SourceState{c3d0349 system/1000 BFgs #4984} whose proc state 4 is better than process ProcessState{b0c8624 com.google.android.inputmethod.latin/10145 pkg=com.google.android.inputmethod.latin} proc state 6 (27 skipped)
+12-13 02:04:37.495 I/GoogleInputMethodService( 1347): GoogleInputMethodService.onStartInputView():1995 onStartInputView(EditorInfo{inputType=0x8001(Normal) imeOptions=0x2000003 privateImeOptions=null actionName=SEARCH actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.nmft.hentaiworld.app.debug fieldId=-1 fieldName=null extras=Bundle[{android.support.text.emoji.emojiCompat_metadataVersion=11, androidx.core.view.inputmethod.EditorInfoCompat.STYLUS_HANDWRITING_ENABLED=true, android.support.text.emoji.emojiCompat_replaceAll=false}]}, false)
+12-13 02:04:37.495 I/GoogleInputMethodService( 1347): GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 2, unlocked = true
+12-13 02:04:37.495 I/DeviceModeUtil( 1347): DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-13 02:04:37.495 W/ModuleManager( 1347): ModuleManager.loadModule():450 Module erj is not available
+12-13 02:04:37.511 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:6b4bde2b: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-13 02:04:37.511 D/InputMethodManager( 4694): showSoftInput() view=androidx.compose.ui.platform.AndroidComposeView{47ff71e VFED..... .F...... 0,0-1080,2400 aid=1073741824} flags=0 reason=SHOW_SOFT_INPUT
+12-13 02:04:37.520 I/KeyboardViewUtil( 1347): KeyboardViewUtil.getKeyboardHeightRatio():189 systemKeyboardHeightRatio:1.000000; userKeyboardHeightRatio:1.000000.
+12-13 02:04:37.520 I/AndroidIME( 1347): AbstractIme.onActivate():86 LatinIme.onActivate() : EditorInfo = inputType=0x8001(Normal) imeOptions=0x2000003 privateImeOptions=null actionName=SEARCH actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.nmft.hentaiworld.app.debug fieldId=-1 fieldName=null extras=Bundle[{android.support.text.emoji.emojiCompat_metadataVersion=11, androidx.core.view.inputmethod.EditorInfoCompat.STYLUS_HANDWRITING_ENABLED=true, android.support.text.emoji.emojiCompat_replaceAll=false}], IncognitoMode = false, DeviceLocked = false
+12-13 02:04:37.522 I/Delight5Facilitator( 1347): Delight5Facilitator.initializeForIme():777 initializeForIme() : Locale = [en_US], layout = qwerty
+12-13 02:04:37.523 I/VoiceInputManagerWrapper( 1347): VoiceInputManagerWrapper.cancelShutdown():55 cancelShutdown()
+12-13 02:04:37.523 I/VoiceInputManagerWrapper( 1347): VoiceInputManagerWrapper.syncLanguagePacks():67 syncLanguagePacks()
+12-13 02:04:37.524 I/SpeechFactory( 1347): SpeechRecognitionFactory.maybeScheduleAutoPackDownloadForFallback():205 maybeScheduleAutoPackDownloadForFallback()
+12-13 02:04:37.524 I/FallbackOnDeviceRecognitionProvider( 1347): FallbackOnDeviceRecognitionProvider.maybeScheduleAutoPackDownload():195 maybeScheduleAutoPackDownload() for language tag en-US
+12-13 02:04:37.524 I/LatinIme( 1347): LatinIme.updateEnableInlineSuggestionsOnDecoderSideFlags():1003 inline flag updated to:false
+12-13 02:04:37.529 I/KeyboardWrapper( 1347): KeyboardWrapper.consumeEvent():275 Skip consuming an event as current keyboard is deactivated (state=0, keyboard existence=true)
+12-13 02:04:37.536 I/KeyboardViewUtil( 1347): KeyboardViewUtil.calculateMaxKeyboardBodyHeight():40 leave 354 height for app when screen height:2400, header height:116 and isFullscreenMode:false, so the max keyboard body height is:1930
+12-13 02:04:37.536 I/DeviceModeUtil( 1347): DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-13 02:04:37.537 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3483 setKeyboardViewShown() : type = HEADER, shownType = SHOW_OPTIONAL
+12-13 02:04:37.537 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3530 setKeyboardViewShown() : shouldShow = true
+12-13 02:04:37.537 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3483 setKeyboardViewShown() : type = BODY, shownType = SHOW_MANDATORY
+12-13 02:04:37.537 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3530 setKeyboardViewShown() : shouldShow = true
+12-13 02:04:37.537 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3483 setKeyboardViewShown() : type = FLOATING_CANDIDATES, shownType = HIDE
+12-13 02:04:37.537 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3530 setKeyboardViewShown() : shouldShow = false
+12-13 02:04:37.538 I/KeyboardViewUtil( 1347): KeyboardViewUtil.calculateMaxKeyboardBodyHeight():40 leave 354 height for app when screen height:2400, header height:116 and isFullscreenMode:false, so the max keyboard body height is:1930
+12-13 02:04:37.538 I/DeviceModeUtil( 1347): DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-13 02:04:37.539 I/DeviceModeUtil( 1347): DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-13 02:04:37.539 I/KeyboardModeManager( 1347): KeyboardModeManager.setInputView():364 setInputView() : supportsOneHandedMode=true
+12-13 02:04:37.539 I/NormalModeController( 1347): NormalModeController.getKeyboardBodyViewHolderPaddingBottom():116 currentPrimeKeyboardType:SOFT systemPaddingBottom:-1
+12-13 02:04:37.539 I/AndroidIME( 1347): KeyboardViewManager.updateKeyboardBodyViewHolderPaddingBottom():604 Set finalPaddingBottom = 0 while keyboardBottomGapFromScreen = 0; navigationHeight = 0
+12-13 02:04:37.539 I/NormalModeController( 1347): NormalModeController.getKeyboardBodyViewHolderPaddingBottom():116 currentPrimeKeyboardType:SOFT systemPaddingBottom:-1
+12-13 02:04:37.540 I/AndroidIME( 1347): KeyboardViewManager.updateKeyboardBodyViewHolderPaddingBottom():604 Set finalPaddingBottom = 0 while keyboardBottomGapFromScreen = 0; navigationHeight = 0
+12-13 02:04:37.540 I/KeyboardModeManager( 1347): KeyboardModeManager.setInputView():356 setInputView() : entry=hwn{languageTag=en-US, variant=qwerty, hasLocalizedResources=true, conditionCacheKey=_device=phone_device_size=default_enable_adaptive_text_editing=true_enable_inline_suggestions_on_client_side=false_enable_large_tablet_batch_1=false_enable_large_tablet_batch_2=false_enable_more_candidates_view_for_multilingual=false_enable_nav_redesign=false_enable_number_row=false_enable_preemptive_decode=true_enable_secondary_symbols=false_expressions=normal_four_or_more_letter_rows=false_keyboard_mode=normal_language=en-US_orientation=portrait_physical_keyboard=qwerty_show_secondary_digits=true_show_suggestions=true_split_with_duplicate_keys=true_variant=qwerty, imeDef.stringId=ime_english_united_states, imeDef.className=com.google.android.apps.inputmethod.libs.latin5.LatinIme, imeDef.languageTag=en-US}
+12-13 02:04:37.542 I/VoiceImeExtension( 1347): VoiceImeExtension.shouldStartVoiceInputAutomatically():383 No private IME option set to start voice input.
+12-13 02:04:37.547 D/BoundBrokerSvc( 5340): onBind: Intent { act=com.google.firebase.dynamiclinks.service.START pkg=com.google.android.gms }
+12-13 02:04:37.547 D/BoundBrokerSvc( 5340): Loading bound service for intent: Intent { act=com.google.firebase.dynamiclinks.service.START pkg=com.google.android.gms }
+12-13 02:04:37.550 D/CoreBackPreview(  559): Window{3752f8d u0 com.nmft.hentaiworld.app.debug/com.hippo.ehviewer.ui.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@a072975, mPriority=0, mIsAnimationCallback=false}
+12-13 02:04:37.583 D/InsetsController( 4694): show(ime(), fromIme=true)
+12-13 02:04:37.583 I/NormalModeController( 1347): NormalModeController.getKeyboardBodyViewHolderPaddingBottom():116 currentPrimeKeyboardType:SOFT systemPaddingBottom:-1
+12-13 02:04:37.583 I/Delight5Decoder( 1347): Delight5DecoderWrapper.setKeyboardLayout():457 setKeyboardLayout()
+12-13 02:04:37.585 D/InsetsController( 4694): show(ime(), fromIme=true)
+12-13 02:04:37.586 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:6b4bde2b: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+12-13 02:04:37.600 D/BoundBrokerSvc( 5340): onBind: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-13 02:04:37.600 D/BoundBrokerSvc( 5340): Loading bound service for intent: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-13 02:04:37.604 D/BoundBrokerSvc( 5340): onUnbind: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-13 02:04:37.607 D/BoundBrokerSvc( 5340): onBind: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-13 02:04:37.607 D/BoundBrokerSvc( 5340): Loading bound service for intent: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-13 02:04:37.613 D/BoundBrokerSvc( 5340): onUnbind: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-13 02:04:37.733 W/TooltipLifecycleManager( 1347): TooltipLifecycleManager.dismissTooltips():159 Tooltip with id spell_check_add_to_dictionary not found in tooltipManager.
+12-13 02:04:37.910 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:70c3fd59: onShown
+12-13 02:04:37.975 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33354, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.975 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33362, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.975 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33370, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.975 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33378, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.975 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33386, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33394, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33402, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33410, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33418, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33426, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33434, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33442, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33450, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33458, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33466, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.976 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33474, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.977 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33482, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.977 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 66, 33490, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.977 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33498, 0, CUJ=J<IME_INSETS_ANIMATION::0@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:37.977 V/PerfettoTrigger( 4694): Not triggering com.android.telemetry.interaction-jank-monitor-69 - not enough time since last trigger
+12-13 02:04:38.462 D/EGL_emulation( 4694): app_time_stats: avg=44.85ms min=4.83ms max=430.79ms count=24
+12-13 02:04:38.488 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3483 setKeyboardViewShown() : type = HEADER, shownType = SHOW_MANDATORY_WITH_ANIMATION
+12-13 02:04:38.488 I/GoogleInputMethodService( 1347): GoogleInputMethodService.setKeyboardViewShown():3530 setKeyboardViewShown() : shouldShow = true
+12-13 02:04:38.654 W/TooltipLifecycleManager( 1347): TooltipLifecycleManager.dismissTooltips():159 Tooltip with id spell_check_add_to_dictionary not found in tooltipManager.
+12-13 02:04:39.116 D/TaplEvents( 1077): TIS / TouchInteractionService.onInputEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=980.0, y[0]=85.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=832115, downTime=832115, deviceId=-1, source=0x1002, displayId=0, eventId=-553005792 }
+12-13 02:04:39.119 D/TaplEvents( 1077): TIS / TouchInteractionService.onInputEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=980.0, y[0]=85.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=832115, downTime=832115, deviceId=-1, source=0x1002, displayId=0, eventId=-813232748 }
+12-13 02:04:39.122 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:a0d6f020: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-13 02:04:39.123 D/audioserver(  428): FGS Logger Transaction failed
+12-13 02:04:39.123 D/audioserver(  428): -129
+12-13 02:04:39.123 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:1f26d533: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-13 02:04:39.124 D/AudioFlinger(  428): mixer(0x7f12ba3cc930) throttle end: throttle time(37)
+12-13 02:04:39.126 I/GoogleInputMethodService( 1347): GoogleInputMethodService.onFinishInputView():2241 
+12-13 02:04:39.126 W/TooltipLifecycleManager( 1347): TooltipLifecycleManager.dismissTooltips():159 Tooltip with id spell_check_add_to_dictionary not found in tooltipManager.
+12-13 02:04:39.128 I/InputBundle( 1347): InputBundle.consumeEvent():923 Skip consuming an event as keyboard status is 0
+12-13 02:04:39.128 I/KeyboardWrapper( 1347): KeyboardWrapper.consumeEvent():275 Skip consuming an event as current keyboard is deactivated (state=0, keyboard existence=true)
+12-13 02:04:39.128 I/VoiceInputManagerWrapper( 1347): VoiceInputManagerWrapper.shutdown():77 shutdown()
+12-13 02:04:39.128 I/AndroidIME( 1347): AbstractIme.onDeactivate():207 LatinIme.onDeactivate()
+12-13 02:04:39.129 W/ModuleManager( 1347): ModuleManager.loadModule():450 Module jjj is not available
+12-13 02:04:39.132 I/GoogleInputMethodService( 1347): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.nmft.hentaiworld.app.debug fieldId=0 fieldName=null extras=null}, true)
+12-13 02:04:39.132 I/GoogleInputMethodService( 1347): GoogleInputMethodService.shouldHideHeaderOnInitialState():4008 ShouldHideHeaderOnInitialState = false
+12-13 02:04:39.132 I/GoogleInputMethodService( 1347): GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 2, unlocked = true
+12-13 02:04:39.132 W/SessionManager( 1347): SessionManager.beginSession():53 Try to begin an already begun session [INPUT_SESSION], end it first
+12-13 02:04:39.147 D/EGL_emulation( 1347): app_time_stats: avg=392.14ms min=18.04ms max=947.87ms count=4
+12-13 02:04:39.153 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:1f26d533: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+12-13 02:04:39.153 W/WindowOnBackDispatcher( 4694): sendCancelIfRunning: isInProgress=falsecallback=ImeCallback=ImeOnBackInvokedCallback@137983841 Callback=android.window.IOnBackInvokedCallback$Stub$Proxy@8008f58
+12-13 02:04:39.154 D/CoreBackPreview(  559): Window{3752f8d u0 com.nmft.hentaiworld.app.debug/com.hippo.ehviewer.ui.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@6e4b76b, mPriority=0, mIsAnimationCallback=true}
+12-13 02:04:39.192 D/StrictMode( 4694): StrictMode policy violation: android.os.strictmode.LeakedClosableViolation: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks. Callsite: InsetsSourceControl
+12-13 02:04:39.192 D/StrictMode( 4694): 	at android.os.StrictMode$AndroidCloseGuardReporter.report(StrictMode.java:1999)
+12-13 02:04:39.192 D/StrictMode( 4694): 	at dalvik.system.CloseGuard.warnIfOpen(CloseGuard.java:338)
+12-13 02:04:39.192 D/StrictMode( 4694): 	at android.view.SurfaceControl.finalize(SurfaceControl.java:1466)
+12-13 02:04:39.192 D/StrictMode( 4694): 	at java.lang.Daemons$FinalizerDaemon.doFinalize(Daemons.java:339)
+12-13 02:04:39.192 D/StrictMode( 4694): 	at java.lang.Daemons$FinalizerDaemon.processReference(Daemons.java:324)
+12-13 02:04:39.192 D/StrictMode( 4694): 	at java.lang.Daemons$FinalizerDaemon.runInternal(Daemons.java:300)
+12-13 02:04:39.192 D/StrictMode( 4694): 	at java.lang.Daemons$Daemon.run(Daemons.java:145)
+12-13 02:04:39.192 D/StrictMode( 4694): 	at java.lang.Thread.run(Thread.java:1012)
+12-13 02:04:39.284 D/audioserver(  428): FGS Logger Transaction failed
+12-13 02:04:39.284 D/audioserver(  428): -129
+12-13 02:04:39.391 I/SourceSearch( 4694): fetch EH page=0 sort=- lang=chinese cats=1
+12-13 02:04:39.403 I/SourceSearch( 4694): EH url=https://e-hentai.org?f_cats=1021&f_search=language%3Achinese+love&advsearch=1&f_sto=on&f_srdd=4&f_spf=100&f_spt=500
+12-13 02:04:39.405 D/BiometricService(  559): canAuthenticate: User=0, Caller=0, Authenticators=33023
+12-13 02:04:39.406 D/BiometricService/PreAuthInfo(  559): Package: com.nmft.hentaiworld.app.debug Sensor ID: 4 Modality: 8 Status: 7
+12-13 02:04:39.406 D/BiometricService/PreAuthInfo(  559): Package: com.nmft.hentaiworld.app.debug Sensor ID: 0 Modality: 2 Status: 7
+12-13 02:04:39.406 D/BiometricService/PreAuthInfo(  559): getCanAuthenticateInternal Modality: 8 AuthenticatorStatus: 7
+12-13 02:04:39.406 D/AuthService(  559): canAuthenticate, userId: 0, callingUserId: 0, authenticators: 33023, result: 11
+12-13 02:04:39.410 D/EhRequest( 4694): https://e-hentai.org?f_cats=1021&f_search=language%3Achinese+love&advsearch=1&f_sto=on&f_srdd=4&f_spf=100&f_spt=500
+12-13 02:04:39.472 D/EGL_emulation( 4694): app_time_stats: avg=49.68ms min=3.70ms max=443.32ms count=19
+12-13 02:04:39.529 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:e9d7b4bf: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-13 02:04:39.529 I/ImeTracker(  559): com.nmft.hentaiworld.app.debug:e9d7b4bf: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-13 02:04:39.530 I/ImeTracker( 4694): com.nmft.hentaiworld.app.debug:a0d6f020: onHidden
+12-13 02:04:39.578 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33637, 0, CUJ=J<IME_INSETS_ANIMATION::1@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:39.578 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33652, 0, CUJ=J<IME_INSETS_ANIMATION::1@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:39.579 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33660, 0, CUJ=J<IME_INSETS_ANIMATION::1@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:39.579 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33775, 0, CUJ=J<IME_INSETS_ANIMATION::1@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:39.579 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 80, 33806, 0, CUJ=J<IME_INSETS_ANIMATION::1@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:39.579 W/FrameTracker( 4694): Missed App frame:UNKNOWN: 88, 33821, 0, CUJ=J<IME_INSETS_ANIMATION::1@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:39.579 W/FrameTracker( 4694): Missed SF frame:UNKNOWN: 88, 33821, 0, CUJ=J<IME_INSETS_ANIMATION::1@1@com.nmft.hentaiworld.app.debug>
+12-13 02:04:39.581 V/PerfettoTrigger( 4694): Not triggering com.android.telemetry.interaction-jank-monitor-69 - not enough time since last trigger
+12-13 02:04:40.483 I/SourceSearch( 4694): EH url=https://e-hentai.org?f_cats=1021&f_search=language%3Achinese+love&advsearch=1&f_sto=on&f_srdd=4&f_spf=100&f_spt=500
+12-13 02:04:40.483 D/EGL_emulation( 4694): app_time_stats: avg=10.79ms min=3.29ms max=44.32ms count=58
+12-13 02:04:40.487 D/EhRequest( 4694): https://e-hentai.org?f_cats=1021&f_search=language%3Achinese+love&advsearch=1&f_sto=on&f_srdd=4&f_spf=100&f_spt=500
+12-13 02:04:40.848 W/SourceResearch( 4694): EH fetch failed
+12-13 02:04:40.848 W/SourceResearch( 4694): com.hippo.ehviewer.client.exception.IpBannedException: This IP address has been temporarily banned due to an excessive request rate. This probably means you are using automated mirroring/harvesting software or share the IP address with someone who does. The ban expires in 14 hours and 8 minutes
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at com.hippo.ehviewer.client.EhEngineKt.rethrowExactly(EhEngine.kt:153)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at com.hippo.ehviewer.client.EhEngineKt.access$rethrowExactly(EhEngine.kt:1)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at com.hippo.ehviewer.client.EhEngine$getGalleryList$$inlined$fetchUsingAsByteBuffer$1.invokeSuspend(EhRequestBuilder.kt:121)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:124)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:586)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:798)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:717)
+12-13 02:04:40.848 W/SourceResearch( 4694): 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:704)
+12-13 02:04:41.089 D/StatusBarIconController(  765): ignoring old pipeline callback because the new wifi icon is enabled
+12-13 02:04:42.175 D/android.hardware.audio@7.1-impl.ranchu(  370): threadLoop: entering standby, frames: 2592704
+12-13 02:04:44.091 D/StatusBarIconController(  765): ignoring old pipeline callback because the new wifi icon is enabled
+12-13 02:04:44.154 E/A       ( 1760): disposing SearchServiceClient after timeout []
+12-13 02:04:44.322 D/StatusBarIconController(  765): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-13 02:04:49.136 I/ProtoXDBBufferWrapper( 1347): ProtoXDBBufferWrapper.flushToStorage():153 Flushed 6 data item(s) to storage.
+12-13 02:04:50.981 I/GmscoreIpa( 5340): Starting mediastore instant index [CONTEXT service_id=255 ]
+12-13 02:04:50.992 D/BoundBrokerSvc( 5340): onBind: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+12-13 02:04:50.992 D/BoundBrokerSvc( 5340): Loading bound service for intent: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+--------- beginning of kernel
+12-13 02:04:51.172 I/logd    (    0): logdr: UID=2000 GID=2000 PID=5876 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-13 02:04:52.652 D/BoundBrokerSvc( 5340): onUnbind: Intent { act=com.google.firebase.dynamiclinks.service.START pkg=com.google.android.gms }
+12-13 02:04:53.106 D/StatusBarIconController(  765): ignoring old pipeline callback because the new wifi icon is enabled
+12-13 02:04:53.886 D/WifiNl80211Manager(  559): Scan result ready event
+12-13 02:04:53.886 D/WifiNative(  559): Scan result ready event
+12-13 02:04:54.323 D/StatusBarIconController(  765): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-13 02:04:59.112 D/StatusBarIconController(  765): ignoring old pipeline callback because the new wifi icon is enabled
+12-13 02:04:59.128 I/VoiceInputManagerWrapper( 1347): VoiceInputManagerWrapper.shutdownVoiceInternal():95 shutdownVoiceInternal()
+12-13 02:05:00.029 I/AiAiEcho( 1433): Predicting[0]: 
+12-13 02:05:00.029 I/AiAiEcho( 1433): EchoTargets: 
+12-13 02:05:00.029 I/AiAiEcho( 1433): Filtered by AiAi flag check: 
+12-13 02:05:00.029 I/AiAiEcho( 1433): Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-13 02:05:00.030 I/AiAiEcho( 1433): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-13 02:05:00.031 D/EGL_emulation(  765): app_time_stats: avg=59997.50ms min=59997.50ms max=59997.50ms count=1
+12-13 02:05:00.041 W/PageIndicator(  765): Total number of pages invalid: 0. Assuming 1 page.
+12-13 02:05:02.715 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-13 02:05:04.323 D/StatusBarIconController(  765): ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-13 02:05:06.026 D/BoundBrokerSvc( 5340): onUnbind: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
