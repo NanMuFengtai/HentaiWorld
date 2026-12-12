@@ -183,6 +183,13 @@ private fun AddressStep(state: SyncWizardState, onChange: (SyncWizardState) -> U
                     .padding(vertical = 4.dp),
             )
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = DavAddress.HTTPS_ONLY_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = state.user,

@@ -3,6 +3,7 @@ package com.hippo.ehviewer.sync
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -61,6 +62,24 @@ class DavAddressTest {
     fun plainDavPathPasses() {
         assertNull(DavAddress.looksLikeWebPage("http://192.168.1.10:8080/dav"))
         assertNull(DavAddress.looksLikeWebPage("http://example.com:5005/"))
+    }
+
+    @Test
+    fun everyExampleIsHttps() {
+        // 正式包禁明文（base-config cleartextTrafficPermitted=false），示例里出现一条 http
+        // 就等于让用户照抄着往墙上撞——1.0.108 上就这么撞过，报的是平台原文。
+        DavAddress.examples.forEach { (name, example) ->
+            assertTrue("示例必须是 https：$name -> $example", example.startsWith("https://"))
+        }
+    }
+
+    @Test
+    fun wizardSaysHttpsOnly() {
+        val note = DavAddress.HTTPS_ONLY_NOTE
+        assertTrue(note, note.contains("https"))
+        assertTrue("要说清是安全策略：$note", note.contains("安全策略") || note.contains("明文"))
+        // 得给出路，不能只说「不行」
+        assertTrue("要告诉用户怎么办：$note", note.contains("启用") || note.contains("服务端"))
     }
 
     @Test
