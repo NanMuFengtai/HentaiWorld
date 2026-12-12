@@ -343,13 +343,15 @@ fun SearchBarScreen(
             // 折叠态只是一个入口按钮：点它进独立搜索页（目标/排序/历史都在那一页）
             Row(
                 modifier = pillModifier
+                    // 状态栏 inset 必须在 .height 之前：写在 height 之后会被当成节点内部的 padding，
+                    // 胶囊仍旧贴着屏幕顶端画，只有下半截露出来（用户 12-13 报的「搜索条被切一半」）。
+                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                     .widthIn(max = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(M3SearchBarMaxWidth))
                     .fillMaxWidth()
                     .height(SearchBarDefaults.InputFieldHeight)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable { onOpenSearchPage() }
-                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
