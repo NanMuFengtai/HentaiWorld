@@ -102,10 +102,32 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
     query: String = "",
     /** 只搜这一家（搜索页选单源时用），不进「全部源」聚合视图。 */
     only: Boolean = false,
-    /** 禁漫排序（mr/mv/mv_w/mv_m），其它源忽略。 */
-    order: String = "",
+    /** 搜索页选定的排序值（各源自己的口径，见 SearchFilterOptions.sortOf）。 */
+    sort: String = "",
+    /** E 站分类 key，逗号分隔。 */
+    categories: String = "",
+    /** 语言标签（chinese/japanese/…）。 */
+    language: String = "",
+    minStars: Int = 0,
+    pagesFrom: Int = 0,
+    pagesTo: Int = 0,
+    includeDeleted: Boolean = false,
     vm: SourceResearchViewModel = viewModel {
-        SourceResearchViewModel(researchSourceOfSiteKey(source), query, only, order)
+        val filter = SearchFilter(
+            target = source,
+            sort = sort.takeIf { it.isNotBlank() },
+            categories = categories.split(',').filter { it.isNotBlank() }.toSet(),
+            language = language.takeIf { it.isNotBlank() },
+            minStars = minStars.takeIf { it > 0 },
+            pagesFrom = pagesFrom.takeIf { it > 0 },
+            pagesTo = pagesTo.takeIf { it > 0 },
+            includeDeleted = includeDeleted,
+        )
+        val effective = filter.takeIf {
+            it.sort != null || it.categories.isNotEmpty() || it.language != null ||
+                it.minStars != null || it.pagesFrom != null || it.pagesTo != null || it.includeDeleted
+        }
+        SourceResearchViewModel(researchSourceOfSiteKey(source), query, only, effective)
     },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()

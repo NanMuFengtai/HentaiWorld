@@ -1,5 +1,10 @@
-package com.hippo.ehviewer.ui.screen.research
+﻿package com.hippo.ehviewer.ui.screen.research
 
+import com.ehviewer.core.model.GalleryInfo
+import com.ehviewer.core.model.SiteKey
+import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.jm.JmApi
+import com.hippo.ehviewer.nhentai.NhentaiApi
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
@@ -25,7 +30,7 @@ class SourceSearchApiTest {
         val maxInFlight = AtomicInteger()
         val handlers = ResearchSource.entries.associateWith { source ->
             object : SourceSearchHandler {
-                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage {
                     val now = inFlight.incrementAndGet()
                     maxInFlight.updateAndGet { current -> maxOf(current, now) }
                     delay(60)
@@ -47,7 +52,7 @@ class SourceSearchApiTest {
     fun oneSourceFailureKeepsOtherResults() = runBlocking {
         val handlers = ResearchSource.entries.associateWith { source -> echoHandler(source) }.toMutableMap()
         handlers[ResearchSource.NHENTAI] = object : SourceSearchHandler {
-            override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage = throw IOException("nhentai 挂了")
+            override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage = throw IOException("nhentai 挂了")
         }
 
         val outcomes = api(handlers).searchAll("猫", ResearchSource.EH)
@@ -65,7 +70,7 @@ class SourceSearchApiTest {
     fun allSourcesFailingDoesNotThrow() = runBlocking {
         val handlers = ResearchSource.entries.associateWith { source ->
             object : SourceSearchHandler {
-                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage = throw IOException("$source 挂了")
+                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage = throw IOException("$source 挂了")
             }
         }
 
@@ -94,7 +99,7 @@ class SourceSearchApiTest {
         val attempts = AtomicInteger()
         val handlers = mapOf(
             ResearchSource.EH to object : SourceSearchHandler {
-                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage {
                     if (attempts.incrementAndGet() == 1) throw IOException("509")
                     return SourceSearchPage(ResearchSource.EH, listOf(item(ResearchSource.EH, "7")), hasMore = false)
                 }
@@ -112,7 +117,7 @@ class SourceSearchApiTest {
         val attempts = AtomicInteger()
         val handlers = mapOf(
             ResearchSource.EH to object : SourceSearchHandler {
-                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage {
                     attempts.incrementAndGet()
                     throw IOException("还是 509")
                 }
@@ -129,7 +134,7 @@ class SourceSearchApiTest {
     fun outcomeItemsFallBackToEmptyWhenFailed() = runBlocking {
         val handlers = mapOf(
             ResearchSource.HITOMI to object : SourceSearchHandler {
-                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage = throw IOException("挂了")
+                override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage = throw IOException("挂了")
             },
         )
 
@@ -147,7 +152,7 @@ class SourceSearchApiTest {
     ) = SourceSearchApi(handlers, ehParallelism = ehParallelism, retryDelayMs = retryDelayMs, timeoutMs = timeoutMs)
 
     private fun echoHandler(source: ResearchSource, id: String = "1"): SourceSearchHandler = object : SourceSearchHandler {
-        override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage = SourceSearchPage(source, listOf(item(source, id)), hasMore = false)
+        override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage = SourceSearchPage(source, listOf(item(source, id)), hasMore = false)
     }
 
     private fun item(source: ResearchSource, id: String) = ResearchItem(
@@ -168,7 +173,7 @@ class SourceSearchApiTest {
         val handlers = ResearchSource.entries.associateWith { source ->
             if (source == ResearchSource.EH) {
                 object : SourceSearchHandler {
-                    override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+                    override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?, filter: SearchFilter?): SourceSearchPage {
                         delay(500) // 远超下面的 50ms 超时
                         return SourceSearchPage(source, listOf(item(source, "slow")), hasMore = false)
                     }
@@ -237,5 +242,106 @@ class SourceSearchApiTest {
         val items = listOf(item(eh, "a"), item(eh, "b"), item(eh, "a"))
 
         assertEquals(listOf("eh:a", "eh:b"), dedupeSearchItems(items).map { it.key })
+    }
+
+    // ---------- 搜索页的排序/筛选（SearchFilter） ----------
+
+    @Test
+    fun jmOrdersCoverSevenSorts() {
+        assertEquals(7, JmApi.orders.size)
+        assertEquals(
+            listOf("mr", "mv", "mv_m", "mv_w", "mv_t", "mp", "tf"),
+            JmApi.orders.map { it.second },
+        )
+    }
+
+    @Test
+    fun nhentaiSearchSortsCoverFiveWindows() {
+        assertEquals(
+            listOf("date", "popular-today", "popular-week", "popular-month", "popular"),
+            NhentaiApi.searchSorts.map { it.second },
+        )
+    }
+
+    @Test
+    fun ehCategoryMaskCombinesSelectedBits() {
+        assertEquals(EhUtils.NONE, SearchFilterOptions.ehCategoryMask(emptySet()))
+        assertEquals(
+            EhUtils.MISC or EhUtils.MANGA,
+            SearchFilterOptions.ehCategoryMask(setOf("misc", "manga")),
+        )
+        // 不认识的 key 忽略，不要把掩码算坏
+        assertEquals(EhUtils.DOUJINSHI, SearchFilterOptions.ehCategoryMask(setOf("doujinshi", "nope")))
+    }
+
+    @Test
+    fun ehLanguageIndexMapsTagToSiteIndex() {
+        val expected = GalleryInfo.S_LANG_TAGS.indexOf("language:chinese")
+        assertEquals(expected, SearchFilterOptions.ehLanguageIndex("chinese"))
+        assertEquals(-1, SearchFilterOptions.ehLanguageIndex(null))
+        assertEquals(-1, SearchFilterOptions.ehLanguageIndex("klingon"))
+    }
+
+    @Test
+    fun sortOptionsOnlyExistWhereSitesSupportThem() {
+        assertTrue(SearchFilterOptions.sortOf(SiteKey.EH).isEmpty())
+        assertTrue(SearchFilterOptions.sortOf(SiteKey.HTMANGA).isEmpty())
+        assertEquals(7, SearchFilterOptions.sortOf(SiteKey.JM).size)
+        assertEquals(5, SearchFilterOptions.sortOf(SiteKey.NHENTAI).size)
+        assertEquals(
+            listOf("dd", "da", "ld", "vd"),
+            SearchFilterOptions.sortOf(SiteKey.PICACG).map { it.second },
+        )
+    }
+
+    @Test
+    fun fetchPagePassesFilterDownToHandler() = runBlocking {
+        var seen: SearchFilter? = null
+        val handler = object : SourceSearchHandler {
+            override suspend fun fetch(
+                mapping: MappedQuery,
+                page: Int,
+                nextUrl: String?,
+                filter: SearchFilter?,
+            ): SourceSearchPage {
+                seen = filter
+                return SourceSearchPage(ResearchSource.NHENTAI, listOf(item(ResearchSource.NHENTAI, "1")), false)
+            }
+        }
+
+        api(mapOf(ResearchSource.NHENTAI to handler)).fetchPage(
+            ResearchSource.NHENTAI,
+            mapping(),
+            page = 0,
+            filter = SearchFilter(target = SiteKey.NHENTAI, sort = "popular-week"),
+        )
+
+        assertEquals("popular-week", seen?.sort)
+    }
+
+    @Test
+    fun searchEntryUsesTargetAndFilterFromUi() = runBlocking {
+        var seenSort: String? = null
+        val handlers = mapOf(
+            ResearchSource.NHENTAI to object : SourceSearchHandler {
+                override suspend fun fetch(
+                    mapping: MappedQuery,
+                    page: Int,
+                    nextUrl: String?,
+                    filter: SearchFilter?,
+                ): SourceSearchPage {
+                    seenSort = filter?.sort
+                    return SourceSearchPage(ResearchSource.NHENTAI, emptyList(), hasMore = false)
+                }
+            },
+        )
+
+        // UI 只给 target + sort，不用知道 nhentai 的排序值长什么样
+        api(handlers).search(
+            SearchFilter(target = SiteKey.NHENTAI, sort = NhentaiApi.SORT_POPULAR_TODAY),
+            query = "love",
+        )
+
+        assertEquals("popular-today", seenSort)
     }
 }

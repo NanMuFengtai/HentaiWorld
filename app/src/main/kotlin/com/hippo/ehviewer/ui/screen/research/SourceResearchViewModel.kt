@@ -123,8 +123,8 @@ class SourceResearchViewModel(
     val query: String,
     /** 搜索页选了单源：只搜这一家，不铺开「全部源」。 */
     private val onlyOrigin: Boolean = false,
-    /** 禁漫排序（mr/mv/mv_w/mv_m），空串用默认「最新」。 */
-    private val jmOrder: String = "",
+    /** 搜索页带进来的排序/筛选：进页面就按它拉，不再等 UI 调 applyFilter。 */
+    initialFilter: SearchFilter? = null,
 ) : ViewModel() {
 
     var current by mutableStateOf(origin)
@@ -139,6 +139,26 @@ class SourceResearchViewModel(
 
     /** 禁漫那一段（见 [JmSearchState]）。 */
     val jm = JmSearchState()
+
+    /**
+     * 搜索页这边的排序/筛选（用户 12-13 要的那套「目标 → 排序/筛选」）。
+     *
+     * 只影响请求参数，不影响源的选择：选了哪个源由 [current] / [showAll] 决定。
+     * UI 改了筛选就调 [applyFilter]，这里会把已有结果清掉重拉，避免新旧参数混在一页里。
+     */
+    var filter by mutableStateOf<SearchFilter?>(initialFilter)
+        private set
+
+    /** 应用新的排序/筛选：全部已加载的段都重置，按新参数重拉。 */
+    fun applyFilter(newFilter: SearchFilter) {
+        filter = newFilter
+        if (showAll) {
+            ResearchSource.entries.forEach { load(it, reset = true) }
+            loadJm()
+        } else {
+            load(current, reset = true)
+        }
+    }
     private var jmJob: Job? = null
     private var lastSwitchAt = 0L
 
@@ -194,7 +214,7 @@ class SourceResearchViewModel(
                 val result = withIOContext {
                     com.hippo.ehviewer.jm.JmApi.list(
                         page = page,
-                        order = jmOrder.ifBlank { "mr" },
+                        order = filter?.sort?.takeIf { it.isNotBlank() } ?: com.hippo.ehviewer.jm.JmApi.ORDER_LATEST,
                         query = query,
                     )
                 }
@@ -311,7 +331,7 @@ class SourceResearchViewModel(
         val mapping = state.mapping ?: return
         val nextPage = if (reset) 0 else state.page + 1
         val nextUrl = if (reset) null else state.nextPageUrl()
-        val result = SourceSearchApi.default.fetchPage(source, mapping, nextPage, nextUrl)
+        val result = SourceSearchApi.default.fetchPage(source, mapping, nextPage, nextUrl, filter)
         state.apply(reset = reset, next = result.items, more = result.hasMore, url = result.nextUrl)
         AppLog.i(TAG, "$source page $nextPage loaded ${result.items.size} more=${result.hasMore}")
     }

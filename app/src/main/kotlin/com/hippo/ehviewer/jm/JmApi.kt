@@ -59,13 +59,30 @@ object JmApi {
         "3D" to "3D",
     )
 
-    /** 排序：o 参数。 */
+    /**
+     * 排序：`o` 参数。
+     *
+     * 七项与 PicaComic 的 `ComicsOrder` 一一对应（取值照抄它的枚举，别自己发明）：
+     * `mv_m` / `mv_w` / `mv_t` 三个榜单按 Pica 的注释「仅分类中有效」——
+     * 也就是不带分类时官方接口会退化成总排行，这是站点行为，不是我们拼错参数。
+     */
     val orders = listOf(
-        "最新" to "mr",
-        "熱门" to "mv",
-        "週榜" to "mv_w",
-        "月榜" to "mv_m",
+        "最新" to ORDER_LATEST,
+        "总排行" to ORDER_TOTAL_RANKING,
+        "月排行" to ORDER_MONTH_RANKING,
+        "周排行" to ORDER_WEEK_RANKING,
+        "日排行" to ORDER_DAY_RANKING,
+        "最多图片" to ORDER_MAX_PICTURES,
+        "最多喜欢" to ORDER_MAX_LIKES,
     )
+
+    const val ORDER_LATEST = "mr"
+    const val ORDER_TOTAL_RANKING = "mv"
+    const val ORDER_MONTH_RANKING = "mv_m"
+    const val ORDER_WEEK_RANKING = "mv_w"
+    const val ORDER_DAY_RANKING = "mv_t"
+    const val ORDER_MAX_PICTURES = "mp"
+    const val ORDER_MAX_LIKES = "tf"
 
     const val CATEGORY_ALL = ""
 

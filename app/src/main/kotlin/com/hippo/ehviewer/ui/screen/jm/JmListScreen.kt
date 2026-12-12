@@ -72,6 +72,8 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 fun AnimatedVisibilityScope.JmListScreen(
     navigator: DestinationsNavigator,
     query: String = "",
+    /** 搜索页带过来的排序（mr/mv/mv_w/mv_m/mv_t/mp/tf），空串用默认。 */
+    order: String = "",
     vm: JmListViewModel = viewModel { JmListViewModel() },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
@@ -92,12 +94,12 @@ fun AnimatedVisibilityScope.JmListScreen(
     LaunchedEffect(vm.loading) { if (!vm.loading) pullRefreshing = false }
 
     DrawerHandle(!searchBarExpanded)
-    // 从详情页点作者 / 标签进来时带着关键词，直接出搜索结果
-    LaunchedEffect(query) {
+    // 搜索页/详情页带进来的关键词与排序：一次生效，别拆两次调用（reload 有 loading 闸门）
+    LaunchedEffect(query, order) {
         JmAuth.load()
-        if (query.isNotBlank()) {
+        if (query.isNotBlank() || order.isNotBlank()) {
             searchFieldState.edit { replace(0, length, query) }
-            vm.search(query)
+            vm.applySearch(query, order)
         } else {
             vm.ensureLoaded()
         }

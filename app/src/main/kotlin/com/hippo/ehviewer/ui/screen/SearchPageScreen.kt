@@ -2,6 +2,7 @@ package com.hippo.ehviewer.ui.screen
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,8 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
+import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
+import com.hippo.ehviewer.ui.screen.research.SearchFilterOptions
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -69,13 +72,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 搜索页（照 PicaComic 的结构）：搜索框 → 目标（选源）→ 该源的排序 → 历史搜索 → 右下角提交。
+ * 搜索页（照 PicaComic 的结构）：搜索框 → 目标（选源）→ 该源的排序/筛选 → 历史搜索 → 右下角提交。
  *
  * 与旧的「搜索条下拉建议」的区别：旧的是边打边看建议，搜哪个源全靠默认；
  * 这里把「搜哪个源、按什么排序」放在手边，历史搜索点一下直接搜。
  *
- * 现在只有「禁漫」的排序真接了接口（`JmApi.orders`）；其余源的排序在渔夫把
- * `SearchFilter` 交过来之后逐源接上，没接的源**不显示排序行**，不给假按钮。
+ * 各源能提供哪些排序/语言/分类，统一从 [SearchFilterOptions] 取，页面里不另抄一份
+ * （渔夫 12-13 补的能力表就是这一份的唯一来源）。
  */
 @Destination<RootGraph>
 @Composable
@@ -83,7 +86,7 @@ fun AnimatedVisibilityScope.SearchPageScreen(
     navigator: DestinationsNavigator,
     initialQuery: String = "",
 ) = Screen(navigator) {
-    // 导航必须在主线程：写库那步自己 withContext(IO)，别让整个 scope 跑在 IO 上
+    // 导航必须在主线程：写库那步自己 withContext(IO)
     val scope = rememberCoroutineScope()
     val dao = searchDatabase.searchDao()
     val focusManager = LocalFocusManager.current
@@ -91,7 +94,13 @@ fun AnimatedVisibilityScope.SearchPageScreen(
 
     var query by remember { mutableStateOf(initialQuery) }
     var target by remember { mutableStateOf(SearchTarget.ALL) }
-    var jmOrder by remember { mutableStateOf(JmOrder.LATEST) }
+    var sort by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf("") }
+    var categories by remember { mutableStateOf(setOf<String>()) }
+    var minStars by remember { mutableStateOf(0) }
+    var pagesFrom by remember { mutableStateOf("") }
+    var pagesTo by remember { mutableStateOf("") }
+    var includeDeleted by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(emptyList<String>()) }
     var expandedHistory by remember { mutableStateOf(false) }
 
@@ -102,6 +111,19 @@ fun AnimatedVisibilityScope.SearchPageScreen(
     LaunchedEffect(Unit) {
         reloadHistory()
         if (initialQuery.isBlank()) runCatching { focusRequester.requestFocus() }
+    }
+
+    // 换目标就把这个源的筛选复位，免得把 E 站的分类带到禁漫那边
+    fun chooseTarget(newTarget: SearchTarget) {
+        if (newTarget == target) return
+        target = newTarget
+        sort = ""
+        language = ""
+        categories = emptySet()
+        minStars = 0
+        pagesFrom = ""
+        pagesTo = ""
+        includeDeleted = false
     }
 
     fun submit(text: String = query) {
@@ -120,18 +142,34 @@ fun AnimatedVisibilityScope.SearchPageScreen(
             val site = target.siteKey
             if (site == null) {
                 navigator.openUnifiedSearch(Sites.keyOf(Settings.contentSource.value), q)
+            } else if (site == SiteKey.JM) {
+                // 禁漫不在 ResearchSource 枚举里（那个枚举在 core，动它会牵 iOS），
+                // 单源搜索直接进它自己的列表页，查询词和排序都带过去。
+                navigator.navigate(
+                    JmListScreenDestination(query = q, order = sort.ifBlank { "" }),
+                )
             } else {
                 navigator.navigate(
                     SourceResearchScreenDestination(
                         source = site,
                         query = q,
                         only = true,
-                        order = if (site == SiteKey.JM) jmOrder.value else "",
+                        sort = sort,
+                        categories = categories.joinToString(","),
+                        language = language,
+                        minStars = minStars,
+                        pagesFrom = pagesFrom.toIntOrNull() ?: 0,
+                        pagesTo = pagesTo.toIntOrNull() ?: 0,
+                        includeDeleted = includeDeleted,
                     ),
                 )
             }
         }
     }
+
+    val siteKey = target.siteKey
+    val sorts = remember(siteKey) { siteKey?.let { SearchFilterOptions.sortOf(it) } ?: emptyList() }
+    val languages = remember(siteKey) { siteKey?.let { SearchFilterOptions.languagesOf(it) } ?: emptyList() }
 
     Scaffold(
         topBar = {
@@ -157,24 +195,57 @@ fun AnimatedVisibilityScope.SearchPageScreen(
         ) {
             item {
                 SectionTitle("目标")
-                TargetChips(target = target) { target = it }
+                TargetChips(target = target) { chooseTarget(it) }
             }
-            val sorts = target.sorts
             if (sorts.isNotEmpty()) {
                 item {
                     SectionTitle("排序")
+                    ChipRows(sorts, { sort == it }) { sort = if (sort == it) "" else it }
+                }
+            }
+            if (languages.isNotEmpty()) {
+                item {
+                    SectionTitle("语言")
+                    ChipRows(languages, { language == it }) { language = if (language == it) "" else it }
+                }
+            }
+            if (siteKey == SiteKey.EH) {
+                item {
+                    SectionTitle("高级选项")
+                    ChipRows(
+                        SearchFilterOptions.ehCategories.map { it.first to it.second },
+                        { it in categories },
+                    ) { key ->
+                        categories = if (key in categories) categories - key else categories + key
+                    }
+                }
+                item {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        sorts.forEach { order ->
-                            Chip(
-                                label = order.label,
-                                selected = jmOrder == order,
-                                onClick = { jmOrder = order },
-                                modifier = Modifier.weight(1f),
-                            )
+                        Text("最少星级", fontSize = 14.sp)
+                        Spacer(Modifier.width(12.dp))
+                        (1..5).forEach { star ->
+                            val selected = minStars == star
+                            Chip("$star", selected, Modifier.padding(end = 8.dp)) {
+                                minStars = if (selected) 0 else star
+                            }
                         }
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("页数", fontSize = 14.sp)
+                        Spacer(Modifier.width(12.dp))
+                        NumberBox(pagesFrom, { pagesFrom = it }, "从", Modifier.width(88.dp))
+                        Spacer(Modifier.width(8.dp))
+                        NumberBox(pagesTo, { pagesTo = it }, "到", Modifier.width(88.dp))
+                        Spacer(Modifier.weight(1f))
+                        Chip("浏览已删除", includeDeleted, Modifier) { includeDeleted = !includeDeleted }
                     }
                 }
             }
@@ -294,6 +365,56 @@ private fun SectionTitle(text: String) {
     )
 }
 
+/** 一排 chip 按 3 列切行（够用，且不引 FlowRow 的实验 API）。 */
+@Composable
+private fun ChipRows(
+    options: List<Pair<String, String>>,
+    isSelected: (String) -> Boolean,
+    onToggle: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        options.chunked(3).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { (label, value) ->
+                    Chip(
+                        label = label,
+                        selected = isSelected(value),
+                        modifier = Modifier.weight(1f),
+                    ) { onToggle(value) }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumberBox(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            Text(hint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = { text -> onChange(text.filter { it.isDigit() }.take(4)) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+        )
+    }
+}
+
 @Composable
 private fun TargetChips(target: SearchTarget, onSelect: (SearchTarget) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -306,9 +427,8 @@ private fun TargetChips(target: SearchTarget, onSelect: (SearchTarget) -> Unit) 
                     Chip(
                         label = item.label,
                         selected = target == item,
-                        onClick = { onSelect(item) },
                         modifier = Modifier.weight(1f),
-                    )
+                    ) { onSelect(item) }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -320,8 +440,8 @@ private fun TargetChips(target: SearchTarget, onSelect: (SearchTarget) -> Unit) 
 private fun Chip(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
     val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
     val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
@@ -331,7 +451,7 @@ private fun Chip(
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .clickable { onClick() }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -357,15 +477,4 @@ private enum class SearchTarget(val label: String, val siteKey: String?) {
     HTMANGA("绅士漫画", SiteKey.HTMANGA),
     PICACG("哔咔", SiteKey.PICACG),
     JM("禁漫", SiteKey.JM),
-    ;
-
-    /** 目前只有禁漫的排序真接进请求，其余源返回空——宁可不显示，也别给点了没反应的按钮。 */
-    val sorts: List<JmOrder> get() = if (this == JM) JmOrder.entries else emptyList()
-}
-
-private enum class JmOrder(val label: String, val value: String) {
-    LATEST("最新", "mr"),
-    HOT("热门", "mv"),
-    WEEK("周榜", "mv_w"),
-    MONTH("月榜", "mv_m"),
 }
