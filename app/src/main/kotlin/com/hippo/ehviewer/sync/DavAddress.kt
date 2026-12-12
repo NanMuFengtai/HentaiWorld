@@ -10,12 +10,28 @@ package com.hippo.ehviewer.sync
  * 抽成纯函数是因为这几条规则最容易被「顺手改一下」改坏，而且每条都对应一种真实服务端行为。
  */
 object DavAddress {
-    /** 常见服务的地址形态，给输入框做占位与示例。 */
+    /**
+     * 向导里那句「只收 https」的说明。
+     *
+     * 放常量而不是直接写在 Composable 里：这条和 [examples] 是一对契约
+     * （示例全 https + 明说不收 http），单测要能一起锁住，别哪天又被谁改回 http 示例。
+     */
+    const val HTTPS_ONLY_NOTE: String =
+        "正式版只接受 https（安全策略禁止明文流量）。局域网只能走 http 的，请在服务端启用 https 后再填地址。"
+
+    /**
+     * 常见服务的地址形态，给输入框做占位与示例。
+     *
+     * **全部是 https**：正式包 `cleartextTrafficPermitted=false`，填 http 一定连不上。
+     * 以前这里写的是 `http://192.168.1.10:8080/dav`，用户照抄 → 拿到一段平台原文
+     * 「CLEARTEXT communication … not permitted」，还以为是网络坏了（1.0.108 实测）。
+     * 群晖的 https WebDAV 默认端口是 5006（5005 是 http），所以示例给了 5006。
+     */
     val examples: List<Pair<String, String>> = listOf(
         "Nextcloud / ownCloud" to "https://example.com/remote.php/dav/files/用户名",
-        "群晖 WebDAV Server" to "http://example.com:5005/",
+        "群晖 WebDAV Server" to "https://example.com:5006/",
         "坚果云" to "https://dav.jianguoyun.com/dav/",
-        "本地 / 其他 WebDAV" to "http://192.168.1.10:8080/dav",
+        "本地 / 其他 WebDAV" to "https://192.168.1.10:5006/dav",
     )
 
     /**
