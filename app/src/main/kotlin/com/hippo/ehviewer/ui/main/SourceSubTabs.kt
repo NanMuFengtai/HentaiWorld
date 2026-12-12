@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hippo.ehviewer.R
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.ui.navItemsOf
@@ -34,6 +37,10 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
  * 滑到哪个源就显示哪个源的二级页，站主页不再重复列一遍（那就是当前这一页）。
  *
  * 绅士漫画只有一个主页、没有二级页，这一行整行不显示，不留空条。
+ *
+ * 尺寸按皮匠的规范（DRAWER-FINAL §5.2.1）：chip 视觉 32dp、行容器恒 40dp、
+ * 底距 8dp。行高恒定的原因：只有一个二级页的源（hitomi、禁漫）如果行变矮，
+ * 切源时下面列表会整体跳一下。
  */
 @Composable
 fun SourceSubTabStrip(
@@ -46,18 +53,20 @@ fun SourceSubTabStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .height(40.dp)
             .horizontalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         entries.forEach { entry ->
             Row(
                 modifier = Modifier
+                    .height(32.dp)
                     .clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                     .clickable { navigator.navigate(entry.direction) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -69,7 +78,8 @@ fun SourceSubTabStrip(
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = stringResource(id = entry.label),
-                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

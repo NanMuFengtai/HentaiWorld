@@ -3,6 +3,9 @@ package com.hippo.ehviewer.ui.main
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +66,7 @@ import com.hippo.ehviewer.ui.screen.picacg.PicacgListArgs
 import com.hippo.ehviewer.ui.screen.picacg.PicacgListScreen
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 标签条上六个源的顺序（也是 pager 的页序）：E → N → hitomi → 绅士 → 哔咔 → 禁漫。 */
@@ -188,6 +194,28 @@ fun SourcePager(
 
                 val drawerState = LocalNavDrawerState.current
 
+                // 入口按钮跟着滚动退场：往下滚时淡出并往下缘退 8dp，停 400ms 再回来
+                // （用户 12-12：大网格里它一直挂着会挡住最后一行封面边缘）。
+                var entryVisible by remember { mutableStateOf(true) }
+                LaunchedEffect(headerHidden) {
+                    if (headerHidden) {
+                        entryVisible = false
+                    } else {
+                        delay(400)
+                        entryVisible = true
+                    }
+                }
+                val entryAlpha by animateFloatAsState(
+                    targetValue = if (entryVisible) 1f else 0f,
+                    animationSpec = tween(150),
+                    label = "entryAlpha",
+                )
+                val entryOffset by animateDpAsState(
+                    targetValue = if (entryVisible) 0.dp else 8.dp,
+                    animationSpec = tween(150),
+                    label = "entryOffset",
+                )
+
                 // 左下角圆按钮：明确、好点、不占左上角（用户 12-12：入口别放左上角）。
                 // 放左边而不是右边：E 站列表页右下角有一组自己的 FabLayout（随机/刷新/跳页/末页），
                 // 两个叠在一起既点不准也难看；左边还正好是抽屉出来的那一侧。
@@ -198,12 +226,14 @@ fun SourcePager(
                             .align(Alignment.BottomStart)
                             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                             .padding(start = 16.dp, bottom = 16.dp)
+                            .offset(y = entryOffset)
+                            .alpha(entryAlpha)
                             .size(44.dp)
                             // 浮在列表上，给一点阴影，别让它看起来像贴在卡片上的色块
                             .shadow(6.dp, CircleShape)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer)
-                            .clickable {
+                            .clickable(enabled = entryVisible) {
                                 scope.launch { drawerState.open() }
                             },
                         contentAlignment = Alignment.Center,
