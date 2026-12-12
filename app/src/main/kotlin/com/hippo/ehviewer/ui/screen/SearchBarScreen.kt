@@ -23,8 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,8 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -367,108 +367,110 @@ fun SearchBarScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-        } else SearchBar(
-            modifier = Modifier.align(Alignment.TopCenter).thenIf(!expanded) {
-                // 收起时搜索条跟顶栏一起滑出去；同步淡出，免得滑过状态栏那一条时盖住时钟
-                offset { IntOffset(0, -collapsePx) }.graphicsLayer {
-                    alpha = 1f - (collapsePx.toFloat() / searchSlotPx).coerceIn(0f, 1f)
+        } else {
+            SearchBar(
+                modifier = Modifier.align(Alignment.TopCenter).thenIf(!expanded) {
+                    // 收起时搜索条跟顶栏一起滑出去；同步淡出，免得滑过状态栏那一条时盖住时钟
+                    offset { IntOffset(0, -collapsePx) }.graphicsLayer {
+                        alpha = 1f - (collapsePx.toFloat() / searchSlotPx).coerceIn(0f, 1f)
+                    }
                 }
-            }
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
-            inputField = {
-                InputField(
-                    state = searchFieldState,
-                    onSearch = {
-                        hideSearchView()
-                        onApplySearch()
-                    },
-                    expanded = expanded,
-                    onExpandedChange = onExpandedChange,
-                    modifier = Modifier.widthIn(max = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(M3SearchBarMaxWidth)).fillMaxWidth(),
-                    placeholder = {
-                        val contentActive by activeState.state
-                        val text = title.takeUnless { expanded || contentActive } ?: searchFieldHint
-                        Text(text, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                    },
-                    leadingIcon = {
-                        if (expanded) {
-                            IconButton(onClick = { hideSearchView() }) {
-                                Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
-                            }
-                        } else {
-                            if (showMenuButton) {
-                                val drawerState = LocalNavDrawerState.current
-                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Icon(Icons.Default.Menu, contentDescription = null)
-                                }
-                            }
-                        }
-                    },
-                    trailingIcon = {
-                        if (expanded) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                // 展开态的「去搜」：有些输入法不把回车交回来，留一个明确的执行入口
-                                if (searchFieldState.text.isNotEmpty()) {
-                                    IconButton(onClick = { onApplySearch() }) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Default.ArrowForward,
-                                            contentDescription = stringResource(id = R.string.search_go),
-                                        )
-                                    }
-                                }
-                                expandedTrailing()
-                                AnimatedContent(targetState = searchFieldState.text.isNotEmpty()) { hasText ->
-                                    if (hasText) {
-                                        IconButton(onClick = { searchFieldState.clearText() }) {
-                                            Icon(Icons.Default.Close, contentDescription = null)
-                                        }
-                                    } else {
-                                        IconButton(onClick = { navigate(ImageSearchScreenDestination) }) {
-                                            Icon(Icons.Default.ImageSearch, contentDescription = null)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Row {
-                                trailingIcon()
-                            }
-                        }
-                    },
-                )
-            },
-            expanded = expanded,
-            onExpandedChange = onExpandedChange,
-        ) {
-            activeState.Anchor()
-            filter?.invoke()
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
-            ) {
-                // Workaround for prepending before the first item
-                item {}
-                items(mSuggestionList, key = { it.keyword.hashCode() * 31 + it.canDelete.hashCode() }) {
-                    ListItem(
-                        supportingContent = it.hint.ifNotNullThen { Text(text = it.hint!!) },
-                        leadingContent = it.canOpenDirectly.ifTrueThen {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Default.MenuBook,
-                                contentDescription = null,
-                            )
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
+                inputField = {
+                    InputField(
+                        state = searchFieldState,
+                        onSearch = {
+                            hideSearchView()
+                            onApplySearch()
                         },
-                        trailingContent = it.canDelete.ifTrueThen {
-                            IconButton(onClick = { deleteKeyword(it.keyword) }) {
+                        expanded = expanded,
+                        onExpandedChange = onExpandedChange,
+                        modifier = Modifier.widthIn(max = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(M3SearchBarMaxWidth)).fillMaxWidth(),
+                        placeholder = {
+                            val contentActive by activeState.state
+                            val text = title.takeUnless { expanded || contentActive } ?: searchFieldHint
+                            Text(text, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                        },
+                        leadingIcon = {
+                            if (expanded) {
+                                IconButton(onClick = { hideSearchView() }) {
+                                    Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                                }
+                            } else {
+                                if (showMenuButton) {
+                                    val drawerState = LocalNavDrawerState.current
+                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                        Icon(Icons.Default.Menu, contentDescription = null)
+                                    }
+                                }
+                            }
+                        },
+                        trailingIcon = {
+                            if (expanded) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    // 展开态的「去搜」：有些输入法不把回车交回来，留一个明确的执行入口
+                                    if (searchFieldState.text.isNotEmpty()) {
+                                        IconButton(onClick = { onApplySearch() }) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Default.ArrowForward,
+                                                contentDescription = stringResource(id = R.string.search_go),
+                                            )
+                                        }
+                                    }
+                                    expandedTrailing()
+                                    AnimatedContent(targetState = searchFieldState.text.isNotEmpty()) { hasText ->
+                                        if (hasText) {
+                                            IconButton(onClick = { searchFieldState.clearText() }) {
+                                                Icon(Icons.Default.Close, contentDescription = null)
+                                            }
+                                        } else {
+                                            IconButton(onClick = { navigate(ImageSearchScreenDestination) }) {
+                                                Icon(Icons.Default.ImageSearch, contentDescription = null)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row {
+                                    trailingIcon()
+                                }
+                            }
+                        },
+                    )
+                },
+                expanded = expanded,
+                onExpandedChange = onExpandedChange,
+            ) {
+                activeState.Anchor()
+                filter?.invoke()
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
+                ) {
+                    // Workaround for prepending before the first item
+                    item {}
+                    items(mSuggestionList, key = { it.keyword.hashCode() * 31 + it.canDelete.hashCode() }) {
+                        ListItem(
+                            supportingContent = it.hint.ifNotNullThen { Text(text = it.hint!!) },
+                            leadingContent = it.canOpenDirectly.ifTrueThen {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = Icons.AutoMirrored.Default.MenuBook,
                                     contentDescription = null,
                                 )
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { it.onClick() }.thenIf(animateItems) { animateItem() },
-                        content = { Text(text = it.keyword) },
-                    )
+                            },
+                            trailingContent = it.canDelete.ifTrueThen {
+                                IconButton(onClick = { deleteKeyword(it.keyword) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = null,
+                                    )
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { it.onClick() }.thenIf(animateItems) { animateItem() },
+                            content = { Text(text = it.keyword) },
+                        )
+                    }
                 }
             }
         }

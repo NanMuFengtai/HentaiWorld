@@ -1244,8 +1244,24 @@ suspend inline fun <T> usePageLoader(args: ReaderScreenArgs, crossinline block: 
         block = block,
     )
     is ReaderScreenArgs.Nhentai -> useNhentaiPageLoader(args.id, args.page, block)
-    is ReaderScreenArgs.Hitomi -> useHitomiPageLoader(args.id, args.page, block)
-    is ReaderScreenArgs.Htmanga -> useHtmangaPageLoader(args.id, args.page, block)
+    // hitomi / 绅士漫画：入口给的是 0（“开始阅读”）时，从统一进度表续读。
+    // 这两个站以前不带进度进阅读器，退出再进永远第 1 页（砖家 12-13 的硬指标）。
+    is ReaderScreenArgs.Hitomi -> useHitomiPageLoader(
+        args.id,
+        args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
+            com.ehviewer.core.model.SiteKey.HITOMI,
+            args.id.toLongOrNull() ?: 0L,
+        ) ?: 0,
+        block,
+    )
+    is ReaderScreenArgs.Htmanga -> useHtmangaPageLoader(
+        args.id,
+        args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
+            com.ehviewer.core.model.SiteKey.HTMANGA,
+            args.id.toLongOrNull() ?: 0L,
+        ) ?: 0,
+        block,
+    )
     is ReaderScreenArgs.Picacg -> usePicacgPageLoader(
         id = args.id,
         chapter = args.chapter,

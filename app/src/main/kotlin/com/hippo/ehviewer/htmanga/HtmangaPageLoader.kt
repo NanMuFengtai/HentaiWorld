@@ -37,10 +37,14 @@ class HtmangaPageLoader(
 
     private val galleryId: String get() = detail.gallery.id
 
+    override val progressSite: String? get() = detail.gallery.source.key
+    override val progressId: Long? get() = galleryId.toLongOrNull()
+
     override val title: String
         get() = detail.gallery.title.ifBlank { "wnacg #${detail.gallery.id}" }
 
-    override val autoSaveProgress: Boolean get() = false
+    /** 翻一页就落一次：以前只在退出时存，进程被杀就丢（砖家 12-13 点的那条硬指标）。 */
+    override val autoSaveProgress: Boolean get() = true
 
     override val supportsManualRefresh: Boolean get() = true
 

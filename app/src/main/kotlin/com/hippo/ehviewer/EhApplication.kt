@@ -116,6 +116,8 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() = with(lifecycleScope) {
         AppLog.install()
+        // 统一阅读进度表（进度落 files/progress.json，六个源都写这一份）
+        com.hippo.ehviewer.progress.ProgressStore.bind(java.io.File(filesDir, "progress.json"))
         initSETConnection()
         initNhentaiSETConnection()
         // 非 E 站的下载取页器（M2：hitomi；htmanga/picacg 后续各自注册）

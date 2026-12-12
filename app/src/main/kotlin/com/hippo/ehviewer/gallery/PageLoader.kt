@@ -11,6 +11,7 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.image.ImageSource
+import com.hippo.ehviewer.progress.ProgressStore
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.NetStats
@@ -343,10 +344,18 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
             }
         }
         saveReadProgress(page)
+        // 统一进度表：六个源都往这里写一份，详情页/最近阅读用它读，不看各源自己的机制
+        val site = progressSite
+        val id = progressId
+        if (site != null && id != null) ProgressStore.set(site, id, page, size)
     }
 
     /** 子类覆盖：把「看到第几页」存到自己的地方。 */
     protected open fun saveReadProgress(index: Int) = Unit
+
+    /** 统一进度表里的站点与 id；子类没有 info 时要覆盖这两个。 */
+    protected open val progressSite: String? get() = info?.site
+    protected open val progressId: Long? get() = info?.gid
 
     /**
      * 用不随阅读器取消的 IO scope 写进度。

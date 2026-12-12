@@ -60,8 +60,8 @@ import com.hippo.ehviewer.EhApplication.Companion.searchDatabase
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
+import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.screen.research.SearchFilterOptions
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.ramcosta.composedestinations.annotation.Destination
@@ -191,7 +191,8 @@ fun AnimatedVisibilityScope.SearchPageScreen(
     ) { contentPadding ->
         LazyColumn(
             modifier = Modifier.padding(contentPadding).fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            // 底部给浮动的提交按钮让位：不留这一档，最后一屏的 chip 会压在按钮下面
+            contentPadding = PaddingValues(bottom = 132.dp),
         ) {
             item {
                 SectionTitle("目标")
@@ -244,7 +245,12 @@ fun AnimatedVisibilityScope.SearchPageScreen(
                         NumberBox(pagesFrom, { pagesFrom = it }, "从", Modifier.width(88.dp))
                         Spacer(Modifier.width(8.dp))
                         NumberBox(pagesTo, { pagesTo = it }, "到", Modifier.width(88.dp))
-                        Spacer(Modifier.weight(1f))
+                    }
+                }
+                item {
+                    // 单独一行：原来贴在「页数」右边，被右下角提交按钮压住一半，
+                    // 点 chip 右半边会直接提交（渔夫 12-13 实测踩到）
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                         Chip("浏览已删除", includeDeleted, Modifier) { includeDeleted = !includeDeleted }
                     }
                 }
