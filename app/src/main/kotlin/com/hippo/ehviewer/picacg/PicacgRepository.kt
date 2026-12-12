@@ -47,6 +47,24 @@ object PicacgRepository {
         imageQuality = Settings.picacgImageQuality.value,
     ).also { cachedReal = it }
 
+    /**
+     * 搜索页用：按指定排序临时造一个源。
+     *
+     * 哔咔的排序是**源实例级**参数（`PicacgSource(sort=…)`），不是每次请求的参数，
+     * 所以搜索页选了别的排序时只能新造一个，不能改全局那个缓存实例——
+     * 改全局会把用户在主列表页选的排序一起改掉。
+     */
+    fun sourceForSort(sort: String?): PicacgSource {
+        if (sort.isNullOrBlank() || sort == Settings.picacgSort.value) return source()
+        return PicacgSource(
+            http = authedHttp,
+            session = session,
+            sort = sort,
+            channel = Settings.picacgChannel.value,
+            imageQuality = Settings.picacgImageQuality.value,
+        )
+    }
+
     /** 分流/画质/排序改了以后调用，下一次请求用新参数。 */
     fun resetSource() {
         cachedReal = null

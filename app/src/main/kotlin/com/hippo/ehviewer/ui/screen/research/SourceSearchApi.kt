@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.ui.screen.research
 
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.QueryMode
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceQuery
@@ -14,6 +15,8 @@ import com.hippo.ehviewer.htmanga.htmangaErrorText
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
+import com.hippo.ehviewer.ui.main.AdvanceTable
+import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -35,7 +38,16 @@ data class SourceSearchPage(
 
 /** 「单源取一页」的缝：生产各源自己实现，单测塞假的。 */
 interface SourceSearchHandler {
-    suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage
+    /**
+     * @param filter 搜索页选的目标/排序/筛选；null 表示按默认（换源重搜那套行为不变）。
+     * 每个源自己决定哪几项有用——不支持的项直接忽略，不要报错（比如绅士漫画没有排序）。
+     */
+    suspend fun fetch(
+        mapping: MappedQuery,
+        page: Int,
+        nextUrl: String?,
+        filter: SearchFilter?,
+    ): SourceSearchPage
 }
 
 /**
@@ -82,25 +94,50 @@ class SourceSearchApi internal constructor(
         mapping: MappedQuery,
         page: Int,
         nextUrl: String? = null,
+        filter: SearchFilter? = null,
     ): SourceSearchPage {
         val handler = handlers[source] ?: error("$source 没有注册搜索实现")
+        // 请求参数留一行日志：搜索页换了排序，日志里能直接看到发出去的是什么，
+        // 不用靠猜「是不是 UI 没把值传下来」
+        AppLog.i(
+            "SourceSearch",
+            "fetch ${source.name} page=$page sort=${filter?.sort ?: "-"} " +
+                "lang=${filter?.language ?: "-"} cats=${filter?.categories?.size ?: 0}",
+        )
         if (source != ResearchSource.EH) {
-            return withTimeout(timeoutMs) { handler.fetch(mapping, page, nextUrl) }
+            return withTimeout(timeoutMs) { handler.fetch(mapping, page, nextUrl, filter) }
         }
         return ehLimiter.withPermit {
             // 超时要包住「整条 EH 链路」（含一次退避重试），否则卡在重试里仍然是无限等
             withTimeout(timeoutMs) {
                 try {
-                    handler.fetch(mapping, page, nextUrl)
+                    handler.fetch(mapping, page, nextUrl, filter)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (first: Throwable) {
                     // E 站偶发 509/连接重置，等一会儿重一次就够；再退避下去用户已经走了
                     delay(retryDelayMs)
-                    handler.fetch(mapping, page, nextUrl)
+                    handler.fetch(mapping, page, nextUrl, filter)
                 }
             }
         }
+    }
+
+    /**
+     * 搜索页的统一入口：传 [SearchFilter] + 关键词，拿一页结果。
+     *
+     * UI 只需要这两个参数，不用知道每个源的排序值是 `mr` 还是 `popular-today`，
+     * 也不用拼 URL。翻页时把上一页的 `nextUrl` 带回来（E 站用）。
+     */
+    suspend fun search(
+        filter: SearchFilter,
+        query: String,
+        page: Int = 0,
+        nextUrl: String? = null,
+    ): SourceSearchPage {
+        val source = researchSourceOfSiteKey(filter.target.ifEmpty { SiteKey.EH })
+        val mapping = QueryMapping.map(query, source, source)
+        return fetchPage(source, mapping, page, nextUrl, filter)
     }
 
     /**
@@ -112,6 +149,7 @@ class SourceSearchApi internal constructor(
         query: String,
         origin: ResearchSource,
         sources: List<ResearchSource> = ResearchSource.entries,
+        filter: SearchFilter? = null,
     ): List<SourceSearchOutcome> = supervisorScope {
         sources.map { source ->
             async {
@@ -124,7 +162,7 @@ class SourceSearchApi internal constructor(
                     )
                 }
                 try {
-                    SourceSearchOutcome(source = source, page = fetchPage(source, mapping, page = 0))
+                    SourceSearchOutcome(source = source, page = fetchPage(source, mapping, page = 0, filter = filter))
                 } catch (e: TimeoutCancellationException) {
                     // 只让这一段失败，别把整页拖死
                     SourceSearchOutcome(
@@ -167,8 +205,24 @@ private fun defaultHandlers(): Map<ResearchSource, SourceSearchHandler> = mapOf(
 )
 
 private object EhSearchHandler : SourceSearchHandler {
-    override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
-        val url = nextUrl ?: ListUrlBuilder(MODE_NORMAL, keyword = mapping.text).build()
+    override suspend fun fetch(
+        mapping: MappedQuery,
+        page: Int,
+        nextUrl: String?,
+        filter: SearchFilter?,
+    ): SourceSearchPage {
+        // 翻页时直接用上一页给的 URL（E 站的分页状态在 URL 里，重建会丢 seek/prev/next）
+        val url = nextUrl ?: ListUrlBuilder(
+            mode = MODE_NORMAL,
+            keyword = mapping.text,
+            category = SearchFilterOptions.ehCategoryMask(filter?.categories.orEmpty()),
+            language = SearchFilterOptions.ehLanguageIndex(filter?.language),
+            minRating = filter?.minStars ?: -1,
+            pageFrom = filter?.pagesFrom ?: -1,
+            pageTo = filter?.pagesTo ?: -1,
+            // 「浏览已删除的画廊」在 E 站就是 advanced search 的 f_sto
+            advanceSearch = if (filter?.includeDeleted == true) AdvanceTable.STO else -1,
+        ).build()
         val result = EhEngine.getGalleryList(url)
         val items = result.galleryInfoList.map { info ->
             ResearchItem(
@@ -191,10 +245,16 @@ private object EhSearchHandler : SourceSearchHandler {
 }
 
 private object NhentaiSearchHandler : SourceSearchHandler {
-    override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+    override suspend fun fetch(
+        mapping: MappedQuery,
+        page: Int,
+        nextUrl: String?,
+        filter: SearchFilter?,
+    ): SourceSearchPage {
         // 统一 0 基页号，nhentai 接口是 1 基
         val apiPage = page + 1
-        val paged = NhentaiApi.search(mapping.text, apiPage)
+        // v2 接口直接吃 popular-today / popular-week / popular-month（2026-12-13 实测）
+        val paged = NhentaiApi.search(mapping.text, apiPage, sort = filter?.sort ?: NhentaiApi.SORT_DATE)
         val items = paged.result.map { item ->
             ResearchItem(
                 source = ResearchSource.NHENTAI,
@@ -215,9 +275,20 @@ private object NhentaiSearchHandler : SourceSearchHandler {
 }
 
 private object HitomiSearchHandler : SourceSearchHandler {
-    override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+    override suspend fun fetch(
+        mapping: MappedQuery,
+        page: Int,
+        nextUrl: String?,
+        filter: SearchFilter?,
+    ): SourceSearchPage {
         val result = HitomiRepository.source().list(
-            SourceQuery(mode = QueryMode.SEARCH, text = mapping.text, page = page, pageSize = SEARCH_PAGE_SIZE),
+            SourceQuery(
+                mode = QueryMode.SEARCH,
+                text = mapping.text,
+                language = filter?.language?.takeIf { it.isNotBlank() } ?: "all",
+                page = page,
+                pageSize = SEARCH_PAGE_SIZE,
+            ),
         )
         val items = result.galleries.map { gallery: SourceGallery ->
             ResearchItem(
@@ -239,7 +310,13 @@ private object HitomiSearchHandler : SourceSearchHandler {
 }
 
 private object HtmangaSearchHandler : SourceSearchHandler {
-    override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+    override suspend fun fetch(
+        mapping: MappedQuery,
+        page: Int,
+        nextUrl: String?,
+        filter: SearchFilter?,
+    ): SourceSearchPage {
+        // 绅士漫画没有排序、没有语言筛选：filter 里的东西一律忽略（UI 对这根源不显示筛选区）
         val result = HtmangaRepository.list(
             SourceQuery(mode = QueryMode.SEARCH, text = mapping.text, page = page, pageSize = SEARCH_PAGE_SIZE),
         )
@@ -263,9 +340,15 @@ private object HtmangaSearchHandler : SourceSearchHandler {
 }
 
 private object PicacgSearchHandler : SourceSearchHandler {
-    override suspend fun fetch(mapping: MappedQuery, page: Int, nextUrl: String?): SourceSearchPage {
+    override suspend fun fetch(
+        mapping: MappedQuery,
+        page: Int,
+        nextUrl: String?,
+        filter: SearchFilter?,
+    ): SourceSearchPage {
         // 没登录时 source 会抛 Unauthorized，文案由 picacgErrorText 给「去登录」那句
-        val result = PicacgRepository.source().list(
+        // 排序是源实例级参数：搜索页选了别的排序要临时造一个源，别改全局那个
+        val result = PicacgRepository.sourceForSort(filter?.sort).list(
             SourceQuery(mode = QueryMode.SEARCH, text = mapping.text, page = page, pageSize = SEARCH_PAGE_SIZE),
         )
         val items = result.galleries.map { gallery ->

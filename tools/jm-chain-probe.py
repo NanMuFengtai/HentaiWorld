@@ -143,7 +143,50 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fav", action="store_true", help="不碰收藏（只读链路）")
     ap.add_argument("--album", type=int, default=0, help="指定专辑 id；默认取列表第一本")
+    ap.add_argument("--orders", action="store_true", help="只验排序参数：七种 o 各取一页，打印前两本标题")
     args = ap.parse_args()
+
+    if args.orders:
+        # 排序也要带登录态验：日/周榜可能只对登录用户有数据
+        try:
+            creds()
+            info = request("/login", form={"username": creds()[0], "password": creds()[1]})
+            print(f"== 登录 uid={info.get('uid')}（排序验完不碰收藏）")
+        except Exception as exc:
+            print(f"== 登录失败（继续用匿名会话验）：{exc}")
+        # 搜索页的七种排序（和 PicaComic 的 ComicsOrder 同源）。
+        # 判据：请求参数 o=<code> 回 200，且不同排序的前两本标题确实不一样。
+        orders = [
+            ("最新", "mr"),
+            ("总排行", "mv"),
+            ("月排行", "mv_m"),
+            ("周排行", "mv_w"),
+            ("日排行", "mv_t"),
+            ("最多图片", "mp"),
+            ("最多喜欢", "tf"),
+        ]
+        print("== 排序参数（/categories/filter?o=…）")
+        for label, code in orders:
+            try:
+                page = request("/categories/filter", {"page": "1", "c": "", "order": "", "o": code})
+                items = (page.get("content") or [])[:2]
+                titles = " | ".join((it.get("name") or "")[:18] for it in items)
+                print(f"  o={code:<5} ({label}) total={page.get('total')} → {titles}")
+            except Exception as exc:  # 单个排序失败不影响其它几项
+                print(f"  o={code:<5} ({label}) 失败：{exc}")
+
+        # Pica 的注释说月/周/日排行「仅分类中有效」：不带分类时日榜会回 0 条。
+        # 再带一个分类（同人=doujin）验一次，判断是站点行为还是参数错。
+        print("== 日排行 + 分类（doujin）")
+        for label, code in (("日排行", "mv_t"), ("周排行", "mv_w")):
+            try:
+                page = request("/categories/filter", {"page": "1", "c": "doujin", "order": "", "o": code})
+                items = (page.get("content") or [])[:2]
+                titles = " | ".join((it.get("name") or "")[:18] for it in items)
+                print(f"  c=doujin o={code:<5} ({label}) total={page.get('total')} → {titles}")
+            except Exception as exc:
+                print(f"  c=doujin o={code:<5} ({label}) 失败：{exc}")
+        return
 
     user, pwd = creds()
     print("== 登录")

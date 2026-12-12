@@ -53,6 +53,24 @@ object NhentaiApi {
     const val SORT_POPULAR = "popular"
 
     /**
+     * 热门的时间窗。v2 接口直接吃这三个值（2026-12-13 实测：
+     * `sort=popular-today` 返回 total=500、首条与 `date` 不同；week/month 同理），
+     * 所以不用像旧接口那样自己算时间段。
+     */
+    const val SORT_POPULAR_TODAY = "popular-today"
+    const val SORT_POPULAR_WEEK = "popular-week"
+    const val SORT_POPULAR_MONTH = "popular-month"
+
+    /** 搜索结果页可选的排序（和 PicaComic 的 chips 一一对应，按显示顺序排）。 */
+    val searchSorts = listOf(
+        "最近" to SORT_DATE,
+        "热门 | 今天" to SORT_POPULAR_TODAY,
+        "热门 | 一周" to SORT_POPULAR_WEEK,
+        "热门 | 本月" to SORT_POPULAR_MONTH,
+        "热门 | 所有时间" to SORT_POPULAR,
+    )
+
+    /**
      * 请求令牌桶。
      *
      * 原来用的是「每两个请求至少隔 500ms」的硬间隔，防住了 429，但把正常翻页也一起拖慢了——
