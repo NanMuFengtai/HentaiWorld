@@ -318,6 +318,23 @@ open_drawer() {
     return 1
 }
 
+# 退到连页：详情/设置/搜索页都会挡在前面，最多退 6 次。
+# 单步跑（--only）时尤其需要——上一次失败会把应用留在详情页，后面全在错页面上跑出假红。
+ensure_pager() {
+    local i
+    for i in 1 2 3 4 5 6; do
+        if tab_strip_visible; then return 0; fi
+        if ! fg_ok "$(foreground)"; then
+            adbdev shell am start -W -n "$PKG/$ACTIVITY" >/dev/null 2>&1
+            sleep 3
+            continue
+        fi
+        adbdev shell input keyevent KEYCODE_BACK >/dev/null 2>&1
+        sleep 1.2
+    done
+    tab_strip_visible
+}
+
 close_drawer_if_open() {
     local i
     for i in 1 2 3; do
@@ -698,6 +715,7 @@ step10_unified_favorites() {
 
 step11_tab_strip_follows_scroll() {
     begin 11 "源标签条跟随滚动：下滑收起、上滑回来"
+    ensure_pager || die "起点在连页（标签条可见）" "退不回连页"
     ensure_content_page >/dev/null 2>&1 || true
     scroll_to_top
     # 没内容的页滚不动，顶栏不会收起——先切到能加载的源（E 站 IP 封禁期间尤其要）
@@ -847,6 +865,7 @@ step15_dark_topbar_opaque() {
 
 step16_expand_after_back_to_top() {
     begin 16 "回顶后顶栏要很快展开（用两次连拍测：第二次必须已出现标签条）"
+    ensure_pager || die "起点在连页（标签条可见）" "退不回连页（可能停在详情/设置页）"
     ensure_content_page >/dev/null 2>&1 || true
     tap_source_tab "nhentai" 4 || true
     sleep 3
