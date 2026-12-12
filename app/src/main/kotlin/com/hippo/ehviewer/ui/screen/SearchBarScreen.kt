@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -62,6 +65,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -73,6 +77,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ehviewer.core.database.dao.SearchDao
 import com.ehviewer.core.database.model.Search
 import com.ehviewer.core.i18n.R
@@ -134,6 +139,13 @@ fun SearchBarScreen(
     filter: @Composable (() -> Unit)? = null,
     /** 折叠态左侧要不要汉堡。连页宿主关掉它，抽屉改由左边缘滑动/把手打开（用户：别放左上角）。 */
     showMenuButton: Boolean = true,
+    /**
+     * 传了就把折叠态搜索条做成一个「按钮」：点它进独立搜索页，不在顶栏里直接打字。
+     *
+     * 用户 12-13 指着 PicaComic 的搜索页说照那个做——搜索页里有目标（选源）、排序、历史搜索，
+     * 顶栏这条只当入口。
+     */
+    onOpenSearchPage: (() -> Unit)? = null,
     /** 传了就支持下拉刷新（搜索条右上角不再放刷新按钮，用户 12-12 的要求）。 */
     onRefresh: (() -> Unit)? = null,
     isRefreshing: Boolean = false,
@@ -318,7 +330,44 @@ fun SearchBarScreen(
         // Workaround for can't exit SearchBar due to refocus in non-touch mode
         Box(Modifier.size(1.dp).focusable())
         val activeState = rememberCompositionActiveState()
-        SearchBar(
+        val pillModifier = Modifier
+            .align(Alignment.TopCenter)
+            .thenIf(!expanded) {
+                // 收起时搜索条跟顶栏一起滑出去；同步淡出，免得滑过状态栏那一条时盖住时钟
+                offset { IntOffset(0, -collapsePx) }.graphicsLayer {
+                    alpha = 1f - (collapsePx.toFloat() / searchSlotPx).coerceIn(0f, 1f)
+                }
+            }
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+        if (onOpenSearchPage != null && !expanded) {
+            // 折叠态只是一个入口按钮：点它进独立搜索页（目标/排序/历史都在那一页）
+            Row(
+                modifier = pillModifier
+                    .widthIn(max = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(M3SearchBarMaxWidth))
+                    .fillMaxWidth()
+                    .height(SearchBarDefaults.InputFieldHeight)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onOpenSearchPage() }
+                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = title ?: searchFieldHint,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        } else SearchBar(
             modifier = Modifier.align(Alignment.TopCenter).thenIf(!expanded) {
                 // 收起时搜索条跟顶栏一起滑出去；同步淡出，免得滑过状态栏那一条时盖住时钟
                 offset { IntOffset(0, -collapsePx) }.graphicsLayer {

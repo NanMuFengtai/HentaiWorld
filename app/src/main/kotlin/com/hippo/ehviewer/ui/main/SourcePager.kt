@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.LocalNavDrawerState
+import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
 import com.hippo.ehviewer.ui.screen.HomePageScreen
 import com.hippo.ehviewer.ui.screen.hitomi.HITOMI_MODE_LATEST
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiListArgs
@@ -155,6 +156,8 @@ fun SourcePager(
             searchFieldHint = "搜索全部源",
             // 左上角不再放汉堡：用户 12-12 下午明确说「别放左上角」，抽屉改走左边缘
             showMenuButton = false,
+            // 顶栏这条只当入口：点它进独立搜索页（目标/排序/历史），照 PicaComic 的结构
+            onOpenSearchPage = { navigator.navigate(SearchPageScreenDestination()) },
             searchBarOffsetY = { if (headerHidden) -600 else 0 },
             // 顶栏两行：源标签条 + 当前源自己的二级页（订阅/热门/排行/收藏…）。
             // 二级页原来是抽屉里的「更多」弹窗，得先选源再选页；现在跟着当前页走。

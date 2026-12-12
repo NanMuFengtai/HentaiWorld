@@ -121,6 +121,10 @@ class SourceListState(val source: ResearchSource) {
 class SourceResearchViewModel(
     val origin: ResearchSource,
     val query: String,
+    /** 搜索页选了单源：只搜这一家，不铺开「全部源」。 */
+    private val onlyOrigin: Boolean = false,
+    /** 禁漫排序（mr/mv/mv_w/mv_m），空串用默认「最新」。 */
+    private val jmOrder: String = "",
 ) : ViewModel() {
 
     var current by mutableStateOf(origin)
@@ -156,6 +160,12 @@ class SourceResearchViewModel(
         load(current, reset = true)
     }
 
+    /** 只搜当前这一个源（搜索页目标选单源时走这条）。 */
+    fun loadOnly() {
+        showAll = false
+        load(current, reset = true)
+    }
+
     /** 点「全部」：五家一起拉，各自一页；切回单源只隐藏聚合视图，不丢已取的结果。 */
     fun loadAll() {
         showAll = true
@@ -182,7 +192,11 @@ class SourceResearchViewModel(
         jmJob = viewModelScope.launch {
             try {
                 val result = withIOContext {
-                    com.hippo.ehviewer.jm.JmApi.list(page = page, query = query)
+                    com.hippo.ehviewer.jm.JmApi.list(
+                        page = page,
+                        order = jmOrder.ifBlank { "mr" },
+                        query = query,
+                    )
                 }
                 jm.items = if (reset) {
                     result.content.distinctBy { it.albumId }

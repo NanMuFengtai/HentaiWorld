@@ -100,7 +100,13 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
     navigator: DestinationsNavigator,
     source: String = SiteKey.HITOMI,
     query: String = "",
-    vm: SourceResearchViewModel = viewModel { SourceResearchViewModel(researchSourceOfSiteKey(source), query) },
+    /** 只搜这一家（搜索页选单源时用），不进「全部源」聚合视图。 */
+    only: Boolean = false,
+    /** 禁漫排序（mr/mv/mv_w/mv_m），其它源忽略。 */
+    order: String = "",
+    vm: SourceResearchViewModel = viewModel {
+        SourceResearchViewModel(researchSourceOfSiteKey(source), query, only, order)
+    },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
     val current = vm.current
@@ -110,7 +116,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
 
     // 这个页面现在是「全源搜索」：进来先把五个源都拉一页，按源分段显示；
     // 顶栏 chip 可以收窄到某一个源（那一步只隐藏聚合视图，不丢已取的结果）。
-    LaunchedEffect(Unit) { vm.loadAll() }
+    LaunchedEffect(Unit) { if (only) vm.loadOnly() else vm.loadAll() }
 
     // 换源时恢复该源自己的滚动位置（内容不同，不跨源继承）
     LaunchedEffect(vm.current) {
