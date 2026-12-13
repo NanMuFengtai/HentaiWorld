@@ -2,6 +2,44 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
+## 0. 现状基线（12-13 晚间 · 1.0.165）
+
+| 项 | 值 |
+|---|---|
+| 代码 | `main` = `7fa7a3b`（已推），合入 `feat/tap-latency`、`feat/search-isolation`、`feat/history-favorites` |
+| 包 | `1.0.165`（10165），release 签名；arm64 sha256 `e979c90f…a7be`、x86_64 `560cf095…9797` |
+| 测试 | app **587 条全过**、`spotlessCheck` 绿 |
+
+### 12-13 晚完成
+
+- **点按翻页延迟 328ms → 60ms**（`c7de062`）：根因不是 `detectTapGestures` 的长按判定，而是**图片层 zoomable 的双击判定**——`PagerItem` 的 Ready 分支根本没挂 `detectTapGestures`（死代码），点按走的是 `Modifier.zoomable(onDoubleClick = …)`，单击要等 300ms 双击窗口。改为 `ui/reader/ReaderTapGestures.kt` 的 `detectReaderTap`（`awaitEachGesture` + `PointerEventPass.Initial`，抬手且位移 < touchSlop 立即回调），挂在图片层；单页/双页都改。
+  - 设备端实测（5556，注入 32–37ms）：**首次 page 变化 60–64ms**，改前 336–342ms；应用内 `READER-TAP: tap handled in 1–18ms`。
+  - **双击缩放取舍**：左右翻页模式不再把双击给 zoomable（`doubleTapToZoom` 在该模式失效），条漫保留；捏合缩放全模式可用。理由：翻页最高频，300ms 延迟换双击缩放不划算。「抬手立刻翻」与「等 300ms 看第二击」互斥。
+- **历史页与本地收藏**（`168f565`）：hitomi/绅士漫画从来没写过 `HISTORY`（历史页读的是 `HISTORY JOIN GALLERIES` + 三家 JSON），补写 `EhDB.syncPutHistory` 并用统一进度表兜老记录；hitomi 收藏原本是 `onUnsupported` 空壳，换成 `LocalFavoriteToggle` 真开关，收藏页支持只删本地。
+- **跨源搜索单源隔离**（`d62029d`，渔夫验证）：现状**已是并发**，`SourceSearchApi.kt:86` 单源超时 `8_000L`、`ehParallelism = 3`、`retryDelayMs = 700L`。真机实测 hitomi 超时 8s 时其他源早已出结果，页面只多一行「hitomi 超时，其它源结果照常显示」；新增 4 条隔离单测。
+
+### 进度结论（质检 1.0.158 / 1.0.163 / 1.0.165 复验）
+
+| 源 | 组 | 结果 |
+|---|---|---|
+| hitomi | 滑动 + 立刻杀 | 4 有效，**不丢** |
+| hitomi | 首帧后立即杀 | 5/5 **不丢** |
+| 禁漫（WEBTOON） | 滚动 + 立刻杀 | 4 有效，**不丢** |
+| nhentai | 滑动 / 首帧 | 5/5、5/5 **不丢** |
+| 绅士漫画 | 滑动 + 立刻杀 | 5/5 **不丢** |
+| E 站 | 滑动 + 立刻杀 | 3/3 **不丢**（出口 IP 已解封） |
+
+**「点按后 200ms 杀」那组 5/5 丢是假红**：点按翻页本身有 ~340ms 延迟（当时还没修），200ms 时页面没翻。修完后端到端 60–64ms，该判据改为「以翻页动作为起点」。
+
+### 12-13 晚未验
+
+- 真机 arm64（模拟器只能验包本身）。
+- 哔咔（无账号）。
+- hitomi 单页模式的点按延迟（质检那本以双页打开，一次滑 2 屏判据不成立）。
+- 三源 B 组（等 1.5s 对照）。
+- 捏合缩放（adb 注入不了多点触控）。
+- 历史/收藏的封面是灰块（`GALLERIES.thumbKey` 只装得下 E 站图片 key，装不下 URL；要补得加 cover URL 列，12-13 拍板**先不做**，等收藏互转那期一起上迁移）。
+
 ## 0. 现状基线（12-13 15:40 收口 · 进度统一）
 
 | 项 | 值 |
