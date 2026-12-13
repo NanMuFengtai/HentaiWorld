@@ -16,6 +16,10 @@
 
 set -uo pipefail
 
+# Git Bash 会把 adb 参数里的 /sdcard/... 改写成 C:/Program Files/Git/sdcard/...，
+# adb 是原生 Windows 程序，收到这种路径直接失败，dump 就静默变空（假红来源）。
+export MSYS_NO_PATHCONV=1
+
 ADB="${ADB:-/d/dev/android-toolchain/sdk/platform-tools/adb.exe}"
 SERIAL="${SERIAL:-emulator-5554}"
 PKG="com.nmft.hentaiworld.app.debug"
@@ -983,25 +987,6 @@ step16_expand_after_back_to_top() {
     fi
 }
 
-step17_no_more_entry() {
-    begin 17 "抽屉里没有「更多」（用户 12-12 点名的信息架构改动，不许回归）"
-    ensure_pager >/dev/null 2>&1 || true
-    open_drawer || die "抽屉能打开" "抽屉打不开"
-    dump_ui || die "能读到抽屉" "读不到界面"
-    local n
-    n=$(grep -c 'text="更多"' "$TMP/ui.lines")
-    shot "step17-drawer"
-    # 抽屉顶层的可点目标也数一下，写进日志方便对账（皮匠口径：可点目标 = 5）
-    local items
-    items=$(grep -o 'text="[^"]\{2,\}"' "$TMP/ui.lines" | sed 's/^text="//; s/"$//' |
-        grep -v -E "^(E-Hentai|nhentai|hitomi|绅士漫画|禁漫|哔咔)$" | tr '\n' ' ')
-    close_drawer_if_open
-    (( n == 0 )) || die "抽屉里 text=\"更多\" 的节点数为 0" "数到 ${n} 个「更多」节点（抽屉项：$items）"
-    pass "抽屉里没有「更多」（当前项：$items）"
-}
-
-
-
 step14_top_gap_after_collapse() {
     begin 14 "顶栏收起：① 顶栏真的消失 ② 内容真的补位（只对内容直接贴顶栏的页用像素判据）"
     local site fails=0
@@ -1073,6 +1058,59 @@ step14_top_gap_after_collapse() {
     pass "六源顶栏都消失，hitomi 内容已补位"
 }
 
+# 12-13 用户两次报「又顶到最上面了」：自绘顶栏漏加状态栏 inset（1.0.147 首页与搜索页各一次）。
+# 判据只认 dump 的 bounds：① 首页胶囊顶边 ∈ [状态栏底, +8]；② 搜索页输入框顶边 ≥ 状态栏底。
+# 为什么不用截图目测：状态栏是半透明/浅色底，肉眼分不清「贴着」和「压住」。
+step19_topbar_inset() {
+    begin 19 "顶栏整块在状态栏下面（首页胶囊 + 搜索页输入框，防 1.0.147 那类贴顶层）"
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    local sb
+    sb=$(adbdev shell dumpsys window 2>/dev/null | tr -d '\r' |
+        sed -n 's/.*type=statusBars frame=\[0,0\]\[[0-9]*,\([0-9]*\)\].*/\1/p' | head -1)
+    [[ -n "$sb" ]] || die "能读到状态栏高度" "dumpsys window 里没抓到 statusBars frame"
+    dump_ui || die "能读到首页" "读不到界面"
+    shot "step19-home"
+    # 胶囊 = 顶栏里那颗最宽的可点节点（宽 ≥900px、高 50~260px）
+    local pill_top
+    pill_top=$(grep 'clickable="true"' "$TMP/ui.lines" |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk '($3-$1) >= 900 && $2 < 400 && ($4-$2) >= 50 && ($4-$2) <= 260 { print $2; exit }')
+    [[ -n "$pill_top" ]] || die "首页能读到胶囊节点" "没找到宽 ≥900 的可点胶囊"
+    local hi=$((sb + 8))
+    (( pill_top >= sb && pill_top <= hi )) || die "首页胶囊顶边 ∈ [$sb,$hi]" "实测 $pill_top"
+    pass "首页胶囊顶边 y=$pill_top（状态栏底 $sb）"
+
+    tap_search_bar || die "点开搜索页" "找不到顶栏搜索栏"
+    sleep 2.5
+    dump_ui || die "能读到搜索页" "读不到界面"
+    shot "step19-search"
+    local et_top
+    et_top=$(grep -F 'class="android.widget.EditText"' "$TMP/ui.lines" |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\2/p' | head -1)
+    [[ -n "$et_top" ]] || die "搜索页能读到输入框" "没有 EditText 节点"
+    (( et_top >= sb )) || die "搜索页输入框顶边 ≥ $sb" "实测 $et_top（被状态栏压住）"
+    pass "搜索页输入框顶边 y=$et_top（状态栏底 $sb）"
+
+    adbdev shell input keyevent 4 >/dev/null 2>&1
+    sleep 1
+    adbdev shell input keyevent 4 >/dev/null 2>&1
+    sleep 1.5
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    dump_ui || true
+    local back_top
+    back_top=$(grep 'clickable="true"' "$TMP/ui.lines" |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk '($3-$1) >= 900 && $2 < 400 && ($4-$2) >= 50 && ($4-$2) <= 260 { print $2; exit }')
+    if [[ -n "$back_top" ]]; then
+        (( back_top >= sb && back_top <= hi )) || die "返回首页后胶囊顶边 ∈ [$sb,$hi]" "实测 $back_top"
+        pass "返回首页后胶囊顶边 y=$back_top（没变形）"
+    else
+        skip "返回后没读到胶囊（页面不在顶部），这条未验"
+    fi
+}
+
 # ---------- 主流程 ----------
 
 STEPS=(step1_cold_start step2_drawer_settings_back step3_settings_update_back step4_settings_about_back
@@ -1080,7 +1118,7 @@ STEPS=(step1_cold_start step2_drawer_settings_back step3_settings_update_back st
     step9_unified_history step10_unified_favorites step11_tab_strip_follows_scroll
     step12_search_all_sources step13_reinstall_keeps_data step14_top_gap_after_collapse
     step15_dark_topbar_opaque step16_expand_after_back_to_top step17_no_more_entry
-    step18_entry_hides_on_scroll)
+    step18_entry_hides_on_scroll step19_topbar_inset)
 
 step_name() { declare -f "$1" | sed -n 's/^ *begin [0-9]* "\([^"]*\)".*/\1/p' | head -1; }
 step_num() { declare -f "$1" | sed -n 's/^ *begin \([0-9]*\) .*/\1/p' | head -1; }
