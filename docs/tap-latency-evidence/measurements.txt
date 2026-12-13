@@ -1,0 +1,29 @@
+点按延迟实测（emulator-5554，nhentai，探针 probe.sh：注入 -> progress.json 第一次变化）
+备注：input tap 的 inject 耗时也算在 elapsed 里；inject 一般 20~45ms。
+
+== 改前：release 1.0.158 x86_64，sha256 1a5915250254ab8436c773e739a93efe61bf2dcb8f4737b7fa024d941fc03812
+本书 nhentai #705382（RTL，点左侧=下一页）
+inject=20ms changed=329ms
+inject=20ms changed=327ms
+inject=21ms changed=328ms
+
+== 改后：debug（feat/tap-latency，main 708278f + 本分支）
+同一本 #705382（RTL，左侧）
+inject=44ms changed=56ms
+inject=31ms changed=44ms
+inject=34ms changed=45ms
+inject=29ms changed=42ms
+inject=31ms changed=44ms
+inject=32ms changed=44ms
+
+双页模式（同一本，切「双页」后点按）
+inject=29ms changed=41ms
+inject=30ms changed=43ms
+
+最终包复测（含 READER-TAP 日志改版），nhentai #523308（LTR，右侧）
+inject=29ms changed=44ms
+inject=31ms changed=45ms
+inject=28ms changed=41ms
+对应日志：READER-TAP: tap handled in 5ms / 4ms / 5ms
+
+结论：中位数 328ms -> 44ms；手势内部处理 4~5ms，剩下的是一次写盘 + 一次进度表更新。
