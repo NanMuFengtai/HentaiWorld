@@ -388,3 +388,42 @@ bash tools/progress-kill-matrix.sh -s emulator-5562 --site hitomi --group B --de
 hitomi《Tadareta Boshi no Himitsu》A 组（立即杀）：4 次有效，**4/4 都回到翻页前那页**（丢 1 页）。
 同书 B 组（等 1.5s 杀）：3 次有效，**3/3 停在翻过去那页**（没丢）。
 → A/B 对照说明那一页确实翻过去了，差别只在杀的时间——窗口是真的。
+
+---
+
+## 16. v1.0.156 实测补充（12-13 晚）
+
+包：pp-x86_64-release.apk，sha256 8304a8a9…652b3，versionName 1.0.156 / code 10156，
+装在 5562（先卸旧 release 包再装）。
+
+### 翻页到落盘的空窗（hitomi，新实现「立刻异步落盘」）
+
+	ools/progress-flush-latency.sh：翻一页后每 100ms 读一次 progress.json。
+
+| 时刻 | progress.json |
+|---|---|
+| 翻页前 | page=0 |
+| 翻页后 271ms | page=0（旧值） |
+| 翻页后 796ms | page=1（新值） |
+
+同一次测量的首帧耗时（READER-FIRST-FRAME）中位数 **34ms**——也就是说页面早就翻过去了，
+但进度要 0.3–0.8s 才写进文件。这段时间被杀就丢那一页。
+
+### 矩阵（v1.0.156，hitomi《Hitozuma Nikubenki Koumon Jusei》id 4401334）
+
+A 组（点击翻页 → 等 200ms → kill）：5 次，4 次有效，**4/4 回到翻页前那页**。
+B 组（等 1500ms → kill）：3 次，页码从 1 推到 4，**没丢**。
+→ 翻页与落盘机制本身正常，丢的是「翻完还没落盘」那段时间。
+
+### 判据修正（比 1.0.148 那版更严）
+
+- **A 组不能 0ms 杀**：点击还没被处理，等于「用户没翻页」，测出来全是丢，但那是假红。
+  实测首帧 34ms，所以 A 组统一用「翻页后 200ms 杀」。
+- **force-stop 后应用只回列表**，不恢复阅读器：每轮必须按书名前缀重新进同一本。
+
+### 缓存翻页耗时（READER-FIRST-FRAME）
+
+	ools/reader-frame-perf.sh：进阅读器后左右交替翻 10 次，取 READER-FIRST-FRAME ... ms=。
+
+首轮 5 个样本：min 30 / 中位数 34 / max 75 ms。**模拟器上全在 100ms 以内**；
+真机、六源、冷缓存都还没测，别当成达标结论。
