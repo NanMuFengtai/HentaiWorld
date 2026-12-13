@@ -367,6 +367,7 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         val target = index.coerceIn(0, (size - 1).coerceAtLeast(0))
         if (target == visitedPage) return
         visitedPage = target
+        AppLog.i(TAG, "markVisited $index -> $target at ${SystemClock.uptimeMillis()}")
         saveProgress()
     }
 
