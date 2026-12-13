@@ -46,6 +46,8 @@ import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.screen.detail.detailContentPadding
 import com.hippo.ehviewer.ui.startDownload
+import com.hippo.ehviewer.ui.tools.rememberProgressEntry
+import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -64,6 +66,12 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
     val snackbar = LocalSnackBarHostState.current
     val detail = vm.detail
     val error = vm.error
+    // 优先读统一进度表；绅士漫画原来详情页永远是「开始阅读」，没有旧值可退
+    val pageCount = detail?.pages?.size ?: 0
+    val unified = rememberProgressEntry(SiteKey.HTMANGA, args.id)
+    val resumePage: Int? = unified?.page
+    val startPage = (resumePage ?: 0).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val readLabel = resumeLabel(resumePage, pageCount)
 
     Scaffold(
         topBar = { DetailTopBar(title = detail?.gallery?.title ?: "绅士漫画", onBack = { navigator.popBackStack() }) },
@@ -93,6 +101,8 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
                 }
                 detail != null -> HtmangaDetailContent(
                     detail = detail,
+                    startPage = startPage,
+                    readLabel = readLabel,
                     onRead = { page ->
                         navigator.navigate(ReaderScreenDestination(ReaderScreenArgs.Htmanga(args.id, page)))
                     },
@@ -113,6 +123,8 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
 @Composable
 private fun HtmangaDetailContent(
     detail: SourceGalleryDetail,
+    startPage: Int,
+    readLabel: String,
     onRead: (Int) -> Unit,
     onDownload: () -> Unit,
 ) {
@@ -173,10 +185,10 @@ private fun HtmangaDetailContent(
                 Text(text = "下载")
             }
             Button(
-                onClick = { onRead(0) },
+                onClick = { onRead(startPage) },
                 modifier = Modifier.weight(2f),
             ) {
-                Text(text = "开始阅读")
+                Text(text = readLabel)
             }
         }
 

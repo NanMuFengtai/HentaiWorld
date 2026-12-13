@@ -129,6 +129,9 @@ fun PagerItem(
                 if (!image.pin()) return@LaunchedEffect
                 val previous = displayed
                 displayed = image to image.toPainter()
+                // 首帧埋点：图挂上去以后等一帧真正画出来，再记耗时（质检 grep READER-FIRST-FRAME）
+                withFrameNanos { }
+                ReaderFrameProbe.onFrame(page.index)
                 if (previous != null && previous.first !== image) {
                     AppLog.i(
                         "PagerItem",

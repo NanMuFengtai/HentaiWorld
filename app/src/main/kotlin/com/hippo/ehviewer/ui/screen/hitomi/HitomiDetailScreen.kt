@@ -56,6 +56,8 @@ import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.startDownload
+import com.hippo.ehviewer.ui.tools.rememberProgressEntry
+import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -81,7 +83,11 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
         if (gid == null) flowOf(0) else EhDB.getReadProgressFlow(SiteKey.HITOMI, gid)
     }.collectAsState(0)
     val pageCount = detail?.pages?.size ?: 0
-    val startPage = savedPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    // 优先读统一进度表（ProgressStore），读不到退回 hitomi 原来的 Room 记录
+    val unified = rememberProgressEntry(SiteKey.HITOMI, args.id)
+    val resumePage: Int? = unified?.page ?: savedPage.takeIf { it > 0 }
+    val startPage = (resumePage ?: 0).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val readLabel = resumeLabel(resumePage, pageCount)
 
     Scaffold(
         topBar = { DetailTopBar(title = detail?.gallery?.title ?: "hitomi", onBack = { navigator.popBackStack() }) },
@@ -133,6 +139,7 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
                         }
                     },
                     startPage = startPage,
+                    readLabel = readLabel,
                 )
             }
         }
@@ -161,6 +168,7 @@ private fun HitomiDetailContent(
     onUnsupported: (String) -> Unit,
     onDownload: () -> Unit,
     startPage: Int,
+    readLabel: String,
 ) {
     val gallery = detail.gallery
     LazyColumn(
@@ -262,7 +270,7 @@ private fun HitomiDetailContent(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(),
                 ) {
-                    Text(text = if (startPage > 0) "续读 ${startPage + 1}" else "阅读")
+                    Text(text = readLabel)
                 }
             }
         }

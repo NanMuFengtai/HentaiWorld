@@ -1,10 +1,13 @@
-package com.hippo.ehviewer.progress
+﻿package com.hippo.ehviewer.progress
 
 import com.hippo.ehviewer.util.AppLog
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -12,36 +15,20 @@ import kotlinx.serialization.json.Json
 private const val TAG = "ProgressStore"
 
 /**
- * 六个源共用的阅读进度表：`site:id -> 看到第几页`。
- *
- * 为什么要有：六个源的进度以前各存各的——E 站写 Room 的 progress 表、nhentai 写自己的
- * history.json、禁漫长历史文件、hitomi/绅士漫画只在内存或半途，而用户（砖家 12-13）
- * 点出的硬指标是「异常退出重新打开，阅读进度不丢失」。那就要有一个所有源都写、
- * 所有页面都能读的地方。
- *
- * 设计取舍：
- * - 单文件 JSON（`files/progress.json`），不引 Room：这里存的是「最近看到的页」，
- *   不需要事务；一本一条，体量很小。
- * - **id 是字符串**：哔咔的本子 id 是 24 位十六进制、hitomi 是数字串，之前用 Long
- *   装不下，导致这两个源压根没写进统一表（质检 12-13 查出来的）。
- * - **多话本连「哪一话」一起记**（[Entry.chapter]）：禁漫/哔咔一话一条，详情页续读
- *   才知道回哪一话，而不是只回第几页。
- * - 内存里先更新、**立刻**异步落盘（0 延迟 + dirty 合并）：以前是 500ms 防抖，
- *   翻页后强退就丢一页（质检实测 419ms 还是旧值）。现在窗口缩到一次写盘（几毫秒），
- *   强退基本来不及卡进去。
- * - **所有读写都走同一把锁**：调用方是阅读器和详情页，suspend + 协程排队反而会让
- *   「翻页写进度」和「退出时 flush」互相插队。但序列化与写盘移到锁外，避免写文件时
- *   卡住主线程的翻页回调。
- * - 老的四套机制继续保留（不丢用户已有进度），这里是叠加写入、统一读取。
- */
+ * 鍏釜婧愬叡鐢ㄧ殑闃呰杩涘害琛細`site:id -> 鐪嬪埌绗嚑椤礰銆? *
+ * 涓轰粈涔堣鏈夛細鍏釜婧愮殑杩涘害浠ュ墠鍚勫瓨鍚勭殑鈥斺€擡 绔欏啓 Room 鐨?progress 琛ㄣ€乶hentai 鍐欒嚜宸辩殑
+ * history.json銆佺婕暱鍘嗗彶鏂囦欢銆乭itomi/缁呭＋婕敾鍙湪鍐呭瓨鎴栧崐閫旓紝鑰岀敤鎴凤紙鐮栧 12-13锛? * 鐐瑰嚭鐨勭‖鎸囨爣鏄€屽紓甯搁€€鍑洪噸鏂版墦寮€锛岄槄璇昏繘搴︿笉涓㈠け銆嶃€傞偅灏辫鏈変竴涓墍鏈夋簮閮藉啓銆? * 鎵€鏈夐〉闈㈤兘鑳借鐨勫湴鏂广€? *
+ * 璁捐鍙栬垗锛? * - 鍗曟枃浠?JSON锛坄files/progress.json`锛夛紝涓嶅紩 Room锛氳繖閲屽瓨鐨勬槸銆屾渶杩戠湅鍒扮殑椤点€嶏紝
+ *   涓嶉渶瑕佷簨鍔★紱涓€鏈竴鏉★紝浣撻噺寰堝皬銆? * - **id 鏄瓧绗︿覆**锛氬摂鍜旂殑鏈瓙 id 鏄?24 浣嶅崄鍏繘鍒躲€乭itomi 鏄暟瀛椾覆锛屼箣鍓嶇敤 Long
+ *   瑁呬笉涓嬶紝瀵艰嚧杩欎袱涓簮鍘嬫牴娌″啓杩涚粺涓€琛紙璐ㄦ 12-13 鏌ュ嚭鏉ョ殑锛夈€? * - **澶氳瘽鏈繛銆屽摢涓€璇濄€嶄竴璧疯**锛圼Entry.chapter]锛夛細绂佹极/鍝斿挃涓€璇濅竴鏉★紝璇︽儏椤电画璇? *   鎵嶇煡閬撳洖鍝竴璇濓紝鑰屼笉鏄彧鍥炵鍑犻〉銆? * - 鍐呭瓨閲屽厛鏇存柊銆?*绔嬪埢**寮傛钀界洏锛? 寤惰繜 + dirty 鍚堝苟锛夛細浠ュ墠鏄?500ms 闃叉姈锛? *   缈婚〉鍚庡己閫€灏变涪涓€椤碉紙璐ㄦ瀹炴祴 419ms 杩樻槸鏃у€硷級銆傜幇鍦ㄧ獥鍙ｇ缉鍒颁竴娆″啓鐩橈紙鍑犳绉掞級锛? *   寮洪€€鍩烘湰鏉ヤ笉鍙婂崱杩涘幓銆? * - **鎵€鏈夎鍐欓兘璧板悓涓€鎶婇攣**锛氳皟鐢ㄦ柟鏄槄璇诲櫒鍜岃鎯呴〉锛宻uspend + 鍗忕▼鎺掗槦鍙嶈€屼細璁? *   銆岀炕椤靛啓杩涘害銆嶅拰銆岄€€鍑烘椂 flush銆嶄簰鐩告彃闃熴€備絾搴忓垪鍖栦笌鍐欑洏绉诲埌閿佸锛岄伩鍏嶅啓鏂囦欢鏃? *   鍗′綇涓荤嚎绋嬬殑缈婚〉鍥炶皟銆? * - 鑰佺殑鍥涘鏈哄埗缁х画淇濈暀锛堜笉涓㈢敤鎴峰凡鏈夎繘搴︼級锛岃繖閲屾槸鍙犲姞鍐欏叆銆佺粺涓€璇诲彇銆? */
 object ProgressStore {
 
     @Serializable
     data class Entry(
         val page: Int,
-        /** 总页数：知道时写上，用来判断「读完了」。 */
+        /** 鎬婚〉鏁帮細鐭ラ亾鏃跺啓涓婏紝鐢ㄦ潵鍒ゆ柇銆岃瀹屼簡銆嶃€?*/
         val total: Int = 0,
-        /** 多话本的「哪一话」（禁漫 chapterId / 哔咔 chapterId）；单话本为 null。 */
+        /** 澶氳瘽鏈殑銆屽摢涓€璇濄€嶏紙绂佹极 chapterId / 鍝斿挃 chapterId锛夛紱鍗曡瘽鏈负 null銆?*/
         val chapter: String? = null,
         val updatedAt: Long = 0L,
     )
@@ -64,12 +51,16 @@ object ProgressStore {
     private val entries = HashMap<String, Entry>()
     private var pendingFlush: ScheduledFuture<*>? = null
 
-    /** 内存里有还没落到磁盘的改动。写盘期间又翻页时靠它决定要不要再写一次。 */
+    /** 鍐呭瓨閲屾湁杩樻病钀藉埌纾佺洏鐨勬敼鍔ㄣ€傚啓鐩樻湡闂村張缈婚〉鏃堕潬瀹冨喅瀹氳涓嶈鍐嶅啓涓€娆°€?*/
     private var dirty = false
+
+    /** UI 订阅用：每次内存里的进度变了就 +1，详情页据此重读 [entryOf]。 */
+    private val _version = MutableStateFlow(0L)
+    val version: StateFlow<Long> = _version.asStateFlow()
 
     private fun keyOf(site: String, id: String) = "$site:$id"
 
-    /** 绑定文件；App 启动时调用一次，测试里指到临时文件。 */
+    /** 缁戝畾鏂囦欢锛汚pp 鍚姩鏃惰皟鐢ㄤ竴娆★紝娴嬭瘯閲屾寚鍒颁复鏃舵枃浠躲€?*/
     fun bind(file: File) {
         synchronized(lock) {
             this.file = file
@@ -79,23 +70,21 @@ object ProgressStore {
         }
     }
 
-    /** 读一本的进度；没有记录返回 null。 */
+    /** 璇讳竴鏈殑杩涘害锛涙病鏈夎褰曡繑鍥?null銆?*/
     fun pageOf(site: String, id: String): Int? = synchronized(lock) {
         ensureLoadedLocked()
         entries[keyOf(site, id)]?.page
     }
 
-    /** 详情页要「读到 x/y」和「上次是哪一话」，一起给。 */
+    /** 璇︽儏椤佃銆岃鍒?x/y銆嶅拰銆屼笂娆℃槸鍝竴璇濄€嶏紝涓€璧风粰銆?*/
     fun entryOf(site: String, id: String): Entry? = synchronized(lock) {
         ensureLoadedLocked()
         entries[keyOf(site, id)]
     }
 
     /**
-     * 记一页。翻页会连续触发，所以只动内存 + 立刻排一次异步落盘（写盘期间的新改动会合并）。
-     *
-     * 同一本往回翻也写：退出去再进来应该回到最后停留的位置，而不是最远读到的地方。
-     */
+     * 璁颁竴椤点€傜炕椤典細杩炵画瑙﹀彂锛屾墍浠ュ彧鍔ㄥ唴瀛?+ 绔嬪埢鎺掍竴娆″紓姝ヨ惤鐩橈紙鍐欑洏鏈熼棿鐨勬柊鏀瑰姩浼氬悎骞讹級銆?     *
+     * 鍚屼竴鏈線鍥炵炕涔熷啓锛氶€€鍑哄幓鍐嶈繘鏉ュ簲璇ュ洖鍒版渶鍚庡仠鐣欑殑浣嶇疆锛岃€屼笉鏄渶杩滆鍒扮殑鍦版柟銆?     */
     fun set(site: String, id: String, page: Int, total: Int = 0, chapter: String? = null) {
         if (id.isBlank() || page < 0) return
         synchronized(lock) {
@@ -110,10 +99,11 @@ object ProgressStore {
                 updatedAt = System.currentTimeMillis(),
             )
         }
+        _version.value += 1
         scheduleFlush()
     }
 
-    /** 立刻落盘（退出阅读器、进后台时用）：把当前内存状态同步写到磁盘。 */
+    /** 绔嬪埢钀界洏锛堥€€鍑洪槄璇诲櫒銆佽繘鍚庡彴鏃剁敤锛夛細鎶婂綋鍓嶅唴瀛樼姸鎬佸悓姝ュ啓鍒扮鐩樸€?*/
     fun flush() {
         val snapshot = synchronized(lock) {
             pendingFlush?.cancel(false)
@@ -125,11 +115,9 @@ object ProgressStore {
     }
 
     /**
-     * 排一次异步落盘。
-     *
-     * 延迟 0：强退丢页的窗口就是这几十毫秒到几毫秒，越短越好。写盘期间又翻了页，
-     * drain 会把 `dirty` 再写一轮，所以不会漏。
-     */
+     * 鎺掍竴娆″紓姝ヨ惤鐩樸€?     *
+     * 寤惰繜 0锛氬己閫€涓㈤〉鐨勭獥鍙ｅ氨鏄繖鍑犲崄姣鍒板嚑姣锛岃秺鐭秺濂姐€傚啓鐩樻湡闂村張缈讳簡椤碉紝
+     * drain 浼氭妸 `dirty` 鍐嶅啓涓€杞紝鎵€浠ヤ笉浼氭紡銆?     */
     private fun scheduleFlush() {
         synchronized(lock) {
             dirty = true
@@ -183,7 +171,7 @@ object ProgressStore {
         }.onFailure { AppLog.w(TAG, "write failed", it) }
     }
 
-    /** 测试用：清空内存与磁盘，别把上一个用例的数据带进来。 */
+    /** 娴嬭瘯鐢細娓呯┖鍐呭瓨涓庣鐩橈紝鍒妸涓婁竴涓敤渚嬬殑鏁版嵁甯﹁繘鏉ャ€?*/
     internal fun resetForTest() {
         synchronized(lock) {
             pendingFlush?.cancel(false)
@@ -195,6 +183,6 @@ object ProgressStore {
         }
     }
 
-    /** 落盘调度延迟（毫秒）。0 = 翻完立刻写，强退窗口只剩一次写盘的时间。 */
+    /** 钀界洏璋冨害寤惰繜锛堟绉掞級銆? = 缈诲畬绔嬪埢鍐欙紝寮洪€€绐楀彛鍙墿涓€娆″啓鐩樼殑鏃堕棿銆?*/
     private const val FLUSH_DELAY_MS = 0L
 }
