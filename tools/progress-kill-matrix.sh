@@ -186,7 +186,7 @@ PY
 
 FLIP() {
     case "$FLIP_MODE" in
-        tap-left) AD shell input tap 60 1200 >/dev/null 2>&1 ;;
+        tap-left) AD shell input tap 200 1200 >/dev/null 2>&1 ;;
         tap-right) AD shell input tap 1020 1200 >/dev/null 2>&1 ;;
         swipe) AD shell input swipe 200 1200 900 1200 300 >/dev/null 2>&1 ;;
         webtoon)
@@ -196,19 +196,19 @@ FLIP() {
                 sleep 0.15
             done
             ;;
-        *) AD shell input tap 60 1200 >/dev/null 2>&1 ;;
+        *) AD shell input tap 200 1200 >/dev/null 2>&1 ;;
     esac
 }
 FLIP_IN_SHELL() {
     # 在设备端一条 shell 里执行，翻页与 kill 之间不留 adb 往返
     local tail="$1"
     case "$FLIP_MODE" in
-        tap-left) AD shell "input tap 60 1200; $tail" >/dev/null 2>&1 ;;
+        tap-left) AD shell "input tap 200 1200; $tail" >/dev/null 2>&1 ;;
         tap-right) AD shell "input tap 1020 1200; $tail" >/dev/null 2>&1 ;;
         swipe) AD shell "input swipe 200 1200 900 1200 300; $tail" >/dev/null 2>&1 ;;
         webtoon)
             AD shell "input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; $tail" >/dev/null 2>&1 ;;
-        *) AD shell "input tap 60 1200; $tail" >/dev/null 2>&1 ;;
+        *) AD shell "input tap 200 1200; $tail" >/dev/null 2>&1 ;;
     esac
 }
 
