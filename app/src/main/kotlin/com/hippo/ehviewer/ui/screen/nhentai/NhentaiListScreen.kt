@@ -110,7 +110,7 @@ data class NhentaiListArgs(
 fun AnimatedVisibilityScope.NhentaiListScreen(
     args: NhentaiListArgs,
     navigator: DestinationsNavigator,
-    vm: NhentaiListViewModel = viewModel { NhentaiListViewModel(args) },
+    vm: NhentaiListViewModel = viewModel(key = com.hippo.ehviewer.ui.main.LocalSectionKey.current) { NhentaiListViewModel(args) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
     val searchFieldState = rememberTextFieldState()
@@ -415,14 +415,16 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
         loading = false
     }
 
+    val hostPadding = com.hippo.ehviewer.ui.main.LocalSourcePagerHostPadding.current
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (hostPadding == null) TopAppBar(
                 title = { Text(text = stringResource(R.string.nhentai_tags)) },
                 navigationIcon = { NavigationIcon() },
             )
         },
-    ) { paddingValues ->
+    ) { standalonePadding ->
+        val paddingValues = hostPadding ?: standalonePadding
         Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
             val failure = error
             when {

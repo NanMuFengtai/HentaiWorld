@@ -87,14 +87,16 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
             }
     }
 
+    val hostPadding = com.hippo.ehviewer.ui.main.LocalSourcePagerHostPadding.current
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (hostPadding == null) TopAppBar(
                 title = { Text(if (total > 0) "我的收藏（$total）" else "我的收藏") },
                 navigationIcon = { NavigationIcon() },
             )
         },
-    ) { padding ->
+    ) { standalonePadding ->
+        val padding = hostPadding ?: standalonePadding
         Box(Modifier.padding(padding).fillMaxSize()) {
             when {
                 !loggedIn -> Column(
