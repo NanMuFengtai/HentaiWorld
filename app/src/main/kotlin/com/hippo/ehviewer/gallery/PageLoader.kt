@@ -338,7 +338,9 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
      * E 站的书写进 Room 的 progress 表；nhentai 没有 Room 记录，靠 [saveReadProgress] 回写自己的历史。
      */
     fun saveProgress() {
-        val page = startPage.coerceIn(0, size - 1)
+        // 优先用「用户已经翻到的页」：pager 的滑动动画要 settle 完才更新 startPage，
+        // 只读 startPage 的话翻页后 300~500ms 内保存写进去的还是上一页（质检 12-13 实测空窗 271ms → 796ms）。
+        val page = (if (visitedPage >= 0) visitedPage else startPage).coerceIn(0, size - 1)
         info?.run {
             progressScope.launch {
                 EhDB.putReadProgress(site, gid, page)
@@ -349,6 +351,23 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         val site = progressSite
         val id = progressId
         if (site != null && id != null) ProgressStore.set(site, id, page, size, progressChapter)
+    }
+
+    /**
+     * 用户实际停留的页（乐观值，-1 = 还没翻过）。
+     *
+     * 为什么单独存一个：`startPage` 由阅读器的滑块/pager 同步在动画结束后写，
+     * 而「刚翻过去那一页」必须在动画一开始就记下——否则用户翻完立刻切后台/被杀，丢的就是这一页。
+     */
+    @Volatile
+    private var visitedPage: Int = -1
+
+    /** 记下「已经翻到这一页」并立刻落一次进度，不等动画结束。 */
+    fun markVisited(index: Int) {
+        val target = index.coerceIn(0, (size - 1).coerceAtLeast(0))
+        if (target == visitedPage) return
+        visitedPage = target
+        saveProgress()
     }
 
     /** 子类覆盖：把「看到第几页」存到自己的地方。 */

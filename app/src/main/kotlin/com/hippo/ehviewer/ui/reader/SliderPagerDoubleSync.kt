@@ -81,7 +81,21 @@ class SliderPagerDoubleSync(
                 if (dragging) return@collect
                 if (sliderValue != page + 1) sliderValue = page + 1
                 pageLoader.startPage = page
+                // 条漫滚动是即时的，进度到这儿就能落；左右翻页还要等 settle，走下面那条 targetPage
+                if (webtoon) pageLoader.markVisited(page)
                 currentOnPageSelected()
+            }
+        }
+
+        // 左右翻页的进度提前落盘。
+        //
+        // pager 的 targetPage 在动画一开始就是目标页，而 currentPage 要滑过中点才变、startPage 要 settle 完才写，
+        // 实测「翻页 → 磁盘变成新页」要 271~796ms（质检 12-13），这段时间被杀就丢那一页。
+        // 用 targetPage 记进度，窗口缩到一次写盘。
+        LaunchedEffect(pagerState, webtoon, pageOf) {
+            if (webtoon) return@LaunchedEffect
+            snapshotFlow { pageOf(pagerState.targetPage) }.collect { page ->
+                pageLoader.markVisited(page)
             }
         }
 
