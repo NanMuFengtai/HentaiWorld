@@ -1,6 +1,5 @@
 package com.hippo.ehviewer.ui.reader
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -235,20 +234,30 @@ private fun PageContainer(
             }
         }
     }
+    // 回调随重组变化，但手势检测不能跟着重启：用 latest 值取当前回调
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
+    val tapModifier = Modifier.pointerInput(Unit) {
+        detectReaderTap(
+            onTap = { offset -> currentOnTap.invoke(null, offset) },
+            onLongPress = currentOnLongClick,
+        )
+    }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         PagerItem(
             page = page,
             pageLoader = pageLoader,
             contentScale = ContentScale.Inside,
             fillPageHeight = true,
-            modifier = Modifier.pointerInput(onTap) {
-                detectTapGestures(onLongPress = onLongClick, onTap = onTap.partially1(null))
-            },
-            contentModifier = Modifier.zoomable(
+            // 加载中/出错时的占位页也要能点
+            modifier = tapModifier,
+            // Ready 分支只挂 contentModifier（图片层）：点按必须挂在图片上，挂外层等于没挂
+            contentModifier = tapModifier.zoomable(
                 state = zoomableState,
-                onClick = onTap.partially1(zoomableState),
-                onLongClick = onLongClick,
-                onDoubleClick = DoubleTapZoom,
+                // 单击/长按由 detectReaderTap 负责；zoomable 只留拖动与捏合缩放
+                onClick = null,
+                onLongClick = null,
+                onDoubleClick = null,
             ),
         )
     }

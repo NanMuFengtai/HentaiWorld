@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -163,13 +164,26 @@ private fun TwoPageContainer(
         }
     }
 
+    // 手势检测不随重组重启：用 latest 值取当前回调
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
+
     Box(
-        Modifier.fillMaxSize().zoomable(
-            state = zoomableState,
-            onClick = onTap.partially1(zoomableState),
-            onLongClick = onLongClick,
-            onDoubleClick = DoubleTapZoom,
-        ),
+        // 双页和单页同一套点按：抬手即翻，长按照旧；zoomable 只留拖动与缩放。
+        // 顺序要紧：pointerInput 在 zoomable 之前（外层），才能先拿到抬手事件。
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectReaderTap(
+                    onTap = { offset -> currentOnTap.invoke(null, offset) },
+                    onLongPress = currentOnLongClick,
+                )
+            }
+            .zoomable(
+                state = zoomableState,
+                onClick = null,
+                onLongClick = null,
+                onDoubleClick = null,
+            ),
     ) {
         when (screenPages.size) {
             0 -> Unit
