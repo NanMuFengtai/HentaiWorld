@@ -2,6 +2,45 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
+## 0. 现状基线（12-14 07:40 收尾 · 二级标签原地切换进行中）
+
+| 项 | 值 |
+|---|---|
+| 线上版 | 仍是 **1.0.165**（`1df03a4e…bf3c`），本轮**没有发布新包** |
+| 代码 | `main` = `562cfea`（未合二级标签分支） |
+| 进行中 | `feat/inline-sections @ d79f7db`（铁匠），**未合、未验、不放行** |
+
+### 用户 12-13 深夜提的问题
+
+「源标签下面的二级标签（订阅/热门/排行/收藏）点进去直接跳另一个页面，很割裂。」
+
+**根因**：`SourceSubTabStrip.kt:68` 是 `navigator.navigate(entry.direction)`——那六个不是标签，是六个真实 destination。质检量化过：改造前连点 3 个栏目，要按 **5 次返回**才离开 MainActivity。
+
+### 契约（码匠定）
+
+- 栏目身份用稳定 key（`eh-subscription` / `nh-popular`…），不再用 `Direction`
+- `SourceSubTabStrip` 受控：`tabs + selectedKey + onSelect`，内部**不许碰 navigator**
+- 每源一份栏目状态 + 每栏目独立 `LazyGridState`
+- 内容层按 `current` 渲染；切回已看栏目不重新请求
+
+### 铁匠首轮 `d79f7db` 评审结论：骨架对，5 处必须改
+
+1. **E 站五个栏目会串数据**（硬伤）：四个栏目都落到 `GalleryListViewModel`，`viewModel()` 默认 key 是类名。铁匠回称已用栏目 key 隔离，**实际切回效果待验**。
+2. 宿主下所有栏目的下拉刷新失效：`SearchBarScreen.kt:258` 在 host padding 非空时直接 return，不包 `PullToRefreshBox`。
+3. E 站收藏未登录会报鉴权错：`recentFavCat` 登出不清，停在云端分类就往 `getFavorites` 发请求。
+4. 禁漫收藏切回会重载：`JmFavoriteScreen.kt:55-61` 的 `items` 是 composable 私有 `remember`。
+5. 质检要的 `SUBTAB-REQ` 日志标记没加，T7「切回不重载」无法判。
+
+视觉待按皮匠规范改：下行栏目用文字页签 + 2dp 下划线（不用色块胶囊，否则和源标签条读成同一排）；切换只做 8dp→0 / 140ms 缓出，**不许 fade**（用户骂过重影）。
+
+### 配套交付（都已进分支/文档）
+
+- 渔夫 `chore/doc-source-subtabs @ 687c09c`：六源「栏目 → 数据入口」对照表（`docs/SOURCE-SUBTABS-DATA.md`）+ 四个接宿主的坑（VM 串数据、下拉刷新、状态存法、禁漫收藏）。
+- 仓库：六源「收藏」语义表——E 站本地收藏 / nhentai·禁漫·哔咔站内收藏 / hitomi·绅士漫画无收藏栏目；统一收藏页是本地镜像，与四源栏目不是同一份数据。
+- 皮匠 `docs/design/SUBTAB-SWITCH.md`：两排视觉区分、切换动效、加载态（150ms 后才出骨架、不做 shimmer）、三种空态。
+- 质检 `docs/SUB-TAB-REGRESSION.md` + `tools/qa-subtabs.sh @ 910fb36`：七条判据 T1–T7，改造前基线 T1 红（5 次返回）。
+- 书虫：弱网预加载基线 edge 57.8KB/s，正在按网速分档改 `PREVIEW_WARMUP_LIMIT = 90`。
+
 ## 0. 现状基线（12-13 晚间 · 1.0.165）
 
 | 项 | 值 |
