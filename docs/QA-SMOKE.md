@@ -358,3 +358,33 @@ HitomiPageLoader / HtmangaPageLoader 覆写了 progressSite/progressId；
 NhentaiPageLoader / JmPageLoader / PicacgPageLoader 没覆写 → site/id 是 null →
 **统一进度表对这三个源从来没写过**。设备侧证据：在 nhentai 读到第 12 页后，
 /data/data/<pkg>/files/progress.json 根本不存在；只有 iles/nhentai/history.json。
+
+---
+
+## 15. 进度强退矩阵（tools/progress-kill-matrix.sh，12-13 加）
+
+砖家拍板后，把单次检查扩成矩阵：**固定同一本、同一章节**，A/B 两组各 N 次。
+
+`ash
+bash tools/progress-kill-matrix.sh -s emulator-5562 --site hitomi --group A --runs 5
+bash tools/progress-kill-matrix.sh -s emulator-5562 --site hitomi --group B --delay-ms 1500 --runs 5
+`
+
+- **A 组**：翻页后立即 m force-stop（打 500ms 防抖窗口）
+- **B 组**：翻页后等 1500ms 再 kill（对照，应该保住）
+
+每轮三路证据：磁盘 iles/progress.json 里这本书的 page（adb root 读）、
+重开详情页的「续读 N / Read page N」、阅读器 eader tick: 当前 N/M。
+
+**两个必须知道的坑**（都踩过）：
+
+1. **别用 700ms 慢拖做 A 组**：手势本身比 500ms 窗口长，杀进程时早落盘了，
+   会量出「不丢」的假结论。A 组用「点左边缘翻一页」+ 同一条 shell 里立刻 kill。
+2. **重开不会恢复阅读器**：实测 force-stop 后应用只回列表，必须按书名（前 10 字前缀）
+   重新定位同一本。列表刷新会换掉第一张卡，按位置点会串书。
+
+### 1.0.148 基线（旧实现，500ms 防抖）
+
+hitomi《Tadareta Boshi no Himitsu》A 组（立即杀）：4 次有效，**4/4 都回到翻页前那页**（丢 1 页）。
+同书 B 组（等 1.5s 杀）：3 次有效，**3/3 停在翻过去那页**（没丢）。
+→ A/B 对照说明那一页确实翻过去了，差别只在杀的时间——窗口是真的。
