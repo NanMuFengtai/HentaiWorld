@@ -3,6 +3,7 @@ package com.hippo.ehviewer.nhentai
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.sendTo
+import com.ehviewer.core.model.SiteKey
 import com.hippo.ehviewer.gallery.PageLoader
 import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.image.ImageSource
@@ -112,6 +113,10 @@ class NhentaiPageLoader(
     }
 
     override val autoSaveProgress: Boolean get() = true
+
+    /** 统一进度表：以前没覆写这两个，统一表里从来没有 nhentai（质检 12-13 查出来的）。 */
+    override val progressSite: String? get() = SiteKey.NHENTAI
+    override val progressId: String? get() = detail.id.toString()
 
     /** nhentai 按页懒加载，可以随时把没下好的页重新请求一遍。 */
     override val supportsManualRefresh: Boolean get() = true

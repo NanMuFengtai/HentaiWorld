@@ -3,6 +3,7 @@ package com.hippo.ehviewer.jm
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.sendTo
+import com.ehviewer.core.model.SiteKey
 import com.hippo.ehviewer.gallery.PageLoader
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.image.PathSource
@@ -68,6 +69,11 @@ class JmPageLoader(
         }
 
     override val autoSaveProgress: Boolean get() = true
+
+    /** 统一进度表：按本子记，附带「哪一话」，详情页才能续读到同一话。 */
+    override val progressSite: String? get() = SiteKey.JM
+    override val progressId: String? get() = album.albumId.toString()
+    override val progressChapter: String? get() = chapter.chapterId.toString()
 
     /**
      * 禁漫的韩漫是「720x3008」这种竖长条，一话几十屏。

@@ -6,6 +6,7 @@ import androidx.collection.mutableIntObjectMapOf
 import arrow.fx.coroutines.ExitCase
 import arrow.fx.coroutines.bracketCase
 import com.ehviewer.core.model.GalleryInfo
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.util.withNonCancellableContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
@@ -347,15 +348,23 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         // 统一进度表：六个源都往这里写一份，详情页/最近阅读用它读，不看各源自己的机制
         val site = progressSite
         val id = progressId
-        if (site != null && id != null) ProgressStore.set(site, id, page, size)
+        if (site != null && id != null) ProgressStore.set(site, id, page, size, progressChapter)
     }
 
     /** 子类覆盖：把「看到第几页」存到自己的地方。 */
     protected open fun saveReadProgress(index: Int) = Unit
 
-    /** 统一进度表里的站点与 id；子类没有 info 时要覆盖这两个。 */
-    protected open val progressSite: String? get() = info?.site
-    protected open val progressId: Long? get() = info?.gid
+    /**
+     * 统一进度表里的站点与 id；子类没有 info 时要覆盖这两个。
+     *
+     * 站点一律用 [com.ehviewer.core.model.SiteKey] 的稳定值（不是 [GalleryInfo.site] 那种可读名），
+     * id 用字符串——哔咔是 24 位十六进制、hitomi 是数字串，Long 装不下（质检 12-13 查出来的）。
+     */
+    protected open val progressSite: String? get() = if (info != null) SiteKey.EH else null
+    protected open val progressId: String? get() = info?.gid?.toString()
+
+    /** 多话本（禁漫/哔咔）连同「哪一话」一起记；单话本返回 null。 */
+    protected open val progressChapter: String? get() = null
 
     /**
      * 用不随阅读器取消的 IO scope 写进度。
@@ -370,10 +379,10 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
     /**
      * 是否每翻一页就落一次进度。
      *
-     * E 站写 Room，退出时存一次就够；nhentai 用 JSON，翻页即存，
-     * 这样即使阅读器被系统杀掉、或者返回时没走到 onDispose，详情页也拿得到页码。
+     * 六个源统一为 true（12-13 砖家拍板）：以前 E 站只在退出时存一次，强退就丢这一场；
+     * 回写的是 Room 的一条小记录 + 统一表一个键，翻页频率下开销可以忽略。
      */
-    open val autoSaveProgress: Boolean get() = false
+    open val autoSaveProgress: Boolean get() = true
 
     /**
      * 这个源默认就是条漫（竖长图、按宽度铺满、上下连续滚动）。

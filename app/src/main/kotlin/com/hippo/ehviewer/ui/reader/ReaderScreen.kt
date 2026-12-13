@@ -367,9 +367,23 @@ fun ReaderScreen(
             }
         }
     }
-    // 退出阅读器时保存进度（E 站写 Room，nhentai 写自己的历史）
-    DisposableEffect(pageLoader) {
-        onDispose { pageLoader.saveProgress() }
+    // 退出/进后台时保存进度并立刻落盘。
+    // 强退（最近任务划掉、系统回收）走不到 onDispose，所以 ON_STOP 兜一次；
+    // ProgressStore 平时是异步写，这里同步 flush，别把最后一页留在内存里。
+    val readerLifecycle = LocalLifecycleOwner.current
+    DisposableEffect(pageLoader, readerLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                pageLoader.saveProgress()
+                com.hippo.ehviewer.progress.ProgressStore.flush()
+            }
+        }
+        readerLifecycle.lifecycle.addObserver(observer)
+        onDispose {
+            readerLifecycle.lifecycle.removeObserver(observer)
+            pageLoader.saveProgress()
+            com.hippo.ehviewer.progress.ProgressStore.flush()
+        }
     }
     // 一进来就按 30 页一批铺预览图，翻到哪儿都有东西看
     LaunchedEffect(pageLoader) {
@@ -1250,7 +1264,7 @@ suspend inline fun <T> usePageLoader(args: ReaderScreenArgs, crossinline block: 
         args.id,
         args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
             com.ehviewer.core.model.SiteKey.HITOMI,
-            args.id.toLongOrNull() ?: 0L,
+            args.id,
         ) ?: 0,
         block,
     )
@@ -1258,7 +1272,7 @@ suspend inline fun <T> usePageLoader(args: ReaderScreenArgs, crossinline block: 
         args.id,
         args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
             com.ehviewer.core.model.SiteKey.HTMANGA,
-            args.id.toLongOrNull() ?: 0L,
+            args.id,
         ) ?: 0,
         block,
     )
