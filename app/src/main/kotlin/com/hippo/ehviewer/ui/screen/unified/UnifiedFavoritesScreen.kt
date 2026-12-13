@@ -65,6 +65,18 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
     var pendingRemove by remember { mutableStateOf<GalleryEntity?>(null) }
     val scope = rememberCoroutineScope()
 
+    /** 重新按当前筛选拉一遍本地镜像（同步后、取消收藏后都用它，别各写一份过滤逻辑）。 */
+    suspend fun refreshEntries() {
+        runCatching { EhDB.localFavoritesAll() }.onSuccess { all ->
+            entries = if (selected.isEmpty()) {
+                all
+            } else {
+                val keys = selected.map { Sites.keyOf(it) }.toSet()
+                all.filter { it.site in keys }
+            }
+        }
+    }
+
     // 同步站内收藏 → 本地镜像：老账号的收藏在服务器上，不拉一遍合并页就是空的
     fun syncNow() {
         if (syncing) return
@@ -81,14 +93,7 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                 }
             }.onFailure { syncMessage = "同步失败：${it.message}" }
             // 同步完重新读一遍本地镜像
-            runCatching { EhDB.localFavoritesAll() }.onSuccess { all ->
-                entries = if (selected.isEmpty()) {
-                    all
-                } else {
-                    val keys = selected.map { Sites.keyOf(it) }.toSet()
-                    all.filter { it.site in keys }
-                }
-            }
+            refreshEntries()
         }
     }
 
@@ -96,9 +101,21 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
         scope.launch {
             val source = Sites.keyOf(Sites.indexOf(entity.site))
             val site = Sites.indexOf(entity.site)
+            // hitomi / 绅士漫画没有站内收藏：这里以前直接抛「这个源不支持取消收藏」，
+            // 收藏了删不掉。这类源只删本地那份就够了。
+            val favorites = com.hippo.ehviewer.favorites.SourceFavoritesRegistry.of(source)
+            if (favorites == null) {
+                val removed = com.hippo.ehviewer.favorites.LocalFavoriteToggle
+                    .removeLocal(entity.site, entity.gid)
+                syncMessage = if (removed) {
+                    "已取消收藏：${entity.title ?: ""}"
+                } else {
+                    "取消收藏失败：本地记录没删掉"
+                }
+                if (removed) refreshEntries()
+                return@launch
+            }
             val result = runCatching {
-                val favorites = com.hippo.ehviewer.favorites.SourceFavoritesRegistry.of(source)
-                    ?: throw IllegalStateException("这个源不支持取消收藏")
                 val extra = entity.gidText ?: entity.token.takeIf { it.isNotBlank() }
                 if (!favorites.remove(entity.gid, extra)) {
                     throw IllegalStateException("站点没有把收藏取消掉")
@@ -107,14 +124,7 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
             }
             result.onSuccess {
                 syncMessage = "已取消收藏：${entity.title ?: ""}"
-                runCatching { EhDB.localFavoritesAll() }.onSuccess { all ->
-                    entries = if (selected.isEmpty()) {
-                        all
-                    } else {
-                        val keys = selected.map { Sites.keyOf(it) }.toSet()
-                        all.filter { it.site in keys }
-                    }
-                }
+                refreshEntries()
             }.onFailure {
                 syncMessage = "取消收藏失败：${it.message}"
                 com.hippo.ehviewer.util.AppLog.w("UnifiedFavorites", "remove failed site=$site", it)

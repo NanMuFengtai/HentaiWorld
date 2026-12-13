@@ -76,6 +76,9 @@ class HitomiPageLoader(
                     EhDB.putGalleryInfo(row)
                 }
                 EhDB.putReadProgress(SiteKey.HITOMI, gid, index)
+                // 抽屉「历史」读 HISTORY 表（JOIN GALLERIES）：hitomi 以前只写 PROGRESS，
+                // 读了十几页历史页还是空的。这里补一行，翻页顺带更新就行，成本一次 upsert。
+                EhDB.syncPutHistory(SiteKey.HITOMI, gid, System.currentTimeMillis())
             }.onFailure {
                 AppLog.w(TAG, "save progress $gid=$index failed", it)
             }

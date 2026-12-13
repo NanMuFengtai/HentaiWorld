@@ -30,8 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +47,7 @@ import com.ehviewer.core.source.SourceTag
 import com.ehviewer.core.util.launchUI
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.download.source.sourceGalleryEntity
+import com.hippo.ehviewer.favorites.LocalFavoriteToggle
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
@@ -88,6 +91,9 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
     val resumePage: Int? = unified?.page ?: savedPage.takeIf { it > 0 }
     val startPage = (resumePage ?: 0).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
     val readLabel = resumeLabel(resumePage, pageCount)
+    // 收藏状态跟着库走：进来读一次，点完按写入结果改，别让按钮和实际数据打架
+    var favorited by remember(args.id) { mutableStateOf(false) }
+    LaunchedEffect(args.id) { favorited = LocalFavoriteToggle.isFavorited(SiteKey.HITOMI, args.id) }
 
     Scaffold(
         topBar = { DetailTopBar(title = detail?.gallery?.title ?: "hitomi", onBack = { navigator.popBackStack() }) },
@@ -127,8 +133,21 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
                             navigator.navigate(ReaderScreenDestination(ReaderScreenArgs.Hitomi(args.id, page)))
                         }
                     },
-                    onUnsupported = { what ->
-                        scope.launch { snackbar.showSnackbar(what) }
+                    favorited = favorited,
+                    onFavorite = {
+                        scope.launch {
+                            when (val result = LocalFavoriteToggle.toggle(SiteKey.HITOMI, detail.gallery, detail.pages.size)) {
+                                is LocalFavoriteToggle.Result.On -> {
+                                    favorited = true
+                                    snackbar.showSnackbar("已收藏（hitomi 没有账号，只存本地）")
+                                }
+                                LocalFavoriteToggle.Result.Off -> {
+                                    favorited = false
+                                    snackbar.showSnackbar("已取消收藏")
+                                }
+                                is LocalFavoriteToggle.Result.Failed -> snackbar.showSnackbar(result.reason)
+                            }
+                        }
                     },
                     onDownload = {
                         val entity = sourceGalleryEntity(SiteKey.HITOMI, detail.gallery, detail.pages.size)
@@ -165,7 +184,8 @@ private fun HitomiDetailContent(
     onOpenGallery: (String) -> Unit,
     onTag: (SourceTag) -> Unit,
     onRead: (Int) -> Unit,
-    onUnsupported: (String) -> Unit,
+    favorited: Boolean,
+    onFavorite: () -> Unit,
     onDownload: () -> Unit,
     startPage: Int,
     readLabel: String,
@@ -259,10 +279,10 @@ private fun HitomiDetailContent(
                     Text(text = "下载")
                 }
                 OutlinedButton(
-                    onClick = { onUnsupported("hitomi 没有账号体系，暂时不能收藏") },
+                    onClick = onFavorite,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(text = "收藏")
+                    Text(text = if (favorited) "已收藏" else "收藏")
                 }
                 Button(
                     onClick = { onRead(startPage) },

@@ -99,6 +99,17 @@ object ProgressStore {
     }
 
     /**
+     * 全量只读快照（键是 `site:id`）。
+     *
+     * 只给「没有自己历史存储的源」补历史用：hitomi / 绅士漫画以前只写进度不写历史，
+     * 抽屉历史页里永远找不到读过的那本。这里不改任何状态，快照拿走随便读。
+     */
+    fun snapshot(): Map<String, Entry> = synchronized(lock) {
+        ensureLoadedLocked()
+        entries.toMap()
+    }
+
+    /**
      * 记一页。翻页会连续触发，所以只动内存 + 立刻排一次异步落盘（写盘期间的新改动会合并）。
      *
      * 同一本往回翻也写：退出去再进来应该回到最后停留的位置，而不是最远读到的地方。
