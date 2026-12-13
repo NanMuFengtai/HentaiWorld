@@ -314,3 +314,47 @@ windowInsetsPadding(statusBars) 放在了 .height() 之后，Compose 把它当�
 db 是原生 Windows 程序，Git Bash 会把 uiautomator dump /sdcard/x.xml 的参数改写成
 C:/Program Files/Git/sdcard/x.xml，dump 静默失败、cat 回空 → dump_ui 返回非零，
 所有依赖 dump 的步骤一起假红。脚本顶部已 export MSYS_NO_PATHCONV=1。
+
+---
+
+## 14. 阅读进度防丢（tools/progress-kill-check.sh，12-13 加）
+
+砖家 12-13 的硬指标是「异常退出重新打开，阅读进度不丢失」。这条判据量的是：
+翻页 → m force-stop（模拟被系统杀）→ 重开 → 续读页码是否还在。
+
+`ash
+bash tools/progress-kill-check.sh -s emulator-5562 --page 7 --kill immediate
+bash tools/progress-kill-check.sh -s emulator-5562 --page 7 --kill delay --delay-ms 1500
+`
+
+**页码从哪读**（不要用 uiautomator 的页码节点）：阅读器底部是 RollingNumber 逐位渲染，
+dump 里是「291」「1」这种碎节点、RTL 下左右还反过来，拼出来会错（实测 dump 说 1、
+logcat 说 2）。所以脚本用两路：进阅读器读 PageLoader: reader tick: 当前 N/M（每 ~10s 一行），
+杀进程重开读详情页按钮 Read page N。
+
+**翻页手势**：RTL 方向，左→右慢拖 input swipe 200 1200 900 1200 700 稳定 +1 页。
+60ms 快甩实测有时不动、有时一下两页——别用它做判据。
+
+### 实测：500ms 防抖窗口是真的（hitomi，v1.0.148）
+
+ProgressStore 的设计是「内存先改、500ms 后落盘」，lush() 在生产代码里**没有任何调用点**
+（只有 pp/src/test/.../ProgressStoreTest.kt 在调）。实测 hitomi（会写统一进度表的源）：
+
+| 动作 | progress.json 里的 page |
+|---|---|
+| 翻页后 419ms 读 | 0（旧值） |
+| 翻页后 901ms 读 | 1（新值） |
+| 翻页后 337ms 读 | 0（旧值） |
+| 再等 1.3s 读 | 1 |
+| 翻页后立刻 force-stop | 停在 1（刚翻的第 2 页丢了） |
+
+结论：**翻页后约 0.5s 内被杀，那一页必丢**；这不是猜，是读文件读出来的。
+
+### 另一个更硬的问题：统一进度表只覆盖两个源
+
+ProgressStore.set(site, id, ...) 只有在 progressSite/progressId 非空时才写。
+四个 loader 都用 PageLoader(scope, null, ...)（info=null），其中只有
+HitomiPageLoader / HtmangaPageLoader 覆写了 progressSite/progressId；
+NhentaiPageLoader / JmPageLoader / PicacgPageLoader 没覆写 → site/id 是 null →
+**统一进度表对这三个源从来没写过**。设备侧证据：在 nhentai 读到第 12 页后，
+/data/data/<pkg>/files/progress.json 根本不存在；只有 iles/nhentai/history.json。
