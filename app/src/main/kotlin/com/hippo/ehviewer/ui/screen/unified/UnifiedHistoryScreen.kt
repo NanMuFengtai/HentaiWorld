@@ -51,6 +51,8 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
     LaunchedEffect(selected) {
         loading = true
         error = null
+        // hitomi / 绅士漫画只有进度没有历史：先拿进度表的旧记录补一层，否则这版之前读的全看不见
+        runCatching { UnifiedHistory.backfillProgressHistory() }
         runCatching {
             UnifiedHistory.recent(
                 offset = 0,

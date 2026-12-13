@@ -26,7 +26,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +41,7 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGalleryDetail
 import com.ehviewer.core.util.launchUI
 import com.hippo.ehviewer.download.source.sourceGalleryEntity
+import com.hippo.ehviewer.favorites.LocalFavoriteToggle
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
@@ -72,6 +77,8 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
     val resumePage: Int? = unified?.page
     val startPage = (resumePage ?: 0).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
     val readLabel = resumeLabel(resumePage, pageCount)
+    var favorited by remember(args.id) { mutableStateOf(false) }
+    LaunchedEffect(args.id) { favorited = LocalFavoriteToggle.isFavorited(SiteKey.HTMANGA, args.id) }
 
     Scaffold(
         topBar = { DetailTopBar(title = detail?.gallery?.title ?: "绅士漫画", onBack = { navigator.popBackStack() }) },
@@ -114,6 +121,22 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
                             launchUI { startDownload(false, entity) }
                         }
                     },
+                    favorited = favorited,
+                    onFavorite = {
+                        scope.launch {
+                            when (val result = LocalFavoriteToggle.toggle(SiteKey.HTMANGA, detail.gallery, detail.pages.size)) {
+                                is LocalFavoriteToggle.Result.On -> {
+                                    favorited = true
+                                    snackbar.showSnackbar("已收藏（绅士漫画没有账号，只存本地）")
+                                }
+                                LocalFavoriteToggle.Result.Off -> {
+                                    favorited = false
+                                    snackbar.showSnackbar("已取消收藏")
+                                }
+                                is LocalFavoriteToggle.Result.Failed -> snackbar.showSnackbar(result.reason)
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -127,6 +150,8 @@ private fun HtmangaDetailContent(
     readLabel: String,
     onRead: (Int) -> Unit,
     onDownload: () -> Unit,
+    favorited: Boolean,
+    onFavorite: () -> Unit,
 ) {
     val gallery = detail.gallery
     Column(
@@ -183,6 +208,12 @@ private fun HtmangaDetailContent(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(text = "下载")
+            }
+            OutlinedButton(
+                onClick = onFavorite,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(text = if (favorited) "已收藏" else "收藏")
             }
             Button(
                 onClick = { onRead(startPage) },

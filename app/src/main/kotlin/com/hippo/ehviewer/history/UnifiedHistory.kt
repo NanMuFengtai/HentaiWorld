@@ -7,6 +7,7 @@ import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.jm.JmHistoryEntry
 import com.hippo.ehviewer.nhentai.NhentaiHistoryEntry
 import com.hippo.ehviewer.picacg.PicacgHistoryEntry
+import com.hippo.ehviewer.progress.ProgressStore
 import com.hippo.ehviewer.util.AppLog
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -195,6 +196,33 @@ internal fun historyCount(entries: List<UnifiedHistoryEntry>, sources: Set<Strin
 object UnifiedHistory {
     /** 每个源默认最多取这么远。超过这个量的历史在合并页里也翻不到，属于合理上限。 */
     const val MAX_PER_SOURCE = 500
+
+    /**
+     * 没有自己历史存储、只有阅读进度的源。
+     *
+     * hitomi / 绅士漫画没有账号体系也没有本地历史文件，读到第几页只落在 `PROGRESS`；
+     * 阅读器现在翻页会补写 `HISTORY`，这里兜的是「这一版之前就读过」的那批老记录。
+     */
+    private val PROGRESS_ONLY_SOURCES = setOf(SiteKey.HITOMI, SiteKey.HTMANGA)
+
+    /**
+     * 用统一进度表给上面这些源补 `HISTORY` 行（幂等）。
+     *
+     * 时间用进度表自己记的 `updatedAt`，所以重复调用不会把老记录顶到最前面；
+     * 库里有这本的元数据才写（`HISTORY` 与 `GALLERIES` 是 JOIN 关系，缺元数据写了也看不见）。
+     * 任何一条失败只跳过它自己，不能让历史页打不开。
+     */
+    suspend fun backfillProgressHistory() = withContext(Dispatchers.IO) {
+        ProgressStore.snapshot().forEach { (key, entry) ->
+            val site = key.substringBefore(':')
+            if (site !in PROGRESS_ONLY_SOURCES) return@forEach
+            val gid = key.substringAfter(':', "").toLongOrNull() ?: return@forEach
+            runCatching {
+                if (!EhDB.syncGalleryExists(site, gid)) return@runCatching
+                EhDB.syncPutHistory(site, gid, entry.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
+            }.onFailure { AppLog.w(TAG, "补历史失败 $key", it) }
+        }
+    }
 
     /**
      * 最近的历史，按时间倒序。

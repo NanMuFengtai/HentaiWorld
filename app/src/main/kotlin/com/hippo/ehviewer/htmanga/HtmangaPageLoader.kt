@@ -4,11 +4,15 @@ import com.ehviewer.core.download.toDetail
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.sendTo
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGalleryDetail
 import com.ehviewer.core.source.SourceId
+import com.hippo.ehviewer.EhDB
+import com.hippo.ehviewer.download.source.sourceGalleryEntity
 import com.hippo.ehviewer.gallery.PageLoader
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.image.PathSource
+import com.hippo.ehviewer.util.AppLog
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +43,27 @@ class HtmangaPageLoader(
 
     override val progressSite: String? get() = detail.gallery.source.key
     override val progressId: String? get() = galleryId
+
+    /**
+     * 翻一页落三处：GALLERIES（外键要求，最小元数据）、PROGRESS（详情页续读）、HISTORY（抽屉历史）。
+     *
+     * 以前只写统一进度表，所以「读过但历史页里找不到」；同属没账号体系的源，和 hitomi 一个毛病。
+     */
+    override fun saveReadProgress(index: Int) {
+        val gid = galleryId.toLongOrNull() ?: return
+        val row = sourceGalleryEntity(SiteKey.HTMANGA, detail.gallery, detail.pages.size) ?: return
+        launchProgressWrite {
+            runCatching {
+                if (!EhDB.syncGalleryExists(SiteKey.HTMANGA, gid)) {
+                    EhDB.putGalleryInfo(row)
+                }
+                EhDB.putReadProgress(SiteKey.HTMANGA, gid, index)
+                EhDB.syncPutHistory(SiteKey.HTMANGA, gid, System.currentTimeMillis())
+            }.onFailure {
+                AppLog.w("HtmangaPageLoader", "save progress $gid=$index failed", it)
+            }
+        }
+    }
 
     override val title: String
         get() = detail.gallery.title.ifBlank { "wnacg #${detail.gallery.id}" }
