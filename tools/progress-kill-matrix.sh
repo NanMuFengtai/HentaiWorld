@@ -31,6 +31,7 @@ GROUP="A"
 RUNS=5
 DELAY_MS=1500
 FLIP_MODE="tap-left"
+KILL_TRIGGER="fixed"   # fixed = 按 A/B 组固定时序；firstframe = 等首帧日志后立刻杀
 ROOT=/d/dev/EhViewerPro-smoke
 [[ -d "$ROOT" ]] || ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PY="${PY:-/c/Users/feng/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe}"
@@ -45,6 +46,7 @@ while [[ $# -gt 0 ]]; do
         --runs) RUNS="$2"; shift 2 ;;
         --delay-ms) DELAY_MS="$2"; shift 2 ;;
         --flip) FLIP_MODE="$2"; shift 2 ;;
+        --kill) KILL_TRIGGER="$2"; shift 2 ;;
         -h|--help) usage ;;
         *) echo "未知参数：$1"; usage ;;
     esac
@@ -185,6 +187,7 @@ FLIP() {
     case "$FLIP_MODE" in
         tap-left) AD shell input tap 60 1200 >/dev/null 2>&1 ;;
         tap-right) AD shell input tap 1020 1200 >/dev/null 2>&1 ;;
+        swipe) AD shell input swipe 200 1200 900 1200 300 >/dev/null 2>&1 ;;
         webtoon)
             local i
             for i in 1 2 3 4 5 6; do
@@ -201,6 +204,7 @@ FLIP_IN_SHELL() {
     case "$FLIP_MODE" in
         tap-left) AD shell "input tap 60 1200; $tail" >/dev/null 2>&1 ;;
         tap-right) AD shell "input tap 1020 1200; $tail" >/dev/null 2>&1 ;;
+        swipe) AD shell "input swipe 200 1200 900 1200 300; $tail" >/dev/null 2>&1 ;;
         webtoon)
             AD shell "input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; input swipe 540 1900 540 1000 120; $tail" >/dev/null 2>&1 ;;
         *) AD shell "input tap 60 1200; $tail" >/dev/null 2>&1 ;;
@@ -312,10 +316,24 @@ enter_reader || { echo "详情页点不进阅读器"; exit 1; }
 
 for ((r = 1; r <= RUNS; r++)); do
     EXPECT=$((START + 1))
-    if [[ "$GROUP" == "A" ]]; then
-        # 200ms：够页面翻过去并触发一次保存调用，但仍在旧实现的 500ms 防抖窗口内。
-        # 0ms 直接杀是无效的——点击还没被处理，等于「用户没翻页」，测不出丢页。
-        FLIP_IN_SHELL "sleep 0.2; am force-stop $PKG"
+    if [[ "$KILL_TRIGGER" == "firstframe" ]]; then
+        # 首帧组：等 READER-FIRST-FRAME 真的打出来（页面确定已经画出来）再杀
+        BEFORE=$(AD logcat -d -t 500 2>/dev/null | grep -c "READER-FIRST-FRAME")
+        FLIP
+        KILLED=0
+        for _w in $(seq 1 40); do
+            NOW=$(AD logcat -d -t 500 2>/dev/null | grep -c "READER-FIRST-FRAME")
+            if [ "$NOW" -gt "$BEFORE" ]; then
+                AD shell "am force-stop $PKG" >/dev/null 2>&1
+                echo "    首帧出现后已 kill（第 $_w 次轮询，约 $((_w * 100))ms 内）"
+                KILLED=1
+                break
+            fi
+            sleep 0.1
+        done
+        [ "$KILLED" = "0" ] && { echo "    !! 3s 内没等到首帧日志"; AD shell "am force-stop $PKG" >/dev/null 2>&1; }
+    elif [[ "$GROUP" == "A" ]]; then
+        FLIP_IN_SHELL "am force-stop $PKG"
     else
         D="$((DELAY_MS / 1000)).$(printf '%03d' $((DELAY_MS % 1000)))"
         FLIP_IN_SHELL "sleep $D; am force-stop $PKG"
