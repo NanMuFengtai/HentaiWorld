@@ -209,11 +209,23 @@ FLIP_IN_SHELL() {
 
 to_list() {
     AD shell am force-stop "$PKG" >/dev/null 2>&1; sleep 1
-    AD shell am start -n "$ACT" >/dev/null 2>&1; sleep 8
-    local g
-    for g in "Guest mode" "游客模式"; do tap_text "$g" >/dev/null 2>&1 && sleep 6; done
-    local i
-    for i in 1 2 3; do AD shell input swipe 540 700 540 1900 200 >/dev/null 2>&1; sleep 0.4; done
+    AD shell am start -n "$ACT" >/dev/null 2>&1
+    # 冷启动慢：轮询到「登录页」或「源标签出现」为止，别到点就摸黑点
+    local i hit=0
+    for ((i = 0; i < 15; i++)); do
+        sleep 2
+        dump_ui || continue
+        if grep -qF 'text="Guest mode"' "$EVID/ui.xml" || grep -qF 'text="游客模式"' "$EVID/ui.xml"; then
+            tap_text "Guest mode" >/dev/null 2>&1 || tap_text "游客模式" >/dev/null 2>&1 || true
+            sleep 6
+            hit=1
+            continue
+        fi
+        if grep -qF "text=\"$SITE\"" "$EVID/ui.xml"; then hit=1; break; fi
+    done
+    local j
+    for j in 1 2 3; do AD shell input swipe 540 700 540 1900 200 >/dev/null 2>&1; sleep 0.4; done
+    (( hit == 1 ))
 }
 open_by_title() {
     local title="$1" i xy
