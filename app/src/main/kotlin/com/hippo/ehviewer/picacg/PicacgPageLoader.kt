@@ -3,6 +3,7 @@ package com.hippo.ehviewer.picacg
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.sendTo
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGalleryDetail
 import com.ehviewer.core.source.SourceImage
 import com.hippo.ehviewer.gallery.NextChapterPrefetcher
@@ -72,6 +73,11 @@ class PicacgPageLoader(
         get() = detail.gallery.title.ifBlank { "哔咔 #${detail.gallery.id}" }
 
     override val autoSaveProgress: Boolean get() = true
+
+    /** 统一进度表：哔咔的本子 id 是 24 位十六进制，只能按字符串记；同一本分话记。 */
+    override val progressSite: String? get() = SiteKey.PICACG
+    override val progressId: String? get() = detail.gallery.id
+    override val progressChapter: String? get() = chapterId
 
     override val chapters: List<PageLoader.ChapterEntry>
         get() = detail.chapters.mapNotNull { chapter ->

@@ -367,9 +367,23 @@ fun ReaderScreen(
             }
         }
     }
-    // 退出阅读器时保存进度（E 站写 Room，nhentai 写自己的历史）
-    DisposableEffect(pageLoader) {
-        onDispose { pageLoader.saveProgress() }
+    // 退出/进后台时保存进度并立刻落盘。
+    // 强退（最近任务划掉、系统回收）走不到 onDispose，所以 ON_STOP 兜一次；
+    // ProgressStore 平时是异步写，这里同步 flush，别把最后一页留在内存里。
+    val readerLifecycle = LocalLifecycleOwner.current
+    DisposableEffect(pageLoader, readerLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                pageLoader.saveProgress()
+                com.hippo.ehviewer.progress.ProgressStore.flush()
+            }
+        }
+        readerLifecycle.lifecycle.addObserver(observer)
+        onDispose {
+            readerLifecycle.lifecycle.removeObserver(observer)
+            pageLoader.saveProgress()
+            com.hippo.ehviewer.progress.ProgressStore.flush()
+        }
     }
     // 一进来就按 30 页一批铺预览图，翻到哪儿都有东西看
     LaunchedEffect(pageLoader) {
@@ -658,6 +672,16 @@ fun ReaderScreen(
     // 音量键：Compose 的 onPreviewKeyEvent 收不到系统音量键（WindowManager 先消费），
     // 所以在 MainActivity.dispatchKeyEvent 里拦，这里只负责注册/注销和翻页动作。
     val volumeKeyHintEnabled by Settings.volumeKeyHint.collectAsState()
+    // 首帧埋点：翻页入口记下"出发页 + 目标页"，PagerItem 画完第一帧回调
+    DisposableEffect(pagerState, twoPage, isWebtoon) {
+        ReaderFrameProbe.tag = "${info?.site ?: "-"}/${pageLoader.title}"
+        onDispose { }
+    }
+    fun markTurnStart(next: Boolean) {
+        if (isWebtoon) return
+        val from = twoPage?.pagesAt(pagerState.currentPage)?.firstOrNull() ?: pagerState.currentPage
+        ReaderFrameProbe.mark(from, next)
+    }
     DisposableEffect(volumeKeysEnabled, volumeKeysInverted, appbarVisible, volumeKeyHintEnabled) {
         fun onVolumeKey(keyCode: Int): Boolean {
             if (!volumeKeysEnabled || appbarVisible) return false
@@ -670,10 +694,12 @@ fun ReaderScreen(
             if (volumeKeyHintEnabled) {
                 autoPageHint = if (direction == PageTurnDirection.NEXT) "音量键：下一页" else "音量键：上一页"
             }
+            if (!isWebtoon) markTurnStart(direction == PageTurnDirection.NEXT)
             launch {
                 if (isWebtoon) {
                     if (direction == PageTurnDirection.NEXT) lazyListState.scrollDown() else lazyListState.scrollUp()
                 } else {
+                    run { if (!isWebtoon) markTurnStart(direction == PageTurnDirection.NEXT) }
                     if (direction == PageTurnDirection.NEXT) pagerState.moveToNext() else pagerState.moveToPrevious()
                 }
             }
@@ -709,10 +735,12 @@ fun ReaderScreen(
             volumeKeysInverted = { volumeKeysInverted },
             movePrevious = {
                 if (autoPagePlaying) stopAutoPage("自动翻页已暂停")
+                if (!isWebtoon) markTurnStart(false)
                 launch { if (isWebtoon) lazyListState.scrollUp() else pagerState.moveToPrevious() }
             },
             moveNext = {
                 if (autoPagePlaying) stopAutoPage("自动翻页已暂停")
+                if (!isWebtoon) markTurnStart(true)
                 launch { if (isWebtoon) lazyListState.scrollDown() else pagerState.moveToNext() }
             },
         ).focusRequester(focusRequester).focusable().thenIf(keepScreenOn) { keepScreenOn() },
@@ -1250,7 +1278,7 @@ suspend inline fun <T> usePageLoader(args: ReaderScreenArgs, crossinline block: 
         args.id,
         args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
             com.ehviewer.core.model.SiteKey.HITOMI,
-            args.id.toLongOrNull() ?: 0L,
+            args.id,
         ) ?: 0,
         block,
     )
@@ -1258,7 +1286,7 @@ suspend inline fun <T> usePageLoader(args: ReaderScreenArgs, crossinline block: 
         args.id,
         args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
             com.ehviewer.core.model.SiteKey.HTMANGA,
-            args.id.toLongOrNull() ?: 0L,
+            args.id,
         ) ?: 0,
         block,
     )

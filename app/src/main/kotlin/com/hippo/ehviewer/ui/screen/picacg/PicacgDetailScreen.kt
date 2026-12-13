@@ -40,9 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ehviewer.core.i18n.R
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceChapter
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceGalleryDetail
@@ -62,6 +65,8 @@ import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.startDownload
+import com.hippo.ehviewer.ui.tools.rememberProgressEntry
+import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -360,26 +365,35 @@ private fun PicacgDetailContent(
                     latestChapter = latestChapter,
                     progressOf = progressOf,
                 )
+                // 统一进度表优先（多话本：chapter 决定回哪一话）；读不到退回哔咔自己的 history
+                val unified = rememberProgressEntry(SiteKey.PICACG, gallery.id)
+                val unifiedChapter = unified?.chapter?.takeIf { c ->
+                    c.isNotBlank() && chapters.any { it.id == c }
+                }
+                val unifiedPage = unified?.page
+                val unifiedLabel = if (unified != null) resumeLabel(unified.page, unified.total) else null
                 // 一本一任务：整本（所有话）交给下载器，每话落一个子目录
                 OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f)) {
                     Text(text = "下载本子")
                 }
                 Button(
                     onClick = {
-                        if (resume != null) {
-                            onRead(resume.chapterId, resume.page)
-                        } else {
-                            val chapter = firstChapter?.id ?: "1"
-                            onRead(chapter, 0)
+                        when {
+                            unified != null && unifiedChapter != null -> onRead(unifiedChapter, unifiedPage ?: 0)
+                            resume != null -> onRead(resume.chapterId, resume.page)
+                            else -> {
+                                val chapter = firstChapter?.id ?: "1"
+                                onRead(chapter, 0)
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        text = when {
-                            resume == null -> "开始阅读"
+                        text = unifiedLabel ?: when {
+                            resume == null -> stringResource(R.string.progress_start)
                             resume.resumable -> "续读 第 ${resume.chapterNumber} 话 · 第 ${resume.page + 1} 页"
-                            else -> "开始阅读"
+                            else -> stringResource(R.string.progress_start)
                         },
                     )
                 }

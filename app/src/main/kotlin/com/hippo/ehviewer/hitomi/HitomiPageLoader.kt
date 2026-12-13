@@ -43,9 +43,9 @@ class HitomiPageLoader(
 
     private val galleryId: String get() = detail.gallery.id
 
-    /** 统一进度表：hitomi 自己的 id 是字符串，转不了就不写统一表（老的 Room 记录照旧）。 */
+    /** 统一进度表：id 直接用 hitomi 的字符串 id（以前转 Long，转不了就整条不写）。 */
     override val progressSite: String? get() = detail.gallery.source.key
-    override val progressId: Long? get() = galleryId.toLongOrNull()
+    override val progressId: String? get() = galleryId
 
     override val title: String
         get() = detail.gallery.title.ifBlank { "hitomi #${detail.gallery.id}" }

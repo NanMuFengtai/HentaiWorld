@@ -81,6 +81,7 @@ import com.ehviewer.core.model.GalleryInfo
 import com.ehviewer.core.model.GalleryInfo.Companion.NOT_FAVORITED
 import com.ehviewer.core.model.GalleryPreview
 import com.ehviewer.core.model.GalleryTagGroup
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.model.TagNamespace
 import com.ehviewer.core.model.V2GalleryPreview
 import com.ehviewer.core.model.VoteStatus
@@ -148,6 +149,8 @@ import com.hippo.ehviewer.ui.tools.foldToLoadResult
 import com.hippo.ehviewer.ui.tools.getClippedRefreshKey
 import com.hippo.ehviewer.ui.tools.getLimit
 import com.hippo.ehviewer.ui.tools.getOffset
+import com.hippo.ehviewer.ui.tools.rememberProgressEntry
+import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.hippo.ehviewer.ui.tools.showNoButton
 import com.hippo.ehviewer.util.FavouriteStatusRouter
 import com.hippo.ehviewer.util.addTextToClipboard
@@ -182,14 +185,14 @@ fun GalleryDetailContent(
     val windowSizeClass = LocalWindowSizeClass.current
     val thumbColumns by Settings.thumbColumns.collectAsState()
     val readText = stringResource(R.string.read)
-    val startPage by rememberInVM {
+    val savedPage by rememberInVM {
         EhDB.getReadProgressFlow(galleryInfo.site, galleryInfo.gid)
     }.collectAsState(0)
-    val readButtonText = if (startPage == 0) {
-        readText
-    } else {
-        stringResource(R.string.read_from, startPage + 1)
-    }
+    // 优先读统一进度表；读不到退回 E 站原来的 Room 记录（老用户进度不能丢）
+    val unified = rememberProgressEntry(SiteKey.EH, galleryInfo.gid.toString())
+    val resumePage: Int? = unified?.page ?: savedPage.takeIf { it > 0 }
+    val startPage = resumePage ?: 0
+    val readButtonText = resumeLabel(resumePage, galleryInfo.pages)
     val downloadState by DownloadManager.collectDownloadState(galleryInfo.site, galleryInfo.gid)
     val downloadInfo = DownloadManager.getDownloadInfo(galleryInfo.site, galleryInfo.gid)
     val archiving = downloadInfo?.let { DownloadManager.updatedDownloadInfo(it) { archiving } } == true

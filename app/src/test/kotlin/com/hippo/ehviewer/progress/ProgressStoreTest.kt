@@ -3,6 +3,7 @@ package com.hippo.ehviewer.progress
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -10,7 +11,8 @@ import org.junit.Test
  * 统一阅读进度表：砖家 12-13 点的硬指标「异常退出重新打开，阅读进度不丢失」。
  *
  * 这里钉的是行为不是实现：写入后能读到、重新 bind（≈进程重启）还读得到、
- * 同一本往回翻覆盖成新位置、不同源同 id 不串味、文件坏了不崩。
+ * 同一本往回翻覆盖成新位置、不同源同 id 不串味、文件坏了不崩、
+ * **不显式 flush 也能很快落盘**（强退丢页的窗口就是这么缩小的）。
  */
 class ProgressStoreTest {
 
@@ -26,48 +28,50 @@ class ProgressStoreTest {
     /** 写了就能读到，总页数也一起存。 */
     @Test
     fun writesAndReadsBack() {
-        ProgressStore.set("hitomi", 1234L, 7, 20)
+        ProgressStore.set("hitomi", "1234", 7, 20)
         ProgressStore.flush()
-        assertEquals(7, ProgressStore.pageOf("hitomi", 1234L))
-        assertEquals(20, ProgressStore.entryOf("hitomi", 1234L)?.total)
+        assertEquals(7, ProgressStore.pageOf("hitomi", "1234"))
+        assertEquals(20, ProgressStore.entryOf("hitomi", "1234")?.total)
     }
 
     /** 重新 bind 等于杀进程重启，进度还在。 */
     @Test
     fun survivesRebind() {
-        ProgressStore.set("htmanga", 999L, 3, 12)
+        ProgressStore.set("htmanga", "999", 3, 12)
         ProgressStore.flush()
         ProgressStore.bind(file)
-        assertEquals(3, ProgressStore.pageOf("htmanga", 999L))
+        assertEquals(3, ProgressStore.pageOf("htmanga", "999"))
     }
 
     /** 同一本往回翻，存的是最后停留的位置而不是最远的。 */
     @Test
     fun backwardTurnOverwrites() {
-        ProgressStore.set("eh", 42L, 30, 50)
+        ProgressStore.set("eh", "42", 30, 50)
         ProgressStore.flush()
-        ProgressStore.set("eh", 42L, 5, 50)
+        ProgressStore.set("eh", "42", 5, 50)
         ProgressStore.flush()
-        assertEquals(5, ProgressStore.pageOf("eh", 42L))
+        assertEquals(5, ProgressStore.pageOf("eh", "42"))
     }
 
     /** 不同源的同 id 不串味。 */
     @Test
     fun sourcesDoNotLeak() {
-        ProgressStore.set("eh", 100L, 1, 10)
-        ProgressStore.set("nhentai", 100L, 9, 10)
+        ProgressStore.set("eh", "100", 1, 10)
+        ProgressStore.set("nhentai", "100", 9, 10)
         ProgressStore.flush()
-        assertEquals(1, ProgressStore.pageOf("eh", 100L))
-        assertEquals(9, ProgressStore.pageOf("nhentai", 100L))
+        assertEquals(1, ProgressStore.pageOf("eh", "100"))
+        assertEquals(9, ProgressStore.pageOf("nhentai", "100"))
     }
 
     /** 没记录返回 null，非法 id 不写。 */
     @Test
     fun missingIsNullAndInvalidIdIgnored() {
-        assertNull(ProgressStore.pageOf("hitomi", 555L))
-        ProgressStore.set("hitomi", 0L, 3)
+        assertNull(ProgressStore.pageOf("hitomi", "555"))
+        ProgressStore.set("hitomi", "", 3)
+        ProgressStore.set("hitomi", "   ", 3)
         ProgressStore.flush()
-        assertNull(ProgressStore.pageOf("hitomi", 0L))
+        assertNull(ProgressStore.pageOf("hitomi", ""))
+        assertNull(ProgressStore.pageOf("hitomi", "   "))
     }
 
     /** 文件坏了当空表，不崩，之后照常写。 */
@@ -75,9 +79,54 @@ class ProgressStoreTest {
     fun corruptFileStartsEmpty() {
         file.writeText("{ not json")
         ProgressStore.bind(file)
-        assertNull(ProgressStore.pageOf("eh", 1L))
-        ProgressStore.set("eh", 1L, 2, 5)
+        assertNull(ProgressStore.pageOf("eh", "1"))
+        ProgressStore.set("eh", "1", 2, 5)
         ProgressStore.flush()
-        assertEquals(2, ProgressStore.pageOf("eh", 1L))
+        assertEquals(2, ProgressStore.pageOf("eh", "1"))
+    }
+
+    /** 哔咔的 id 是 24 位十六进制，以前用 Long 装不下、整条写不进去。 */
+    @Test
+    fun hexIdAndChapterSurvive() {
+        val id = "5f3a9c2b1d4e6f7a8b9c0d1e"
+        ProgressStore.set("picacg", id, 4, 18, "ch-2")
+        ProgressStore.flush()
+        assertEquals(4, ProgressStore.pageOf("picacg", id))
+        val entry = ProgressStore.entryOf("picacg", id)
+        assertEquals("ch-2", entry?.chapter)
+        assertEquals(18, entry?.total)
+    }
+
+    /** 禁漫多话本：同一本换话，页码跟着话走，chapter 一起更新。 */
+    @Test
+    fun chapterFollowsPage() {
+        ProgressStore.set("jm", "10001", 3, 40, "501")
+        ProgressStore.flush()
+        ProgressStore.set("jm", "10001", 2, 30, "502")
+        ProgressStore.flush()
+        assertEquals(2, ProgressStore.pageOf("jm", "10001"))
+        assertEquals("502", ProgressStore.entryOf("jm", "10001")?.chapter)
+    }
+
+    /**
+     * 不调 flush、不等 500ms，翻完一页马上「重启」也要读得到。
+     *
+     * 这条就是质检实测那个 500ms 窗口的回归：旧实现 419ms 读还是旧值，新实现几十毫秒内落到磁盘。
+     */
+    @Test
+    fun landsOnDiskWithoutExplicitFlush() {
+        ProgressStore.set("hitomi", "777", 2, 10)
+        val deadline = System.currentTimeMillis() + 1_000
+        var landed = false
+        while (System.currentTimeMillis() < deadline) {
+            // 不看内存、只看磁盘：强退之后进程里的一切都没了，能救命的只有这个文件。
+            val text = if (file.exists()) file.readText() else ""
+            if (text.contains("\"hitomi:777\"") && text.contains("\"page\":2")) {
+                landed = true
+                break
+            }
+            Thread.sleep(20)
+        }
+        assertTrue("翻页后 1 秒内应已落盘，否则强退会丢这一页", landed)
     }
 }

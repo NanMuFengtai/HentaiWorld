@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.ehviewer.core.files.toUri
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.ui.util.SETNodeGenerator
 import com.ehviewer.core.ui.util.SharedElementBox
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
@@ -86,6 +87,8 @@ import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.screen.related.NhentaiRelatedRow
+import com.hippo.ehviewer.ui.tools.rememberProgressEntry
+import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.hippo.ehviewer.util.AppLog
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -125,6 +128,10 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
     }
     val downloadRecord = downloads.firstOrNull { it.id == args.id }
     val lastPage = historyEntries.firstOrNull { it.id == args.id }?.lastPage ?: 0
+    // 优先读统一进度表；读不到退回 nhentai 自己的 history.json
+    val unified = rememberProgressEntry(SiteKey.NHENTAI, args.id.toString())
+    val resumePage: Int? = unified?.page ?: lastPage.takeIf { it > 0 }
+    val readLabel = resumeLabel(resumePage, detail?.pages?.size ?: 0)
 
     Scaffold(
         topBar = {
@@ -155,6 +162,8 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                         favorited = favorited,
                         download = downloadRecord,
                         lastPage = lastPage,
+                        resumePage = resumePage,
+                        readLabel = readLabel,
                         onToggleFavorite = {
                             vm.toggleFavorite { navigator.navigate(NhentaiAccountScreenDestination) }
                         },
@@ -210,6 +219,8 @@ private fun NhentaiDetailGrid(
     favorited: Boolean?,
     download: NhentaiDownload?,
     lastPage: Int,
+    resumePage: Int?,
+    readLabel: String,
     onToggleFavorite: () -> Unit,
     onDownload: () -> Unit,
     onRead: (Int) -> Unit,
@@ -264,18 +275,14 @@ private fun NhentaiDetailGrid(
                     }
                     Button(
                         onClick = {
-                            val target = if (detail.pages.isEmpty()) 0 else lastPage.coerceIn(0, detail.pages.size - 1)
+                            val target = if (detail.pages.isEmpty()) 0 else (resumePage ?: 0).coerceIn(0, detail.pages.size - 1)
                             onRead(target)
                         },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = if (lastPage > 0) {
-                                stringResource(R.string.read_from, lastPage + 1)
-                            } else {
-                                stringResource(R.string.nhentai_read)
-                            },
+                            text = readLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

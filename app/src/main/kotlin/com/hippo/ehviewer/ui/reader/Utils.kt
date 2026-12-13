@@ -71,6 +71,7 @@ suspend fun PagerState.performScrollToPage(page: Int) {
 suspend fun PagerState.moveToPrevious() {
     val target = currentPage - 1
     if (target >= 0) {
+        ReaderFrameProbe.mark(currentPage, false)
         performScrollToPage(target)
     }
 }
@@ -78,6 +79,7 @@ suspend fun PagerState.moveToPrevious() {
 suspend fun PagerState.moveToNext() {
     val target = currentPage + 1
     if (target < pageCount) {
+        ReaderFrameProbe.mark(currentPage, true)
         performScrollToPage(target)
     }
 }

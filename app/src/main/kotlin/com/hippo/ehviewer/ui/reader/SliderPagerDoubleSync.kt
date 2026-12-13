@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.ehviewer.core.reader.TwoPagePager
 import com.hippo.ehviewer.gallery.PageLoader
+import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -61,9 +62,13 @@ class SliderPagerDoubleSync(
             if (webtoon) {
                 snapshotFlow {
                     with(lazyListState.layoutInfo) {
-                        visibleItemsInfo.lastOrNull {
-                            it.offset <= maxOf(viewportStartOffset, viewportEndOffset - it.size)
-                        }?.index
+                        // 「屏幕中心落在哪一项」就是当前页。
+                        // 原条件要求整张图都塞进视口（offset <= 视口底 - 图高），
+                        // 条漫单张图常常比屏幕还高，条件永远不成立 → startPage 一直是 0，
+                        // 进度写进去永远是第 1 页（禁漫 12-13 实测：翻到第 3 屏，progress.json 里还是 page=0）。
+                        val center = viewportStartOffset + (viewportEndOffset - viewportStartOffset) / 2
+                        visibleItemsInfo.lastOrNull { it.offset <= center }?.index
+                            ?: visibleItemsInfo.firstOrNull()?.index
                     }
                 }.filterNotNull()
             } else {
@@ -72,6 +77,7 @@ class SliderPagerDoubleSync(
         }
         LaunchedEffect(followFlow) {
             followFlow.collect { page ->
+                AppLog.i("ReaderSync", "follow page=$page dragging=$dragging startPage=${pageLoader.startPage} auto=${pageLoader.autoSaveProgress}")
                 if (dragging) return@collect
                 if (sliderValue != page + 1) sliderValue = page + 1
                 pageLoader.startPage = page

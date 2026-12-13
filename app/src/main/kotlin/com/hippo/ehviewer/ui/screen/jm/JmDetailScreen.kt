@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.model.SiteKey
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.favorites.FavoriteMirror
 import com.hippo.ehviewer.jm.JmApi
@@ -75,6 +76,8 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.tools.rememberProgressEntry
+import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -367,6 +370,12 @@ private fun JmDetailContent(
         // 下载 / 收藏 / 阅读，阅读是最右边的主按钮
         item(key = "actions") {
             val target = progress?.takeIf { it.chapterId > 0 }
+            // 统一进度表优先（多话本：chapter 决定回哪一话）；读不到退回禁漫自己的 history
+            val unified = rememberProgressEntry(SiteKey.JM, album.albumId.toString())
+            val unifiedChapter = unified?.chapter?.toLongOrNull()?.takeIf { cid -> cid > 0 && chapters.any { it.chapterId == cid } }
+            val resumeChapter = unifiedChapter ?: target?.chapterId
+            val resumePage = unified?.page ?: target?.lastPage
+            val unifiedLabel = if (unified != null) resumeLabel(unified.page, unified.total) else null
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -399,22 +408,24 @@ private fun JmDetailContent(
                 }
                 Button(
                     onClick = {
-                        if (target != null) onRead(target.chapterId, target.lastPage) else onRead(chapters.first().chapterId, 0)
+                        if (resumeChapter != null) onRead(resumeChapter, resumePage ?: 0) else onRead(chapters.first().chapterId, 0)
                     },
                     modifier = Modifier.weight(1.2f),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     Text(
-                        text = if (target != null) {
-                            val chapter = chapters.firstOrNull { it.chapterId == target.chapterId }
-                            val sort = chapter?.sort ?: target.chapterSort
-                            if (album.isSeries) {
-                                stringResource(R.string.jm_continue_chapter, sort, target.lastPage + 1)
-                            } else {
-                                stringResource(R.string.read_from, target.lastPage + 1)
+                        text = when {
+                            unifiedLabel != null -> unifiedLabel
+                            target != null -> {
+                                val chapter = chapters.firstOrNull { it.chapterId == target.chapterId }
+                                val sort = chapter?.sort ?: target.chapterSort
+                                if (album.isSeries) {
+                                    stringResource(R.string.jm_continue_chapter, sort, target.lastPage + 1)
+                                } else {
+                                    stringResource(R.string.read_from, target.lastPage + 1)
+                                }
                             }
-                        } else {
-                            stringResource(R.string.jm_read)
+                            else -> stringResource(R.string.jm_read)
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

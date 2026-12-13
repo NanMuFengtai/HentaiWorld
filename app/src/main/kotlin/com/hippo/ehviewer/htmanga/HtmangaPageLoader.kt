@@ -38,7 +38,7 @@ class HtmangaPageLoader(
     private val galleryId: String get() = detail.gallery.id
 
     override val progressSite: String? get() = detail.gallery.source.key
-    override val progressId: Long? get() = galleryId.toLongOrNull()
+    override val progressId: String? get() = galleryId
 
     override val title: String
         get() = detail.gallery.title.ifBlank { "wnacg #${detail.gallery.id}" }
