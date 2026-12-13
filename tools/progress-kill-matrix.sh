@@ -119,7 +119,8 @@ for n in root.iter('node'):
     m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
     if not m: continue
     x1, y1, x2, y2 = map(int, m.groups())
-    if n.get('clickable') == 'true' and 200 <= (x2-x1) <= 430 and (y2-y1) >= 280 and y1 >= 400:
+    w, h = x2 - x1, y2 - y1
+    if n.get('clickable') == 'true' and 180 <= w <= 1080 and 100 <= h <= 900 and y1 >= 400:
         cards.append((y1, x1, x2, y2))
     t = (n.get('text') or '').strip()
     if t and len(t) >= 4: texts.append((x1, y1, x2, y2, t))
