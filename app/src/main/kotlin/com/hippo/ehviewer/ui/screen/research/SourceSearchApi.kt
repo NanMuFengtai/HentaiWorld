@@ -104,22 +104,41 @@ class SourceSearchApi internal constructor(
             "fetch ${source.name} page=$page sort=${filter?.sort ?: "-"} " +
                 "lang=${filter?.language ?: "-"} cats=${filter?.categories?.size ?: 0}",
         )
-        if (source != ResearchSource.EH) {
-            return withTimeout(timeoutMs) { handler.fetch(mapping, page, nextUrl, filter) }
-        }
-        return ehLimiter.withPermit {
-            // 超时要包住「整条 EH 链路」（含一次退避重试），否则卡在重试里仍然是无限等
-            withTimeout(timeoutMs) {
-                try {
-                    handler.fetch(mapping, page, nextUrl, filter)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (first: Throwable) {
-                    // E 站偶发 509/连接重置，等一会儿重一次就够；再退避下去用户已经走了
-                    delay(retryDelayMs)
-                    handler.fetch(mapping, page, nextUrl, filter)
+        // 每个源各记一条耗时：排查「某个源把整页拖慢」时，直接看这行谁慢，不用猜
+        val startedAt = System.nanoTime()
+        var outcome = "ok"
+        try {
+            if (source != ResearchSource.EH) {
+                return withTimeout(timeoutMs) { handler.fetch(mapping, page, nextUrl, filter) }
+            }
+            return ehLimiter.withPermit {
+                // 超时要包住「整条 EH 链路」（含一次退避重试），否则卡在重试里仍然是无限等
+                withTimeout(timeoutMs) {
+                    try {
+                        handler.fetch(mapping, page, nextUrl, filter)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (first: Throwable) {
+                        // E 站偶发 509/连接重置，等一会儿重一次就够；再退避下去用户已经走了
+                        delay(retryDelayMs)
+                        handler.fetch(mapping, page, nextUrl, filter)
+                    }
                 }
             }
+        } catch (e: TimeoutCancellationException) {
+            outcome = "TIMEOUT"
+            throw e
+        } catch (e: CancellationException) {
+            outcome = "CANCELLED"
+            throw e
+        } catch (e: Throwable) {
+            outcome = "FAIL ${e.javaClass.simpleName}"
+            throw e
+        } finally {
+            AppLog.i(
+                "SourceSearch",
+                "${source.name} done ${(System.nanoTime() - startedAt) / 1_000_000}ms $outcome",
+            )
         }
     }
 
