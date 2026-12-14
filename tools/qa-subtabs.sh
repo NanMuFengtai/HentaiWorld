@@ -228,45 +228,51 @@ echo "当前栏目条：$CHIPS"
 
 # ---------- T1 返回栈 ----------
 echo
-echo "[T1] 连点三个栏目后数返回次数"
+echo "[T1] 非主页栏目按返回：先回主页栏目、再按才退出（砖家 12-14 新标准）"
+# 先确保在主页栏目，并重新读一次栏目（开头的 CHIPS 可能是在别的源上读的）
+tap_chip "主页" >/dev/null 2>&1 || true
+sleep 2
+CHIPS=$(chip_texts)
 IFS='|' read -r -a ARR <<< "$CHIPS"
-LANDED=0
-n=0
+echo "  当前栏目：$CHIPS"
+HOME_FP=$(content_fingerprint)
+NONHOME=""
 for c in "${ARR[@]}"; do
-    (($LANDED >= 3)) && break
-    prev_fp=$(content_fingerprint)
-    tap_chip "$c" || continue
-    sleep 2.5
-    now_fp=$(content_fingerprint)
-    if [[ -n "$now_fp" && "$now_fp" != "$prev_fp" ]]; then
-        LANDED=$((LANDED + 1))
-    else
-        echo "    点「$c」后内容没变（可能没点中或本就同一栏目）"
-    fi
-    n=$((n+1))
-    (($n >= 6)) && break
+    [[ "$c" == "主页" ]] && continue
+    [[ -n "$c" ]] && { NONHOME="$c"; break; }
 done
-echo "  实际点中栏目数：$LANDED"
-presses=-1
-if (( LANDED < 3 )); then
-    skip "T1 只点中 ${LANDED} 个栏目（需 3 个），判据不成立——不给返回次数"
+if [[ -z "$NONHOME" ]]; then
+    skip "T1 该源没有非主页栏目可用"
 else
-    presses=0
-    for i in $(seq 1 6); do
+    echo "  切到非主页栏目：「$NONHOME」"
+    tap_chip "$NONHOME" || true
+    sleep 3
+    COL_FP=$(content_fingerprint)
+    if [[ "$COL_FP" == "$HOME_FP" ]]; then
+        # 内容没变：要么没点中，要么这个栏目本来就没数据，判据不成立
+        skip "T1 切「$NONHOME」后内容没变（没点中或该栏目无数据），判据不成立"
+    else
+        shot "T1-nonhome"
         AD shell input keyevent 4 >/dev/null 2>&1
-        sleep 2
-        presses=$((presses + 1))
-        f=$(focus)
-        [[ "$f" != *"MainActivity"* ]] && break
-    done
-fi
-shot "T1-back"
-if (( presses < 0 )); then
-    :
-elif (( presses <= 2 )); then
-    ok "T1 按 ${presses} 次返回就离开 MainActivity（≤2）"
-else
-    red "T1 按了 ${presses} 次返回才离开 MainActivity（≥3，说明切栏目在压返回栈）"
+        sleep 3
+        F1=$(focus)
+        FP1=$(content_fingerprint)
+        shot "T1-back1"
+        if [[ "$F1" != *MainActivity* ]]; then
+            red "T1 第一次返回就退出了应用（应回主页栏目）"
+        elif [[ "$FP1" != "$HOME_FP" ]]; then
+            red "T1 第一次返回后没回到主页栏目（内容指纹不符：$(echo "$FP1" | cut -c1-40)）"
+        else
+            AD shell input keyevent 4 >/dev/null 2>&1
+            sleep 3
+            F2=$(focus)
+            if [[ "$F2" == *MainActivity* ]]; then
+                red "T1 第二次返回仍在应用里（在主页栏目应直接退出）"
+            else
+                ok "T1 非主页按 1 次回主页、再按 1 次退出（指纹与主页一致）"
+            fi
+        fi
+    fi
 fi
 
 # ---------- T2 详情返回保三样 ----------
