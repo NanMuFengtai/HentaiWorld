@@ -55,9 +55,14 @@ ok() { echo "  ✅ $1"; }
 skip() { SKIP+=("$1"); echo "  ⏭  $1"; }
 
 dump_ui() {
-    AD shell uiautomator dump /sdcard/sub.xml >/dev/null 2>&1
-    AD shell cat /sdcard/sub.xml >"$TMP/ui.xml" 2>/dev/null
-    [[ -s "$TMP/ui.xml" ]]
+    local i
+    for i in 1 2 3; do
+        AD shell uiautomator dump /sdcard/sub.xml >/dev/null 2>&1
+        AD shell cat /sdcard/sub.xml >"$TMP/ui.xml" 2>/dev/null
+        [[ -s "$TMP/ui.xml" ]] && return 0
+        sleep 1
+    done
+    return 1
 }
 focus() { AD shell dumpsys activity activities | grep -m1 topResumedActivity | sed 's/.*u0 //; s/ .*//'; }
 # 顶部卡片：y 在内容区（>500）、文本长度 ≥6 的第一个节点
@@ -126,8 +131,8 @@ PY
 }
 
 chip_labels() {
-    # 六源二级栏目的并集：切源后栏目条换成新源的，用并集才认得出
-    echo "Subscriptions|What's Hot|Toplist|Favorites|Popular|Tags|Categories"
+    # 中英文都在里面：机位语言不同、改造前后文案也可能变
+    echo "主页|订阅|热门|排行|收藏|标签|分类|Home|Subscriptions|What's Hot|Toplist|Favorites|Popular|Tags|Categories"
 }
 
 chip_texts() {
@@ -153,10 +158,10 @@ PY
 ensure_home_top() {
     AD shell am force-stop "$PKG" >/dev/null 2>&1; sleep 1
     AD shell am start -n "$ACT" >/dev/null 2>&1; sleep 10
-    local i
+    local i xy
+    # 游客模式（新装机位会停在登录页）
     for i in 1 2 3; do
         if dump_ui && grep -qF 'text="Guest mode"' "$TMP/ui.xml"; then
-            local xy
             xy=$("$PY" - "$EVIDW/tmp/ui.xml" "Guest mode" <<'PY'
 import re, sys
 import xml.etree.ElementTree as ET
@@ -176,8 +181,37 @@ PY
         dump_ui || continue
         grep -qF "text=\"$SITE\"" "$TMP/ui.xml" && break
     done
-    for i in 1 2 3; do AD shell input swipe 540 600 540 1700 200 >/dev/null 2>&1; sleep 0.5; done
-    sleep 2
+    # 源标签条滚到最左，保证 E-Hentai 可见
+    for i in 1 2 3; do
+        AD shell input swipe 200 310 1000 310 300 >/dev/null 2>&1
+        sleep 0.6
+    done
+    # 点源标签，并确认出现了该源自己的栏目（E 站的「订阅」）
+    for i in 1 2 3 4; do
+        dump_ui || break
+        xy=$("$PY" - "$EVIDW/tmp/ui.xml" "$SITE" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot(); want = sys.argv[2]
+for n in root.iter('node'):
+    if (n.get('text') or '').strip() != want: continue
+    m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
+    if not m: continue
+    x1, y1, x2, y2 = map(int, m.groups())
+    if 240 <= y1 <= 360:
+        print(f"{(x1+x2)//2} {(y1+y2)//2}"); raise SystemExit
+PY
+)
+        [[ -n "$xy" ]] && AD shell input tap $xy >/dev/null 2>&1
+        sleep 4
+        dump_ui || continue
+        if grep -qF 'text="订阅"' "$TMP/ui.xml"; then
+            for i in 1 2 3; do AD shell input swipe 540 600 540 1700 200 >/dev/null 2>&1; sleep 0.5; done
+            sleep 2
+            return 0
+        fi
+    done
+    return 1
 }
 
 CHIP_SET=$(chip_labels "$SITE")
@@ -242,9 +276,10 @@ echo "[T2] 栏目内滚到中部 → 进详情 → 返回"
 C2="${ARR[0]:-}"
 [[ -n "$C2" ]] && tap_chip "$C2" || true
 sleep 3
+CHIP_BEFORE=$(chip_texts)
 for i in 1 2 3; do AD shell input swipe 540 1700 540 700 250 >/dev/null 2>&1; sleep 0.6; done
 sleep 2
-BEFORE=$(top_card); CHIP_BEFORE=$(chip_texts)
+BEFORE=$(top_card)
 CARD_XY=$("$PY" - "$EVIDW/tmp/ui.xml" <<'PY'
 import re, sys
 import xml.etree.ElementTree as ET
@@ -267,17 +302,25 @@ else
     shot "T2-detail"
     AD shell input keyevent 4 >/dev/null 2>&1
     sleep 4
-    AFTER=$(top_card); CHIP_AFTER=$(chip_texts)
+    AFTER=$(top_card)
+    CHIP_AFTER=$(chip_texts)
+    if [[ -z "$CHIP_AFTER" ]]; then
+        AD shell input swipe 540 900 540 1400 200 >/dev/null 2>&1
+        sleep 1.5
+        CHIP_AFTER=$(chip_texts)
+    fi
     b_y=$(echo "$BEFORE" | cut -f1); a_y=$(echo "$AFTER" | cut -f1)
     b_t=$(echo "$BEFORE" | cut -f2); a_t=$(echo "$AFTER" | cut -f2)
+    # 返回后顶栏可能从收起变展开，内容整体下移，拿「第一张卡」比对会误报。
+    # 改成：切走前那张卡还必须在屏幕上（说明位置大致没丢），栏目选中态必须一致。
+    still=1
+    if [[ -n "$b_t" ]] && ! grep -qF "$b_t" "$TMP/ui.xml"; then still=0; fi
     if [[ "$CHIP_BEFORE" != "$CHIP_AFTER" ]]; then
         red "T2 返回后栏目变了：$CHIP_BEFORE → $CHIP_AFTER"
-    elif [[ "$b_t" != "$a_t" ]]; then
-        red "T2 返回后顶部卡片变了：「$b_t」→「$a_t」"
-    elif [[ -n "$b_y" && -n "$a_y" ]] && (( (b_y - a_y) > 400 || (a_y - b_y) > 400 )); then
-        red "T2 返回后滚动位置偏了 $((a_y - b_y))px（顶部卡片 y $b_y → $a_y）"
+    elif [[ "$still" != "1" ]]; then
+        red "T2 返回后原来那张卡不在屏幕上了：「$b_t」（现在顶部是「$a_t」）"
     else
-        ok "T2 返回后源/栏目/顶部卡片一致（y $b_y → $a_y）"
+        ok "T2 返回后栏目一致、原卡片仍在屏幕内（顶部「$a_t」）"
     fi
 fi
 
@@ -362,15 +405,15 @@ fi
 # ---------- T7 切回不重载（需要 SUBTAB-REQ 标记） ----------
 echo
 echo "[T7] 切回已看过的栏目，请求计数不增加"
-MARK=$(AD logcat -d 2>/dev/null | grep -c "SUBTAB-REQ")
+MARK=$(AD logcat -d 2>/dev/null | grep -cE "SUBTAB-REQ:?")
 if [[ "${MARK:-0}" == "0" ]]; then
     skip "T7 没有 SUBTAB-REQ 日志标记（宿主未打），无法计数——未验，不拿别的日志凑"
 else
     # 只数带 tab= 的行，避免别处误用同名前缀
-    N1=$(AD logcat -d 2>/dev/null | grep -cE "SUBTAB-REQ site=[^ ]+ tab=[^ ]+")
+    N1=$(AD logcat -d 2>/dev/null | grep -cE "SUBTAB-REQ:? site=[^ ]+ tab=[^ ]+")
     tap_chip "$B_TAB" || true; sleep 3
     tap_chip "$A_TAB" || true; sleep 3
-    N2=$(AD logcat -d 2>/dev/null | grep -cE "SUBTAB-REQ site=[^ ]+ tab=[^ ]+")
+    N2=$(AD logcat -d 2>/dev/null | grep -cE "SUBTAB-REQ:? site=[^ ]+ tab=[^ ]+")
     if (( N2 > N1 )); then
         red "T7 切回后新增 $((N2 - N1)) 次 SUBTAB-REQ（应复用不重载）"
     else
