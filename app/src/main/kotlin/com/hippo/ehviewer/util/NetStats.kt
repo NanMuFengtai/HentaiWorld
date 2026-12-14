@@ -80,6 +80,29 @@ object NetStats {
     private val bootAt = SystemClock.elapsedRealtime()
     private val totalBytes = AtomicLong(0)
 
+    /**
+     * 近期字节采样 `(elapsedRealtime, bytes)`，只看最近 [SPEED_WINDOW_MS]。
+     *
+     * 为什么不用累计平均（[averageBytesPerSecond]）：它被「刚开机那会儿很快」一直拖着，
+     * 用户从 Wi-Fi 换到 2G 之后它还显示几十 KB/s 以上，阅读器分档就会判错。
+     * 这里只留最近几秒的成功请求，测出来才是「现在这条网有多快」。
+     */
+    private class SpeedSample(val at: Long, val bytes: Long)
+
+    private val samples = ArrayDeque<SpeedSample>()
+
+    /**
+     * 测速窗口只取最近 2 秒：慢网下 6 秒的窗口会被「刚进来的那点流量」拉长，
+     * 读出来的数字比实际更慢；2 秒 + 相邻两次同一量级的读数足够判断档位。
+     */
+    private const val SPEED_WINDOW_MS = 2_000L
+
+    /** 窗口里至少要有这么多字节才算「测到了」，否则返回 0 = 不知道网速。 */
+    private const val SPEED_MIN_BYTES = 16_384L
+
+    /** 至少要成功这么多次，避免「只下了一张缩略图」就下结论。 */
+    private const val SPEED_MIN_SAMPLES = 2
+
     fun bucketOf(kind: String): Bucket = buckets.computeIfAbsent(kind) { Bucket(it) }
 
     /** 请求开始：返回一个起点句柄，结束时要原样传回。 */
@@ -98,6 +121,13 @@ object NetStats {
         bucket.totalMillis.addAndGet(cost)
         bucket.slowestMillis.updateAndGet { if (cost > it) cost else it }
         totalBytes.addAndGet(bytes)
+        synchronized(samples) {
+            val now = SystemClock.elapsedRealtime()
+            samples.addLast(SpeedSample(now, bytes))
+            while (samples.isNotEmpty() && now - samples.first().at > SPEED_WINDOW_MS) {
+                samples.removeFirst()
+            }
+        }
         push("✓ $kind ${shortUrl(url)} ${formatBytes(bytes)} ${formatMillis(cost)}")
     }
 
@@ -156,6 +186,7 @@ object NetStats {
         buckets.clear()
         synchronized(events) { events.clear() }
         totalBytes.set(0)
+        synchronized(samples) { samples.clear() }
     }
 
     /** 汇总压成一行，给阅读器定时快照用。 */
@@ -172,6 +203,20 @@ object NetStats {
     fun averageBytesPerSecond(): Long {
         val seconds = ((SystemClock.elapsedRealtime() - bootAt) / 1000).coerceAtLeast(1)
         return totalBytes.get() / seconds
+    }
+
+    /**
+     * 最近 [SPEED_WINDOW_MS] 的下载速率（字节/秒）；样本不足返回 0。
+     *
+     * 返回 0 表示「还不知道网速」（刚进阅读器、页面全走缓存），调用方**不能**当成
+     * 「网速极慢」——那会把正常网络误判到弱网档，预热被无谓地砍掉。
+     */
+    fun recentBytesPerSecond(): Long = synchronized(samples) {
+        if (samples.isEmpty()) return 0
+        var bytes = 0L
+        samples.forEach { bytes += it.bytes }
+        if (bytes < SPEED_MIN_BYTES || samples.size < SPEED_MIN_SAMPLES) return 0
+        bytes * 1000 / SPEED_WINDOW_MS
     }
 
     private fun push(line: String) {

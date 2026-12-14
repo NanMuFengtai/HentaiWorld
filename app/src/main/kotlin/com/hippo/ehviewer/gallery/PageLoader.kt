@@ -74,6 +74,38 @@ internal const val CANCELLED_MESSAGE = "Cancelled"
  * 把本来就紧张的带宽全吃掉了。改成只铺当前位置附近 90 页，更远的部分靠翻页时的 request() 随走随补。
  */
 private const val PREVIEW_WARMUP_LIMIT = 90
+
+/** 弱网（实测 <200KB/s）只铺这么多页：别把本来就紧张的带宽全花在「还没翻到」的页上。 */
+private const val PREVIEW_WARMUP_WEAK = 20
+
+/** 中速（200KB/s~1MB/s）折中。 */
+private const val PREVIEW_WARMUP_MID = 45
+
+/** 预算被网速压住时，隔多久再看一眼。 */
+private const val WARMUP_IDLE_DELAY_MS = 2_000L
+
+/** 连续多少轮「还是不够快」就收工（2s × 15 = 30 秒没恢复，别空转）。 */
+private const val WARMUP_IDLE_ROUNDS = 15
+
+/**
+ * 预热预算按**当前实测网速**分档，每批重新算一次。
+ *
+ * 分档依据是 12-13 晚上在 emulator-5560 上量的基线（nhentai 197 页本子，edge 档 57.8KB/s 限速）：
+ * 90 页预热在弱网下要跑 46 秒、吃掉 5.8MB（≈21KB/s 实测均速），这段时间里原图只出来 39 张，
+ * 第一张原图 21 秒后还失败了。弱网下把预算压到 20 页，让带宽先服务「正在看的那一页」。
+ *
+ * 阈值上限取 400KB/s（不是 1MB/s）的理由：模拟器不挂任何限速、走真实出口时，
+ * nhentai 图床实测也就 470KB/s 上下（12-14 在 emulator-5562 上量到 476KB/s）。
+ * 按 1MB/s 当「正常」会把这台机判成中速、把 90 页砍成 45 页——那是把正常网当弱网治。
+ *
+ * 网速未知（返回 0，刚进阅读器/页面全走缓存）时沿用上一轮预算，不因为「没测到」就砍。
+ */
+private fun warmupBudgetFor(bytesPerSecond: Long): Int = when {
+    bytesPerSecond <= 0 -> PREVIEW_WARMUP_LIMIT
+    bytesPerSecond < 150 * 1024 -> PREVIEW_WARMUP_WEAK
+    bytesPerSecond < 400 * 1024 -> PREVIEW_WARMUP_MID
+    else -> PREVIEW_WARMUP_LIMIT
+}
 private const val MAX_CACHE_SIZE = 512 * 1024 * 1024
 private const val MIN_CACHE_SIZE = 256 * 1024 * 1024
 private val activeLoaders = WeakHashMap<PageLoader, Unit>()
@@ -515,15 +547,33 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
             requestPreview(first)
             previewJobs[first]?.join()
             var from = first
-            val limit = (from + PREVIEW_WARMUP_LIMIT).coerceAtMost(size)
-            while (from < limit) {
+            var idleRounds = 0
+            // 一开始还不知道网速：先按弱网保守铺 20 页，测到数字再放开。
+            // 反过来（先按 90 铺）在弱网下第一批就是 30 页，超出新上限，判据上就说不清了。
+            var budget = PREVIEW_WARMUP_WEAK
+            while (from < size) {
+                // 每批都重算：网速变了（Wi-Fi 掉到 2G、或者反过来）预算跟着变，正在铺的立刻收窄/放开
+                val speed = NetStats.recentBytesPerSecond()
+                // 测不到（0）就沿用上一次的预算：没流量不等于慢网，别把正常网误砍
+                if (speed > 0) budget = warmupBudgetFor(speed)
+                val limit = (first + budget).coerceAtMost(size)
+                if (from >= limit) {
+                    // 预算被网速压住了：等一会儿再看，网速回来自动接着铺（刚开局那次测量可能还是旧网速）
+                    if (++idleRounds > WARMUP_IDLE_ROUNDS) break
+                    delay(WARMUP_IDLE_DELAY_MS)
+                    continue
+                }
+                idleRounds = 0
                 val end = (from + PREVIEW_BATCH).coerceAtMost(limit)
                 val jobs = (from until end).map { index ->
                     requestPreview(index)
                     previewJobs[index]
                 }
                 jobs.forEach { it?.join() }
-                AppLog.i(TAG, "preview warmed ${from + 1}-$end/$size")
+                AppLog.i(
+                    TAG,
+                    "preview warmed ${from + 1}-$end/$size budget=$budget speed=${speed / 1024}KB/s",
+                )
                 from = end
             }
         }
