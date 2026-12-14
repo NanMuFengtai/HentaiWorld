@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.ui.main
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -143,6 +144,13 @@ fun SourcePager(
         rememberSaveable(choices.size) { mutableStateOf(choices.first().key) }
     }
     val current = pagerState.currentPage
+    // 栏目算一层「软层级」：在非主页栏目按返回，先回主页栏目，而不是直接退出应用。
+    // 它不压导航栈（栏目切换本身不发 navigate），只在返回时兜一次；主页栏目按返回照旧退出。
+    val homeKeyOfCurrent = tabs[current].firstOrNull()?.key
+    val selectedKeyOfCurrent = selections[current].value
+    BackHandler(enabled = homeKeyOfCurrent != null && selectedKeyOfCurrent != homeKeyOfCurrent) {
+        homeKeyOfCurrent?.let { selections[current].value = it }
+    }
     val handle = remember(pagerState, scope) {
         object : SourcePagerHandle {
             override val currentSite: Int
