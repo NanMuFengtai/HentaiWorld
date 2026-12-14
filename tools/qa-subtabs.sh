@@ -95,7 +95,7 @@ for n in root.iter('node'):
     m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
     if not m: continue
     x1, y1, x2, y2 = map(int, m.groups())
-    if not (200 <= y1 <= 460): continue
+    if not (180 <= y1 <= 540): continue
     print(f"{(x1+x2)//2} {(y1+y2)//2}"); raise SystemExit
 PY
 )
@@ -103,6 +103,28 @@ PY
     AD shell input tap $xy >/dev/null 2>&1
     sleep 3
 }
+# 内容指纹：内容区（y>560）前 3 条文本，按 y 排序拼起来。
+# 原地切换时页面不跳，只能靠内容变没变来判断「这一下点到了没有」。
+content_fingerprint() {
+    dump_ui || return 1
+    "$PY" - "$EVIDW/tmp/ui.xml" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+rows = []
+for n in root.iter('node'):
+    t = (n.get('text') or '').strip()
+    if len(t) < 2: continue
+    m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
+    if not m: continue
+    x1, y1, x2, y2 = map(int, m.groups())
+    if y1 < 560: continue
+    rows.append((y1, t))
+rows.sort()
+print("|".join(t for _, t in rows[:3]))
+PY
+}
+
 chip_labels() {
     # 六源二级栏目的并集：切源后栏目条换成新源的，用并集才认得出
     echo "Subscriptions|What's Hot|Toplist|Favorites|Popular|Tags|Categories"
@@ -175,28 +197,39 @@ echo
 echo "[T1] 连点三个栏目后数返回次数"
 IFS='|' read -r -a ARR <<< "$CHIPS"
 LANDED=0
-prev=$(chip_texts)
 n=0
 for c in "${ARR[@]}"; do
-    (($n >= 3)) && break
-    tap_chip "$c" || true
-    sleep 2
-    now=$(chip_texts)
-    if [[ "$now" != "$prev" || "$LANDED" -eq 0 ]]; then LANDED=$((LANDED + 1)); fi
-    prev="$now"
+    (($LANDED >= 3)) && break
+    prev_fp=$(content_fingerprint)
+    tap_chip "$c" || continue
+    sleep 2.5
+    now_fp=$(content_fingerprint)
+    if [[ -n "$now_fp" && "$now_fp" != "$prev_fp" ]]; then
+        LANDED=$((LANDED + 1))
+    else
+        echo "    点「$c」后内容没变（可能没点中或本就同一栏目）"
+    fi
     n=$((n+1))
+    (($n >= 6)) && break
 done
 echo "  实际点中栏目数：$LANDED"
-presses=0
-for i in $(seq 1 6); do
-    AD shell input keyevent 4 >/dev/null 2>&1
-    sleep 2
-    presses=$((presses + 1))
-    f=$(focus)
-    [[ "$f" != *"MainActivity"* ]] && break
-done
+presses=-1
+if (( LANDED < 3 )); then
+    skip "T1 只点中 ${LANDED} 个栏目（需 3 个），判据不成立——不给返回次数"
+else
+    presses=0
+    for i in $(seq 1 6); do
+        AD shell input keyevent 4 >/dev/null 2>&1
+        sleep 2
+        presses=$((presses + 1))
+        f=$(focus)
+        [[ "$f" != *"MainActivity"* ]] && break
+    done
+fi
 shot "T1-back"
-if (( presses <= 2 )); then
+if (( presses < 0 )); then
+    :
+elif (( presses <= 2 )); then
     ok "T1 按 ${presses} 次返回就离开 MainActivity（≤2）"
 else
     red "T1 按了 ${presses} 次返回才离开 MainActivity（≥3，说明切栏目在压返回栈）"
@@ -204,8 +237,8 @@ fi
 
 # ---------- T2 详情返回保三样 ----------
 echo
-echo "[T2] 栏目内滚到中部 → 进详情 → 返回"
 ensure_home_top
+echo "[T2] 栏目内滚到中部 → 进详情 → 返回"
 C2="${ARR[0]:-}"
 [[ -n "$C2" ]] && tap_chip "$C2" || true
 sleep 3
@@ -250,8 +283,8 @@ fi
 
 # ---------- T3 横滑只切源 ----------
 echo
-echo "[T3] 横滑一次"
 ensure_home_top
+echo "[T3] 横滑一次"
 BEFORE_CHIPS=$(chip_texts)
 AD shell input swipe 900 1200 200 1200 300 >/dev/null 2>&1
 sleep 4
@@ -300,8 +333,9 @@ fi
 
 # ---------- T6 栏目滚动位置独立 ----------
 echo
-echo "[T6] 热门滚到中部 → 切排行 → 切回热门"
 ensure_home_top
+echo "[T6] 热门滚到中部 → 切排行 → 切回热门"
+CHIPS=$(chip_texts)
 IFS='|' read -r -a A2 <<< "$CHIPS"
 A_TAB="${A2[0]:-}"; B_TAB="${A2[1]:-}"
 if [[ -z "$A_TAB" || -z "$B_TAB" ]]; then
@@ -332,10 +366,11 @@ MARK=$(AD logcat -d 2>/dev/null | grep -c "SUBTAB-REQ")
 if [[ "${MARK:-0}" == "0" ]]; then
     skip "T7 没有 SUBTAB-REQ 日志标记（宿主未打），无法计数——未验，不拿别的日志凑"
 else
-    N1=$(AD logcat -d 2>/dev/null | grep -c "SUBTAB-REQ")
+    # 只数带 tab= 的行，避免别处误用同名前缀
+    N1=$(AD logcat -d 2>/dev/null | grep -cE "SUBTAB-REQ site=[^ ]+ tab=[^ ]+")
     tap_chip "$B_TAB" || true; sleep 3
     tap_chip "$A_TAB" || true; sleep 3
-    N2=$(AD logcat -d 2>/dev/null | grep -c "SUBTAB-REQ")
+    N2=$(AD logcat -d 2>/dev/null | grep -cE "SUBTAB-REQ site=[^ ]+ tab=[^ ]+")
     if (( N2 > N1 )); then
         red "T7 切回后新增 $((N2 - N1)) 次 SUBTAB-REQ（应复用不重载）"
     else
