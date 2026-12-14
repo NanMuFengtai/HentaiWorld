@@ -208,6 +208,11 @@ fun SourcePager(
                             exit = ExitTransition.None,
                         ) {
                             val section = selections[page].value
+                            val distance = remember(section) { androidx.compose.animation.core.Animatable(8f) }
+                            LaunchedEffect(section) {
+                                distance.animateTo(0f, tween(140, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                            }
+                            Box(Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, distance.value.dp.roundToPx()) }) {
                             holder.SaveableStateProvider(section) {
                                 CompositionLocalProvider(
                                     LocalSectionKey provides section,
@@ -236,6 +241,7 @@ fun SourcePager(
                                         else -> HomePageScreen(navigator)
                                     }
                                 }
+                            }
                             }
                         }
                     }

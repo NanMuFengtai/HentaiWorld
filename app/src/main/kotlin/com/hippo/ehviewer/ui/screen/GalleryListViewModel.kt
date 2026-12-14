@@ -31,6 +31,7 @@ class GalleryListViewModel(lub: ListUrlBuilder, savedStateHandle: SavedStateHand
     // Use a smaller prefetch distance to avoid prepending an additional page after jumping
     val data = Pager(PagingConfig(25, prefetchDistance = 20)) {
         object : PagingSource<String, BaseGalleryInfo>() {
+            private val sequence = java.util.concurrent.atomic.AtomicInteger()
             override fun getRefreshKey(state: PagingState<String, BaseGalleryInfo>): String? = null
             override suspend fun load(params: LoadParams<String>) = withIOContext {
                 val urlBuilder = urlBuilder.value
@@ -47,6 +48,7 @@ class GalleryListViewModel(lub: ListUrlBuilder, savedStateHandle: SavedStateHand
                     val prev = (key - 1).takeIf { it > 0 }
                     val next = (key + 1).takeIf { it <= TOPLIST_PAGES }
                     runSuspendCatching {
+                        com.hippo.ehviewer.ui.main.sectionRequest("eh-toplist", key, params is LoadParams.Refresh)
                         EhEngine.getGalleryList(url)
                     }.foldToLoadResult { result ->
                         LoadResult.Page(result.galleryInfoList, prev?.toString(), next?.toString())
@@ -63,6 +65,12 @@ class GalleryListViewModel(lub: ListUrlBuilder, savedStateHandle: SavedStateHand
                         }
                     }
                     runSuspendCatching {
+                        val tab = when (urlBuilder.mode) {
+                            ListUrlBuilder.MODE_SUBSCRIPTION -> "eh-subscription"
+                            ListUrlBuilder.MODE_WHATS_HOT -> "eh-popular"
+                            else -> "eh-home"
+                        }
+                        com.hippo.ehviewer.ui.main.sectionRequest(tab, sequence.incrementAndGet(), params is LoadParams.Refresh)
                         EhEngine.getGalleryList(url)
                     }.foldToLoadResult { result ->
                         LoadResult.Page(result.galleryInfoList, result.prev, result.next)

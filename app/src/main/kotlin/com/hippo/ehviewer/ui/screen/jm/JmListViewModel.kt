@@ -44,6 +44,7 @@ class JmListViewModel : ViewModel() {
         loading = true
         error = null
         viewModelScope.launch {
+            com.hippo.ehviewer.ui.main.sectionRequest("jm-home", 1)
             runCatching { JmApi.list(1, category, order, query) }
                 .onSuccess {
                     items = it.content
@@ -60,6 +61,7 @@ class JmListViewModel : ViewModel() {
         if (loading || endReached) return
         loading = true
         viewModelScope.launch {
+            com.hippo.ehviewer.ui.main.sectionRequest("jm-home", page + 1)
             runCatching { JmApi.list(page + 1, category, order, query) }
                 .onSuccess {
                     page += 1

@@ -109,9 +109,11 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
         val query = activeQuery
         // 热门接口不分页，一次给一页
         if (args.mode == NhentaiApi.MODE_POPULAR) {
+            if (page == 1) com.hippo.ehviewer.ui.main.sectionRequest("nh-popular", page)
             val list = if (page == 1) NhentaiApi.popular() else emptyList()
             return list to 1
         }
+        com.hippo.ehviewer.ui.main.sectionRequest(if (args.mode == NhentaiApi.MODE_FAVORITES) "nh-favorites" else "nh-home", page)
         val paged = when {
             query.isNotBlank() -> NhentaiApi.search(query, page)
             args.mode == NhentaiApi.MODE_TAGGED -> NhentaiApi.tagged(args.tagId, page)

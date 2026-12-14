@@ -482,6 +482,10 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     }
 
     SearchBarScreen(
+        onRefresh = {
+            urlBuilder.setRange(0)
+            data.refresh()
+        },
         onApplySearch = ::onApplySearch,
         expanded = searchBarExpanded,
         onExpandedChange = {

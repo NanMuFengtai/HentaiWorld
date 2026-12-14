@@ -47,43 +47,63 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+
+private class FavoritePages : androidx.lifecycle.ViewModel() {
+    var items by mutableStateOf<List<JmApi.AlbumItem>>(emptyList())
+    var page = 0
+    var total by mutableStateOf(0)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var loadedOnce by mutableStateOf(false)
+
+    fun load(reset: Boolean = false) {
+        if (loading || !JmAuth.loggedIn) return
+        val user = JmAuth.user
+        val next = if (reset) 1 else page + 1
+        loading = true
+        viewModelScope.launch {
+            try {
+                com.hippo.ehviewer.ui.main.sectionRequest("jm-favorites", next)
+                val result = JmApi.favorites(next)
+                if (user != JmAuth.user) return@launch
+                items = (if (reset) result.list else items + result.list).distinctBy { it.id }
+                page = next
+                total = result.total
+                error = null
+                loadedOnce = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "载入失败"
+            } finally {
+                loading = false
+            }
+        }
+    }
+}
 
 /** 我的收藏：登录后从 /favorite 拉，三列网格 + 滚动加载。 */
 @Destination<RootGraph>
 @Composable
 fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     val gridState = rememberLazyGridState()
-    var items by remember { mutableStateOf<List<JmApi.AlbumItem>>(emptyList()) }
-    var page by remember { mutableStateOf(0) }
-    var total by remember { mutableStateOf(0) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loadedOnce by remember { mutableStateOf(false) }
-
+    val vm = androidx.lifecycle.viewmodel.compose.viewModel(key = "jm-favorites:${JmAuth.user?.uid}") { FavoritePages() }
+    val items = vm.items
+    val total = vm.total
+    val error = vm.error
+    val loading = vm.loading
+    val loadedOnce = vm.loadedOnce || error != null
     val loggedIn = JmAuth.loggedIn
-
-    suspend fun loadMore() {
-        if (loading) return
-        loading = true
-        runCatching { JmApi.favorites(page + 1) }
-            .onSuccess { result ->
-                page += 1
-                total = result.total
-                items = items + result.list.filter { new -> items.none { it.id == new.id } }
-                error = null
-            }
-            .onFailure { error = it.message ?: "载入失败" }
-        loadedOnce = true
-        loading = false
+    LaunchedEffect(vm) {
+        if (!vm.loadedOnce) vm.load()
     }
-
-    LaunchedEffect(loggedIn) {
-        if (loggedIn && items.isEmpty()) loadMore()
-    }
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, vm) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (last >= items.size - 6 && items.size < total) loadMore()
+                if (last >= 0 && last >= vm.items.size - 6 && vm.items.size < vm.total) vm.load()
             }
     }
 
@@ -97,7 +117,7 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
         },
     ) { standalonePadding ->
         val padding = hostPadding ?: standalonePadding
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = false, onRefresh = { vm.load(reset = true) }, modifier = Modifier.padding(padding).fillMaxSize()) {
             when {
                 !loggedIn -> Column(
                     modifier = Modifier.fillMaxSize().padding(24.dp),

@@ -92,6 +92,7 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
         loading = true
         job = viewModelScope.launch {
             try {
+                com.hippo.ehviewer.ui.main.sectionRequest(if (args.mode == HITOMI_MODE_POPULAR) "hitomi-popular" else "hitomi-home", next + 1)
                 val result = HitomiRepository.source().list(buildQuery(next))
                 items = if (next == 0) result.galleries else items + result.galleries
                 page = next
