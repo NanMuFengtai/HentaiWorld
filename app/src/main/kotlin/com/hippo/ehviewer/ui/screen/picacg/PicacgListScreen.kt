@@ -73,7 +73,7 @@ private val PICACG_PERIODS = listOf("today", "week", "month")
 fun AnimatedVisibilityScope.PicacgListScreen(
     navigator: DestinationsNavigator,
     args: PicacgListArgs = PicacgListArgs(),
-    vm: PicacgListViewModel = viewModel { PicacgListViewModel(args) },
+    vm: PicacgListViewModel = viewModel(key = com.hippo.ehviewer.ui.main.LocalSectionKey.current) { PicacgListViewModel(args) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
     val searchFieldState = rememberTextFieldState(args.initialQuery)

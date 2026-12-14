@@ -257,7 +257,13 @@ fun SearchBarScreen(
     // 这样左右滑切的只有内容，搜索条和标签条不会跟着整页滑走（用户 12-12 下午的投诉）。
     val hostedPadding = LocalSourcePagerHostPadding.current
     if (hostedPadding != null) {
-        content(hostedPadding)
+        if (onRefresh == null) {
+            content(hostedPadding)
+        } else {
+            PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+                content(hostedPadding)
+            }
+        }
         return
     }
 

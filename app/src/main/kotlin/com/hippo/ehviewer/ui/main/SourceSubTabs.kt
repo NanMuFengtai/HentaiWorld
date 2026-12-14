@@ -1,55 +1,64 @@
 package com.hippo.ehviewer.ui.main
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hippo.ehviewer.R
-import com.hippo.ehviewer.picacg.PicacgRepository
+import com.ehviewer.core.i18n.R
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.navItemsOf
-import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 
-/**
- * 当前源自己的二级页入口，贴在源标签条下面一行（订阅/热门/排行/收藏/标签/分类…）。
- *
- * 为什么从抽屉的「更多」搬到这里：用户在抽屉里点「更多」要先在六个源里挑一次，
- * 挑完才发现自己是哪个源——多一层没有信息量的选择。现在它跟着当前源走，
- * 滑到哪个源就显示哪个源的二级页，站主页不再重复列一遍（那就是当前这一页）。
- *
- * 绅士漫画只有一个主页、没有二级页，这一行整行不显示，不留空条。
- *
- * 尺寸按皮匠的规范（DRAWER-FINAL §5.2.1）：chip 视觉 32dp、行容器恒 40dp、
- * 底距 8dp。行高恒定的原因：只有一个二级页的源（hitomi、禁漫）如果行变矮，
- * 切源时下面列表会整体跳一下。
- */
+data class SubTab(val key: String, val label: Int, val icon: ImageVector)
+
+internal fun sourceTabs(site: Int, signedIn: Boolean): List<SubTab> {
+    val prefix = when (site) {
+        Sites.NHENTAI -> "nh"
+        Sites.HITOMI -> "hitomi"
+        Sites.HTMANGA -> "htmanga"
+        Sites.JM -> "jm"
+        Sites.PICACG -> "picacg"
+        else -> "eh"
+    }
+    return navItemsOf(site, signedIn).map { item ->
+        val module = when (item.label) {
+            R.string.subscription -> "subscription"
+            R.string.whats_hot, R.string.nhentai_popular, R.string.hitomi_popular, R.string.picacg_popular -> "popular"
+            R.string.toplist -> "toplist"
+            R.string.favourite, R.string.nhentai_favorites, R.string.picacg_favorites, R.string.jm_favorites -> "favorites"
+            R.string.nhentai_tags -> "tags"
+            R.string.picacg_category -> "category"
+            else -> "home"
+        }
+        SubTab("$prefix-$module", if (module == "home") R.string.homepage else item.label, item.icon)
+    }.also { tabs ->
+        require(tabs.distinctBy { it.key }.size == tabs.size) { "Duplicate section key: $prefix" }
+    }
+}
+
 @Composable
 fun SourceSubTabStrip(
-    site: Int,
-    navigator: DestinationsNavigator,
+    tabs: List<SubTab>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val entries = navItemsOf(site, PicacgRepository.signedIn()).drop(1)
-    if (entries.isEmpty()) return
+    if (tabs.size < 2) return
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -59,28 +68,29 @@ fun SourceSubTabStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        entries.forEach { entry ->
+        tabs.forEach { entry ->
+            val active = entry.key == selectedKey
+            val colors = MaterialTheme.colorScheme
+            val foreground = if (active) colors.primary else colors.onSurfaceVariant
             Row(
                 modifier = Modifier
                     .height(32.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                    .clickable { navigator.navigate(entry.direction) }
+                    .drawBehind {
+                        if (active) drawRect(
+                            foreground,
+                            topLeft = androidx.compose.ui.geometry.Offset(12.dp.toPx(), size.height - 2.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 2.dp.toPx()),
+                        )
+                    }
+                    .selectable(active, role = Role.Tab) { onSelect(entry.key) }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = entry.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(5.dp))
                 Text(
                     text = stringResource(id = entry.label),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = foreground,
                 )
             }
         }

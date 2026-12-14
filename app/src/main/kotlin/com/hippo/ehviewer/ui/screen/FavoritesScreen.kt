@@ -103,6 +103,10 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
 
     // Meta State
     var urlBuilder by viewModel.urlBuilder
+    if (!hasSignedIn && !urlBuilder.isLocal) {
+        androidx.compose.runtime.SideEffect { urlBuilder = FavListUrlBuilder(FavListUrlBuilder.FAV_CAT_LOCAL) }
+        return@Screen
+    }
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var searchBarOffsetY by remember { mutableIntStateOf(0) }
     var fabExpanded by remember { mutableStateOf(false) }
@@ -180,6 +184,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     DrawerHandle(!selectMode && !searchBarExpanded)
 
     SearchBarScreen(
+        onRefresh = { refresh() },
         onApplySearch = { refresh(FavListUrlBuilder(urlBuilder.favCat, it)) },
         expanded = searchBarExpanded,
         onExpandedChange = {

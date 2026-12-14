@@ -54,6 +54,7 @@ class FavoritesViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
         } else {
             Pager(PagingConfig(DEFAULT_PAGE_SIZE, prefetchDistance = 20)) {
                 object : PagingSource<String, BaseGalleryInfo>() {
+                    private val sequence = java.util.concurrent.atomic.AtomicInteger()
                     override fun getRefreshKey(state: PagingState<String, BaseGalleryInfo>): String? = null
                     override suspend fun load(params: LoadParams<String>) = withIOContext {
                         val url = mutex.withLock {
@@ -67,6 +68,7 @@ class FavoritesViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
                             }
                         }
                         runSuspendCatching {
+                            com.hippo.ehviewer.ui.main.sectionRequest("eh-favorites", sequence.incrementAndGet(), params is LoadParams.Refresh)
                             EhEngine.getFavorites(url)
                         }.foldToLoadResult { result ->
                             Settings.favCat = result.catArray.toTypedArray()

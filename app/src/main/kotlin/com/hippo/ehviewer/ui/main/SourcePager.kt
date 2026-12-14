@@ -50,11 +50,26 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.key
+import com.hippo.ehviewer.nhentai.NhentaiApi
+import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.LocalNavDrawerState
 import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
 import com.hippo.ehviewer.ui.screen.HomePageScreen
+import com.hippo.ehviewer.ui.screen.SubscriptionScreen
+import com.hippo.ehviewer.ui.screen.WhatshotScreen
+import com.hippo.ehviewer.ui.screen.ToplistScreen
+import com.hippo.ehviewer.ui.screen.FavouritesScreen
+import com.hippo.ehviewer.ui.screen.hitomi.HITOMI_MODE_POPULAR
+import com.hippo.ehviewer.ui.screen.jm.JmFavoriteScreen
+import com.hippo.ehviewer.ui.screen.nhentai.NhentaiTagsScreen
+import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_CATEGORY
+import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_FAVORITES
+import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_POPULAR
 import com.hippo.ehviewer.ui.screen.hitomi.HITOMI_MODE_LATEST
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiListArgs
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiListScreen
@@ -100,6 +115,7 @@ val LocalSourcePager = compositionLocalOf<SourcePagerHandle?> { null }
 val LocalSourcePagerHostPadding = compositionLocalOf<PaddingValues?> { null }
 
 /** 页面把「顶栏该不该收起」报给宿主；只有当前页会被组合，所以收到的一定是当前页。 */
+internal val LocalSectionKey = compositionLocalOf<String?> { null }
 val LocalSourcePagerHostScroll = compositionLocalOf<((Boolean) -> Unit)?> { null }
 
 /**
@@ -120,6 +136,13 @@ fun SourcePager(
     var headerHidden by remember { mutableStateOf(false) }
     var lastHiddenPage by remember { mutableIntStateOf(-1) }
 
+    val holder = rememberSaveableStateHolder()
+    val signedIn = PicacgRepository.signedIn()
+    val tabs = remember(signedIn) { order.map { sourceTabs(it, signedIn) } }
+    val selections = tabs.map { choices ->
+        rememberSaveable(choices.size) { mutableStateOf(choices.first().key) }
+    }
+    val current = pagerState.currentPage
     val handle = remember(pagerState, scope) {
         object : SourcePagerHandle {
             override val currentSite: Int
@@ -164,14 +187,15 @@ fun SourcePager(
             topStrip = {
                 Column {
                     SourceTabStrip()
-                    SourceSubTabStrip(site = order[pagerState.currentPage], navigator = navigator)
+                    key(current) {
+                        SourceSubTabStrip(tabs[current], selections[current].value, { selections[current].value = it })
+                    }
                 }
             },
         ) { padding ->
             Box(modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     LocalSourcePagerHostPadding provides padding,
-                    LocalSourcePagerHostScroll provides { hidden -> headerHidden = hidden },
                 ) {
                     HorizontalPager(
                         state = pagerState,
@@ -183,13 +207,41 @@ fun SourcePager(
                             enter = EnterTransition.None,
                             exit = ExitTransition.None,
                         ) {
-                            when (order[page]) {
-                                Sites.NHENTAI -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs())
-                                Sites.HITOMI -> HitomiListScreen(navigator = navigator, args = HitomiListArgs(HITOMI_MODE_LATEST))
-                                Sites.HTMANGA -> HtmangaListScreen(navigator = navigator, args = HtmangaListArgs())
-                                Sites.JM -> JmListScreen(navigator = navigator)
-                                Sites.PICACG -> PicacgListScreen(navigator = navigator, args = PicacgListArgs())
-                                else -> HomePageScreen(navigator)
+                            val section = selections[page].value
+                            val distance = remember(section) { androidx.compose.animation.core.Animatable(8f) }
+                            LaunchedEffect(section) {
+                                distance.animateTo(0f, tween(140, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                            }
+                            Box(Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, distance.value.dp.roundToPx()) }) {
+                            holder.SaveableStateProvider(section) {
+                                CompositionLocalProvider(
+                                    LocalSectionKey provides section,
+                                    LocalSourcePagerHostScroll provides { hidden ->
+                                        if (page == pagerState.currentPage) headerHidden = hidden
+                                    },
+                                ) {
+                                    when (section) {
+                                        "eh-subscription" -> SubscriptionScreen(navigator)
+                                        "eh-popular" -> WhatshotScreen(navigator)
+                                        "eh-toplist" -> ToplistScreen(navigator)
+                                        "eh-favorites" -> FavouritesScreen(navigator)
+                                        "nh-home" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs())
+                                        "nh-popular" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs(NhentaiApi.MODE_POPULAR))
+                                        "nh-favorites" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs(NhentaiApi.MODE_FAVORITES))
+                                        "nh-tags" -> NhentaiTagsScreen(navigator)
+                                        "hitomi-home" -> HitomiListScreen(navigator, HitomiListArgs(HITOMI_MODE_LATEST))
+                                        "hitomi-popular" -> HitomiListScreen(navigator, HitomiListArgs(HITOMI_MODE_POPULAR))
+                                        "htmanga-home" -> HtmangaListScreen(navigator = navigator, args = HtmangaListArgs())
+                                        "jm-home" -> JmListScreen(navigator = navigator)
+                                        "jm-favorites" -> JmFavoriteScreen(navigator)
+                                        "picacg-home" -> PicacgListScreen(navigator, PicacgListArgs())
+                                        "picacg-category" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_CATEGORY))
+                                        "picacg-popular" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_POPULAR))
+                                        "picacg-favorites" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_FAVORITES))
+                                        else -> HomePageScreen(navigator)
+                                    }
+                                }
+                            }
                             }
                         }
                     }

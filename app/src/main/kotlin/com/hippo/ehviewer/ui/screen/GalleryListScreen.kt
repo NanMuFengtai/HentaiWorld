@@ -158,7 +158,7 @@ fun AnimatedVisibilityScope.ToplistScreen(navigator: DestinationsNavigator) = Ga
 fun AnimatedVisibilityScope.GalleryListScreen(
     lub: ListUrlBuilder,
     navigator: DestinationsNavigator,
-    viewModel: GalleryListViewModel = viewModel { GalleryListViewModel(lub, createSavedStateHandle()) },
+    viewModel: GalleryListViewModel = viewModel(key = com.hippo.ehviewer.ui.main.LocalSectionKey.current) { GalleryListViewModel(lub, createSavedStateHandle()) },
 ) = Screen(navigator) {
     val searchFieldState = rememberTextFieldState()
     var urlBuilder by viewModel.urlBuilder
@@ -482,6 +482,10 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     }
 
     SearchBarScreen(
+        onRefresh = {
+            urlBuilder.setRange(0)
+            data.refresh()
+        },
         onApplySearch = ::onApplySearch,
         expanded = searchBarExpanded,
         onExpandedChange = {

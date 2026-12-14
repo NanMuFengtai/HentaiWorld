@@ -77,7 +77,7 @@ private val HITOMI_PERIODS = listOf("today", "week", "month", "year")
 fun AnimatedVisibilityScope.HitomiListScreen(
     navigator: DestinationsNavigator,
     args: HitomiListArgs = HitomiListArgs(),
-    vm: HitomiListViewModel = viewModel { HitomiListViewModel(args) },
+    vm: HitomiListViewModel = viewModel(key = com.hippo.ehviewer.ui.main.LocalSectionKey.current) { HitomiListViewModel(args) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
     val searchFieldState = rememberTextFieldState(args.initialQuery)

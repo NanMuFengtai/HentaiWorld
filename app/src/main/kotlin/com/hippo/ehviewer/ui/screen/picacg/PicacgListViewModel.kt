@@ -157,6 +157,7 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
     private fun loadCategoriesIfNeeded() {
         if (categories.isNotEmpty()) return
         viewModelScope.launch {
+            com.hippo.ehviewer.ui.main.sectionRequest("picacg-category", 1)
             runCatching { PicacgRepository.source().categories() }
                 .onSuccess {
                     categories = it
@@ -171,6 +172,13 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
         loading = true
         job = viewModelScope.launch {
             try {
+                val section = when (args.mode) {
+                    PICACG_MODE_FAVORITES -> "picacg-favorites"
+                    PICACG_MODE_POPULAR -> "picacg-popular"
+                    PICACG_MODE_CATEGORY -> "picacg-category"
+                    else -> "picacg-home"
+                }
+                com.hippo.ehviewer.ui.main.sectionRequest(section, next + 1)
                 val result = if (args.mode == PICACG_MODE_FAVORITES) {
                     PicacgRepository.source().favorites(next)
                 } else {
