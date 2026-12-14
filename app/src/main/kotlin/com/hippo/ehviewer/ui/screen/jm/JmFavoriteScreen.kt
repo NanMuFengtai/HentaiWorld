@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmAuth
@@ -47,9 +49,7 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
 private class FavoritePages : androidx.lifecycle.ViewModel() {
     var items by mutableStateOf<List<JmApi.AlbumItem>>(emptyList())
@@ -110,10 +110,12 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
     val hostPadding = com.hippo.ehviewer.ui.main.LocalSourcePagerHostPadding.current
     Scaffold(
         topBar = {
-            if (hostPadding == null) TopAppBar(
-                title = { Text(if (total > 0) "我的收藏（$total）" else "我的收藏") },
-                navigationIcon = { NavigationIcon() },
-            )
+            if (hostPadding == null) {
+                TopAppBar(
+                    title = { Text(if (total > 0) "我的收藏（$total）" else "我的收藏") },
+                    navigationIcon = { NavigationIcon() },
+                )
+            }
         },
     ) { standalonePadding ->
         val padding = hostPadding ?: standalonePadding

@@ -1,6 +1,5 @@
 package com.hippo.ehviewer.ui.main
 
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -8,19 +7,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ehviewer.core.i18n.R
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.navItemsOf
 
@@ -76,11 +76,13 @@ fun SourceSubTabStrip(
                 modifier = Modifier
                     .height(32.dp)
                     .drawBehind {
-                        if (active) drawRect(
-                            foreground,
-                            topLeft = androidx.compose.ui.geometry.Offset(12.dp.toPx(), size.height - 2.dp.toPx()),
-                            size = androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 2.dp.toPx()),
-                        )
+                        if (active) {
+                            drawRect(
+                                foreground,
+                                topLeft = androidx.compose.ui.geometry.Offset(12.dp.toPx(), size.height - 2.dp.toPx()),
+                                size = androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 2.dp.toPx()),
+                            )
+                        }
                     }
                     .selectable(active, role = Role.Tab) { onSelect(entry.key) }
                     .padding(horizontal = 12.dp),

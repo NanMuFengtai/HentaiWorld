@@ -418,10 +418,12 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
     val hostPadding = com.hippo.ehviewer.ui.main.LocalSourcePagerHostPadding.current
     Scaffold(
         topBar = {
-            if (hostPadding == null) TopAppBar(
-                title = { Text(text = stringResource(R.string.nhentai_tags)) },
-                navigationIcon = { NavigationIcon() },
-            )
+            if (hostPadding == null) {
+                TopAppBar(
+                    title = { Text(text = stringResource(R.string.nhentai_tags)) },
+                    navigationIcon = { NavigationIcon() },
+                )
+            }
         },
     ) { standalonePadding ->
         val paddingValues = hostPadding ?: standalonePadding

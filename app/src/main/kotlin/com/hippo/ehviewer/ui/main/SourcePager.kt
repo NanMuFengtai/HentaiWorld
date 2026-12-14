@@ -37,10 +37,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,34 +53,31 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.key
-import com.hippo.ehviewer.nhentai.NhentaiApi
-import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
+import com.hippo.ehviewer.nhentai.NhentaiApi
+import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.ui.LocalNavDrawerState
 import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
+import com.hippo.ehviewer.ui.screen.FavouritesScreen
 import com.hippo.ehviewer.ui.screen.HomePageScreen
 import com.hippo.ehviewer.ui.screen.SubscriptionScreen
-import com.hippo.ehviewer.ui.screen.WhatshotScreen
 import com.hippo.ehviewer.ui.screen.ToplistScreen
-import com.hippo.ehviewer.ui.screen.FavouritesScreen
-import com.hippo.ehviewer.ui.screen.hitomi.HITOMI_MODE_POPULAR
-import com.hippo.ehviewer.ui.screen.jm.JmFavoriteScreen
-import com.hippo.ehviewer.ui.screen.nhentai.NhentaiTagsScreen
-import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_CATEGORY
-import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_FAVORITES
-import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_POPULAR
+import com.hippo.ehviewer.ui.screen.WhatshotScreen
 import com.hippo.ehviewer.ui.screen.hitomi.HITOMI_MODE_LATEST
+import com.hippo.ehviewer.ui.screen.hitomi.HITOMI_MODE_POPULAR
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiListArgs
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiListScreen
 import com.hippo.ehviewer.ui.screen.htmanga.HtmangaListArgs
 import com.hippo.ehviewer.ui.screen.htmanga.HtmangaListScreen
+import com.hippo.ehviewer.ui.screen.jm.JmFavoriteScreen
 import com.hippo.ehviewer.ui.screen.jm.JmListScreen
 import com.hippo.ehviewer.ui.screen.nhentai.NhentaiListArgs
 import com.hippo.ehviewer.ui.screen.nhentai.NhentaiListScreen
+import com.hippo.ehviewer.ui.screen.nhentai.NhentaiTagsScreen
+import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_CATEGORY
+import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_FAVORITES
+import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_POPULAR
 import com.hippo.ehviewer.ui.screen.picacg.PicacgListArgs
 import com.hippo.ehviewer.ui.screen.picacg.PicacgListScreen
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
@@ -213,35 +213,35 @@ fun SourcePager(
                                 distance.animateTo(0f, tween(140, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
                             }
                             Box(Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, distance.value.dp.roundToPx()) }) {
-                            holder.SaveableStateProvider(section) {
-                                CompositionLocalProvider(
-                                    LocalSectionKey provides section,
-                                    LocalSourcePagerHostScroll provides { hidden ->
-                                        if (page == pagerState.currentPage) headerHidden = hidden
-                                    },
-                                ) {
-                                    when (section) {
-                                        "eh-subscription" -> SubscriptionScreen(navigator)
-                                        "eh-popular" -> WhatshotScreen(navigator)
-                                        "eh-toplist" -> ToplistScreen(navigator)
-                                        "eh-favorites" -> FavouritesScreen(navigator)
-                                        "nh-home" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs())
-                                        "nh-popular" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs(NhentaiApi.MODE_POPULAR))
-                                        "nh-favorites" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs(NhentaiApi.MODE_FAVORITES))
-                                        "nh-tags" -> NhentaiTagsScreen(navigator)
-                                        "hitomi-home" -> HitomiListScreen(navigator, HitomiListArgs(HITOMI_MODE_LATEST))
-                                        "hitomi-popular" -> HitomiListScreen(navigator, HitomiListArgs(HITOMI_MODE_POPULAR))
-                                        "htmanga-home" -> HtmangaListScreen(navigator = navigator, args = HtmangaListArgs())
-                                        "jm-home" -> JmListScreen(navigator = navigator)
-                                        "jm-favorites" -> JmFavoriteScreen(navigator)
-                                        "picacg-home" -> PicacgListScreen(navigator, PicacgListArgs())
-                                        "picacg-category" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_CATEGORY))
-                                        "picacg-popular" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_POPULAR))
-                                        "picacg-favorites" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_FAVORITES))
-                                        else -> HomePageScreen(navigator)
+                                holder.SaveableStateProvider(section) {
+                                    CompositionLocalProvider(
+                                        LocalSectionKey provides section,
+                                        LocalSourcePagerHostScroll provides { hidden ->
+                                            if (page == pagerState.currentPage) headerHidden = hidden
+                                        },
+                                    ) {
+                                        when (section) {
+                                            "eh-subscription" -> SubscriptionScreen(navigator)
+                                            "eh-popular" -> WhatshotScreen(navigator)
+                                            "eh-toplist" -> ToplistScreen(navigator)
+                                            "eh-favorites" -> FavouritesScreen(navigator)
+                                            "nh-home" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs())
+                                            "nh-popular" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs(NhentaiApi.MODE_POPULAR))
+                                            "nh-favorites" -> NhentaiListScreen(navigator = navigator, args = NhentaiListArgs(NhentaiApi.MODE_FAVORITES))
+                                            "nh-tags" -> NhentaiTagsScreen(navigator)
+                                            "hitomi-home" -> HitomiListScreen(navigator, HitomiListArgs(HITOMI_MODE_LATEST))
+                                            "hitomi-popular" -> HitomiListScreen(navigator, HitomiListArgs(HITOMI_MODE_POPULAR))
+                                            "htmanga-home" -> HtmangaListScreen(navigator = navigator, args = HtmangaListArgs())
+                                            "jm-home" -> JmListScreen(navigator = navigator)
+                                            "jm-favorites" -> JmFavoriteScreen(navigator)
+                                            "picacg-home" -> PicacgListScreen(navigator, PicacgListArgs())
+                                            "picacg-category" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_CATEGORY))
+                                            "picacg-popular" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_POPULAR))
+                                            "picacg-favorites" -> PicacgListScreen(navigator, PicacgListArgs(PICACG_MODE_FAVORITES))
+                                            else -> HomePageScreen(navigator)
+                                        }
                                     }
                                 }
-                            }
                             }
                         }
                     }
