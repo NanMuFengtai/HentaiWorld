@@ -179,7 +179,7 @@ class WebDavClient(
      * 缓存只活在单个 client 实例内（每次同步 new 一个，见 `SyncClientFactory`），
      * 所以不存在「远端被别的设备删了、本地还以为在」的长期漂移：下一次同步是新的实例。
      */
-    private val knownCollections = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val knownCollections = mutableSetOf<String>()
 
     /** 逐级 MKCOL；已存在的目录按成功处理（405 是服务端说「已经有了」）。 */
     suspend fun ensureCollection(path: String) {
