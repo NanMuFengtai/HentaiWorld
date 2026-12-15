@@ -17,7 +17,15 @@
 | 详情返回原位（181 补验） | ✅ | 1.0.181 上标题 `[Shiki (Haruto)] 太陽にはとどかない (Boukyaku Battery) [Digital]` 进详情返回后仍在屏内（bounds 下移 410px 为顶栏展开）；源/栏目 E-Hentai/主页；截图 `out/fab181b/181b-detail-back.png` |
 | 左缘无抽屉（181 补验） | ✅ | 1.0.181：左缘 3 次 + 左下 1 次右滑，「关闭导航菜单」计数 0，焦点始终 MainActivity，源/栏目未变 |
 | 横滑切源（181 补验） | ✅ | 1.0.181：左滑 hitomi→nhentai、右滑回 E-Hentai，内容随源变，焦点 MainActivity；截图 `181b-swipe-left/right.png` |
-| 1.0.186 正式包哈希/安装/随机/末页 | ⏳ | 候选 `out/HentaiWorld-1.0.186-10186.apk` sha256 `7039f954…0cc1`，待质检 5554 复验（随机/末页各等 40 秒无 OOM、内容落地、SUBTAB-REQ 有限停止） |
+| 1.0.186 正式包哈希/安装 | ✅ | 质检 5554：sha256 `7039f954…0cc1`、13,148,432 字节一致；覆盖安装 1.0.181→1.0.186 / 10186，`progress.json` MD5 `95d3dc80…`、`eh.db` MD5 `6ca2c094…` 不变；签名 `a35077ad…a7de` |
+| 1.0.186 随机（OOM 回归） | ✅ | 等 40 秒：`SUBTAB-REQ` 仅 1 条 `page=1 first=true` 后停止；首条落地 `[Kochuu] In Other Words (DREAM!ing) [Digital] \| demonwolf5 \| 2020-04-01 22:06`；无 FATAL/OOM；应用前台可操作（`out/screenshots-fab186/186-random.png`） |
+| 1.0.186 末页（OOM 回归） | ✅ | 等 40 秒：`SUBTAB-REQ` 仅 1 条 `page=1 first=true`；首条 `[NAGKO (Yuji)] A-type \| Darknemo2000 \| 2007-05-11 09:58`；上滑一次正常，首条变 `2007-05-11 09:04 DiGiTAL CG`；无 OOM（`186-last.png`、`186-last-after-scroll.png`、`186-oom.log`） |
+| 1.0.186 刷新回归 | ✅ | `SUBTAB-REQ` 8→9（+1），回到最新 `塩屋の魔王 \| 2026-12-15 14:33`；无崩溃 |
+| 1.0.186 详情返回原位 | ✅ | 标题 `[Acid (芹山)] Just an ordinary day (SKET DANCE) [Digital]` 返回后仍在屏内（bounds `[294,668][1037,774]`→`[294,1078][1037,1184]`，顶栏展开整体下移）；源/栏目 E-Hentai/主页 |
+| 1.0.186 左缘无抽屉 / 横滑切源 | ✅ | x=3→700 右滑 3 次 + 左下 y=2300 右滑 1 次无抽屉、焦点 MainActivity、源栏目未变；左滑 hitomi→nhentai、右滑回 E-Hentai（`186-left-edge.png`、`186-swipe-left/right.png`） |
+| 1.0.186 两处检查更新 | ✅ | 设置→检查更新：当前版本 1.0.186 · 4c1147f / 构建时间 2026-12-16 00:47，点后显示已是最新版本；关于→检查更新：Snackbar 已是最新版本，没有 No compatible APK、不提示 1.0.176（`186-check-update-settings.png`、`186-check-update-about.png`） |
+| 1.0.186 菜单形态/八项完整点击 | ⚠️ | 质检本次只复验入口可达（主按钮可打开 8 项、前台可操作）；完整 8 项点击、深浅色、小屏两列沿用 1.0.181/179 同 UI 代码的截图与结论，未在 1.0.186 上重拍 |
+| 结论 | ✅ | 质检 00:58 报「**可发**」；**未发布**，等待用户/砖家确认 |
 
 ## 1.0.181 候选验收记录（12-15 深夜 · 未发布 · 质检 · 5554 · 正式包；**已作废：随机/末页 OOM**）
 
