@@ -1216,21 +1216,30 @@ step19_topbar_inset() {
 
 step20_quick_menu_four_entries() {
     begin 20 "右下快捷菜单四入口（历史/收藏/下载/设置）：各自能进、按返回不退出应用"
-    local item labels name fg markers
+    local item labels name fg markers kind expect
     # 格式：入口文案候选:入口名:进入后页面应出现的文案（空态也算进入，不依赖有没有历史/收藏数据）
-    for item in "历史|History:历史:这里是阅读历史|阅读历史" \
-        "全部收藏|All favourites|收藏|Favourites:收藏:本地收藏|全部收藏|什么都没有找到" \
-        "下载|Downloads:下载:下载 - 全部|这里是下载项目|还没有下载任何东西" \
-        "设置|Settings:设置:外观|Appearance"; do
-        labels="${item%%:*}"; local rest="${item#*:}"; name="${rest%%:*}"; markers="${rest#*:}"
+    # 有数据的合并页（历史只有卡片+底部「历史」、收藏/下载等同理）用 merged_page_kind 判，不依赖文案；
+    # 设置页用文案判。
+    for item in "历史|History:历史:hist:" \
+        "全部收藏|All favourites|收藏|Favourites:收藏:fav:" \
+        "下载|Downloads:下载:dl:" \
+        "设置|Settings:设置:settings:外观|Appearance"; do
+        labels="${item%%:*}"; local rest="${item#*:}"; name="${rest%%:*}"; rest="${rest#*:}"
+        expect="${rest%%:*}"; markers="${rest#*:}"
         ensure_pager >/dev/null 2>&1 || true
         ensure_content_page >/dev/null 2>&1 || true
         scroll_to_top
         sleep 0.6
         tap_menu_entry "$labels" 12 ||
             die "从快捷菜单进入「$name」" "菜单打不开或找不到「$name」入口（先跑 tools/qa-menu-probe.sh）"
-        wait_any_text "$markers" 12 ||
-            die "进入「$name」页（看到该页文案：$markers）" "点了「$name」后页面没出现对应内容（可能点了没反应或进错页）"
+        if [[ "$expect" == "settings" ]]; then
+            wait_any_text "$markers" 12 ||
+                die "进入「$name」页（看到该页文案：$markers）" "点了「$name」后页面没出现对应内容（可能点了没反应或进错页）"
+        else
+            kind=$(wait_merged_kind "$expect" 15 || true)
+            [[ "$kind" == "$expect" || "$kind" == "merged" ]] ||
+                die "进入「$name」页（合并页 kind=$expect）" "点了「$name」后读到 kind=$kind（可能点了没反应或进错页）"
+        fi
         fg=$(foreground)
         fg_ok "$fg" || die "「$name」页在前台应用内" "$fg"
         pass "进入「$name」页"
