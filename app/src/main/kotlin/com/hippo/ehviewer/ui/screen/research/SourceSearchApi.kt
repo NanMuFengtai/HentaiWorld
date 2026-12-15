@@ -223,20 +223,40 @@ private const val SEARCH_PAGE_SIZE = 25
  * 字段 → URL 参数（`f_cats` / `f_srdd` / `f_spf` / `f_spt` / `f_sto`）由既有的
  * [ListUrlBuilder] 负责，那个每个列表页都在用。
  */
-internal fun ehSearchUrlBuilder(text: String, filter: SearchFilter?): ListUrlBuilder = ListUrlBuilder(
-    mode = MODE_NORMAL,
-    keyword = text,
-    category = SearchFilterOptions.ehCategoryMask(filter?.categories.orEmpty()),
-    language = SearchFilterOptions.ehLanguageIndex(filter?.language),
-    minRating = filter?.minStars ?: -1,
-    pageFrom = filter?.pagesFrom ?: -1,
-    pageTo = filter?.pagesTo ?: -1,
-    // 「浏览已删除的画廊」在 E 站就是 advanced search 的 f_sto
-    advanceSearch = if (filter?.includeDeleted == true) AdvanceTable.STO else -1,
-)
+internal fun ehSearchUrlBuilder(text: String, filter: SearchFilter?): ListUrlBuilder {
+    val language = filter?.language?.trim().orEmpty()
+    val index = SearchFilterOptions.ehLanguageIndex(language)
+    // 「日文」在 S_LANG_TAGS 里没有（那张表是给画廊语言识别用的），查表得 -1；
+    // 直接当没选会把筛选静默丢掉，这里改把 language:japanese 拼进关键词（E 站搜索认）。
+    val prefixInKeyword = index < 0 && language in SearchFilterOptions.LANGUAGE_TAGS
+    return ListUrlBuilder(
+        mode = MODE_NORMAL,
+        keyword = if (prefixInKeyword) "language:$language $text".trim() else text,
+        category = SearchFilterOptions.ehCategoryMask(filter?.categories.orEmpty()),
+        language = index,
+        minRating = filter?.minStars ?: -1,
+        pageFrom = filter?.pagesFrom ?: -1,
+        pageTo = filter?.pagesTo ?: -1,
+        // 「浏览已删除的画廊」在 E 站就是 advanced search 的 f_sto
+        advanceSearch = if (filter?.includeDeleted == true) AdvanceTable.STO else -1,
+    )
+}
 
 /** E 站搜索 URL 的唯一拼装点（真机 logcat 里有 `EH url=` 一行可对）。 */
 internal fun ehSearchUrl(text: String, filter: SearchFilter?): String = ehSearchUrlBuilder(text, filter).build()
+
+/**
+ * nhentai 搜索查询：语言是查询语法里的 `language:<tag>` 前缀，不是独立参数。
+ *
+ * 选中文就发 `language:chinese love`。只拼 [SearchFilterOptions.LANGUAGE_TAGS] 里的值；
+ * 用户自己已经写了 `language:` 就不重复加。
+ */
+internal fun nhentaiSearchQuery(text: String, language: String?): String {
+    val tag = language?.trim().orEmpty()
+    if (tag !in SearchFilterOptions.LANGUAGE_TAGS) return text
+    if ("language:" in text) return text
+    return "language:$tag $text".trim()
+}
 
 private fun defaultHandlers(): Map<ResearchSource, SourceSearchHandler> = mapOf(
     ResearchSource.EH to EhSearchHandler,
@@ -289,7 +309,9 @@ private object NhentaiSearchHandler : SourceSearchHandler {
         // 统一 0 基页号，nhentai 接口是 1 基
         val apiPage = page + 1
         // v2 接口直接吃 popular-today / popular-week / popular-month（2026-12-13 实测）
-        val paged = NhentaiApi.search(mapping.text, apiPage, sort = filter?.sort ?: NhentaiApi.SORT_DATE)
+        val query = nhentaiSearchQuery(mapping.text, filter?.language)
+        AppLog.i("SourceSearch", "NHENTAI query=$query sort=${filter?.sort ?: NhentaiApi.SORT_DATE}")
+        val paged = NhentaiApi.search(query, apiPage, sort = filter?.sort ?: NhentaiApi.SORT_DATE)
         val items = paged.result.map { item ->
             ResearchItem(
                 source = ResearchSource.NHENTAI,

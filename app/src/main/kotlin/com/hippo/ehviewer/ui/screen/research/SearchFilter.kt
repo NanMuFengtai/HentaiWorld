@@ -91,6 +91,14 @@ object SearchFilterOptions {
         "荷兰文" to "dutch",
     )
 
+    /**
+     * 上面这些选项的站点标签值（`chinese` / `japanese` …）。
+     *
+     * 各站的语言前缀只认这一份表里的值：UI 选出来的就是它，拼 `language:<tag>` 前再核一遍，
+     * 不把任意字符串塞进查询里。
+     */
+    val LANGUAGE_TAGS: Set<String> = EH_LANGUAGES.mapTo(HashSet()) { it.second }
+
     /** hitomi 的语言码 → 中文名（值直接进 `SourceQuery.language`）。 */
     val HITOMI_LANGUAGES: List<Pair<String, String>> = listOf(
         "全部" to "all",
@@ -115,6 +123,9 @@ object SearchFilterOptions {
      *
      * E 站的约定不是传语言名，而是传 `GalleryInfo.S_LANG_TAGS`（`language:chinese`）的下标，
      * `ListUrlBuilder` 会把它拼成关键词前缀；传错索引会搜到别的语言，所以这里查表，不手算。
+     *
+     * 注意这张表里**没有 `language:japanese`**（它是给画廊语言识别用的），
+     * 选「日文」会查回 -1——调用方要自己把 `language:japanese` 拼进关键词，别当成「没选语言」丢掉。
      */
     fun ehLanguageIndex(language: String?): Int {
         val tag = language?.trim()?.takeIf { it.isNotEmpty() } ?: return -1
