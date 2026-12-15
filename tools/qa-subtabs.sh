@@ -6,7 +6,7 @@
 #              —— 原地切换应 ≤2（一次回列表、再一次退桌面）；整页跳走会是 4 次
 #   T2 详情返回保三样：源 + 栏目选中态 + 顶部卡片与滚动位置
 #   T3 横滑只切源：横滑后第一排选中源变、第二排换成新源的栏目集合
-#   T4 左边缘抽屉：切完栏幕后从左边缘横滑能拉出抽屉
+#   T4 左边缘不再拉出抽屉（12-15 取消左抽屉后的反向判据）
 #   T5 两排常驻：滚动收起后「栏目条消失」，回顶后「栏目条回来」
 #   T6 栏目滚动位置独立：热门滚到中部 → 切排行 → 切回热门，顶部卡片不变
 #   T7 切回不重载：logcat 里 SUBTAB-REQ 计数在切回前后不增加
@@ -347,16 +347,16 @@ fi
 
 # ---------- T4 左边缘抽屉 ----------
 echo
-echo "[T4] 左边缘横滑拉抽屉"
+echo "[T4] 左边缘横滑不再拉出抽屉（12-15 取消左抽屉）"
 ensure_home_top
 AD shell input swipe 0 1200 700 1200 300 >/dev/null 2>&1
 sleep 2
 dump_ui || true
-if grep -qE 'text="(All favourites|全部收藏)"' "$TMP/ui.xml"; then
-    ok "T4 抽屉能拉出"
+if grep -qE 'text="(All favourites|全部收藏)"|content-desc="(关闭导航菜单|Close navigation menu)"' "$TMP/ui.xml"; then
+    red "T4 左边缘横滑仍拉出了旧抽屉"
     AD shell input keyevent 4 >/dev/null 2>&1; sleep 1
 else
-    red "T4 左边缘横滑没拉出抽屉"
+    ok "T4 左边缘横滑没有拉出任何抽屉"
 fi
 
 # ---------- T5 两排常驻（收起 / 回来） ----------

@@ -42,9 +42,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 # 文案会随系统语言变：菜单里的「收藏」是写死的简体，其余走资源（中/英两套都要认）。
 L_SETTINGS="设置|Settings"
-# 全局那条叫「全部收藏 / All favourites」，跟各源自己的「收藏 / Favourite」是两个入口：
-# 只写 "收藏|Favourite" 会先匹配到各源那条，进的就是站内收藏页（假绿）。
-L_FAVOURITE="全部收藏|All favourites"
+# 全局那条旧版叫「全部收藏 / All favourites」，1.0.175 的快捷菜单里叫「收藏 / Favourites」；
+# 现在菜单里只有一个收藏入口（按精确整串匹配，不会误中页面上的同名栏目）。
+L_FAVOURITE="全部收藏|All favourites|收藏|Favourites"
 L_HISTORY="历史|History"
 L_DOWNLOADS="下载|Downloads"
 L_APPEARANCE="外观|Appearance"
@@ -357,23 +357,24 @@ menu_scan() {
     (( MENU_COUNT > 0 ))
 }
 
-# 旧抽屉（12-15 后应彻底不存在）：无障碍描述「关闭导航菜单」，或入口贴在左上半屏
+# 旧抽屉（12-15 后应彻底不存在）：无障碍描述「关闭导航菜单」，或入口贴在左半屏
 drawer_is_open() {
     dump_ui || return 1
     if grep -qF "关闭导航菜单" "$TMP/ui.lines" || grep -qi "close navigation menu" "$TMP/ui.lines"; then return 0; fi
     menu_scan || return 1
-    local h
-    h=$(screen_size | awk '{print $2}'); h=${h:-2400}
-    (( MENU_COUNT >= 3 && MENU_MINY < h * 45 / 100 ))
+    local w
+    w=$(screen_size | awk '{print $1}'); w=${w:-1080}
+    (( MENU_COUNT >= 3 && MENU_MINX < w * 35 / 100 ))
 }
 
-# 右下快捷菜单开着：至少 3 个全局入口同屏且都在下半屏
+# 快捷菜单开着：1.0.175 实测它是右上角弹出的独立窗口（"弹出式窗口"，uidump 里只剩面板节点、
+# 底页节点全部不在），四个入口文案 x 中心 ≈529（1080 宽）。所以只按「同时出现 ≥3 个入口且不在左半屏」判。
 quick_menu_is_open() {
     drawer_is_open && return 1
     menu_scan || return 1
-    local h
-    h=$(screen_size | awk '{print $2}'); h=${h:-2400}
-    (( MENU_COUNT >= 3 && MENU_MINY >= h * 45 / 100 ))
+    local w
+    w=$(screen_size | awk '{print $1}'); w=${w:-1080}
+    (( MENU_COUNT >= 3 && MENU_MINX >= w * 35 / 100 ))
 }
 
 # 找右下入口按钮中心点
@@ -403,14 +404,18 @@ menu_entry_center() {
 }
 
 open_quick_menu() {
-    local i c
+    local i j c
     for i in 1 2 3; do
         quick_menu_is_open && return 0
         c=$(menu_entry_center || true)
         [[ -z "$c" ]] && { sleep 1; continue; }
-        tap_xy $c 1.6
-        quick_menu_is_open && return 0
-        sleep 1
+        # 不能点完只查一次：机器忙时弹窗动画/窗口切换可能晚于 1.6s，查早了会误判「没开」
+        # 又重复点一次，把刚打开的菜单关掉（12-15 实测：弹窗在截图里开着，函数却返回 1）。
+        tap_xy $c 0.3
+        for j in 1 2 3 4 5 6; do
+            quick_menu_is_open && return 0
+            sleep 0.4
+        done
     done
     return 1
 }
@@ -427,9 +432,12 @@ close_quick_menu() {
 # 点开快捷菜单并点某个入口；面板打不开或入口不在都返回 1，由调用方报清原因
 tap_menu_entry() { # "A|B" [超时秒]
     local pats="$1" secs="${2:-10}" deadline c h hmin
-    deadline=$((SECONDS + secs))
     open_quick_menu || return 1
-    h=$(screen_size | awk '{print $2}'); h=${h:-2400}; hmin=$((h * 45 / 100))
+    # 超时从面板打开之后算：open_quick_menu 里多次 dump 在忙时能花 10s+，
+    # 从点入口之前起算会让 while 直接不执行（12-15 实测踩到）
+    deadline=$((SECONDS + secs))
+    # 面板是独立弹窗，dump 里只剩面板节点，不需要按 y 过滤（1.0.175 面板在右上角，y 从 105 起）
+    hmin=0
     while (( SECONDS < deadline )); do
         c=$(_label_xy "$pats" "$hmin" || true)
         if [[ -n "$c" ]]; then tap_xy $c 1.6; return 0; fi
@@ -544,6 +552,37 @@ has_source_chips() {
     local n
     n=$(grep -oE 'text="(E|N|H|漫|禁|哔)"' "$TMP/ui.lines" | wc -l)
     (( n >= 3 ))
+}
+
+# 合并页（收藏/历史/下载）识别：不依赖有没有数据——空态时没有单字源筛选 chip，
+# 只有页面自己的文案（实测 1.0.175 空态：历史「这里是阅读历史」、下载「下载 - 全部 / 这里是下载项目」、
+# 收藏「本地收藏 / 什么都没有找到」）。
+merged_page_kind() {
+    dump_ui || { echo none; return; }
+    if grep -qF 'text="这里是阅读历史"' "$TMP/ui.lines" || grep -qF 'text="阅读历史"' "$TMP/ui.lines"; then echo hist; return; fi
+    # 有历史条目时页面只有卡片（标题栏可能是「历史」，源标签条不在）
+    if grep -qF 'text="历史"' "$TMP/ui.lines" && ! grep -qF 'text="E-Hentai"' "$TMP/ui.lines"; then echo hist; return; fi
+    if grep -qF 'text="下载 - 全部"' "$TMP/ui.lines" || grep -qF 'text="这里是下载项目"' "$TMP/ui.lines" ||
+        grep -qF 'text="还没有下载任何东西"' "$TMP/ui.lines"; then echo dl; return; fi
+    if grep -qF 'text="本地收藏"' "$TMP/ui.lines" || grep -qF 'text="全部收藏"' "$TMP/ui.lines" ||
+        grep -qF 'text="All favourites"' "$TMP/ui.lines"; then echo fav; return; fi
+    has_source_chips && { echo merged; return; }
+    echo none
+}
+
+# 合并页打开后可能还在载入（历史页实测要几秒才出空态文案），轮询到期望的 kind 或超时
+wait_merged_kind() { # 期望 kind "dl|hist|fav" [秒]
+    local want="$1" secs="${2:-12}" deadline k
+    deadline=$((SECONDS + secs))
+    k=none
+    while (( SECONDS < deadline )); do
+        k=$(merged_page_kind)
+        [[ "$k" == "merged" ]] && { echo "$k"; return 0; }
+        case "|$want|" in *"|$k|"*) echo "$k"; return 0 ;; esac
+        sleep 1
+    done
+    echo "$k"
+    return 1
 }
 
 shot() {
@@ -778,8 +817,10 @@ open_unified_page() { # $1=标签候选 $2=中文名
 step8_unified_downloads() {
     begin 8 "全局下载页（六源合并）能进能出，且是合并页"
     open_unified_page "$L_DOWNLOADS" "下载"
-    has_source_chips || die "下载页顶部有源筛选 chip（全部/E/N/H/漫/禁/哔）" "没看到筛选 chip，可能进错了页面"
-    pass "进入全局下载页，源筛选 chip 在"
+    local kind; kind=$(wait_merged_kind "dl" 12 || true)
+    [[ "$kind" == "dl" || "$kind" == "merged" ]] ||
+        die "进入全局下载页（页头是「下载 - 全部」或空态「这里是下载项目」）" "读到 kind=$kind，可能进错了页面"
+    pass "进入全局下载页（kind=$kind）"
     back
     sleep 1
     open_quick_menu || die "退出下载页后能回列表并再打开快捷菜单" "返回后菜单打不开，疑似卡在下载页"
@@ -790,8 +831,10 @@ step8_unified_downloads() {
 step9_unified_history() {
     begin 9 "全局历史页（六源合并）能进能出，且是合并页"
     open_unified_page "$L_HISTORY" "历史"
-    has_source_chips || die "历史页顶部有源筛选 chip" "没看到筛选 chip，可能进错了页面"
-    pass "进入全局历史页，源筛选 chip 在"
+    local kind; kind=$(wait_merged_kind "hist" 15 || true)
+    [[ "$kind" == "hist" || "$kind" == "merged" ]] ||
+        die "进入全局历史页（页头/空态「阅读历史」）" "读到 kind=$kind，可能进错了页面"
+    pass "进入全局历史页（kind=$kind）"
     back
     sleep 1
     open_quick_menu || die "退出历史页后能回列表并再打开快捷菜单" "返回后菜单打不开，疑似卡在历史页"
@@ -802,8 +845,10 @@ step9_unified_history() {
 step10_unified_favorites() {
     begin 10 "全局收藏页（本地镜像，六源）能进能出，且是合并页"
     open_unified_page "$L_FAVOURITE" "收藏"
-    has_source_chips || die "收藏页顶部有源筛选 chip" "没看到筛选 chip，可能点到了该源自己的收藏页"
-    pass "进入全局收藏页，源筛选 chip 在"
+    local kind; kind=$(wait_merged_kind "fav" 12 || true)
+    [[ "$kind" == "fav" || "$kind" == "merged" ]] ||
+        die "进入全局收藏页（看到「本地收藏 / 全部收藏 / 什么都没有找到」）" "读到 kind=$kind，可能点到了该源自己的收藏页"
+    pass "进入全局收藏页（kind=$kind）"
     back
     sleep 1
     open_quick_menu || die "退出收藏页后能回列表并再打开快捷菜单" "返回后菜单打不开，疑似卡在收藏页"
@@ -1171,41 +1216,32 @@ step19_topbar_inset() {
 
 step20_quick_menu_four_entries() {
     begin 20 "右下快捷菜单四入口（历史/收藏/下载/设置）：各自能进、按返回不退出应用"
-    local item labels name fg
-    for item in "历史|History:历史" "全部收藏|All favourites|收藏|Favourites:收藏" "下载|Downloads:下载" "设置|Settings:设置"; do
-        labels="${item%%:*}"; name="${item##*:}"
+    local item labels name fg markers
+    # 格式：入口文案候选:入口名:进入后页面应出现的文案（空态也算进入，不依赖有没有历史/收藏数据）
+    for item in "历史|History:历史:这里是阅读历史|阅读历史" \
+        "全部收藏|All favourites|收藏|Favourites:收藏:本地收藏|全部收藏|什么都没有找到" \
+        "下载|Downloads:下载:下载 - 全部|这里是下载项目|还没有下载任何东西" \
+        "设置|Settings:设置:外观|Appearance"; do
+        labels="${item%%:*}"; local rest="${item#*:}"; name="${rest%%:*}"; markers="${rest#*:}"
         ensure_pager >/dev/null 2>&1 || true
         ensure_content_page >/dev/null 2>&1 || true
         scroll_to_top
         sleep 0.6
         tap_menu_entry "$labels" 12 ||
             die "从快捷菜单进入「$name」" "菜单打不开或找不到「$name」入口（先跑 tools/qa-menu-probe.sh）"
-        if [[ "$name" == "设置" ]]; then
-            wait_any_text "$L_APPEARANCE" 10 || die "进入设置页" "点设置后还停在原页面（点了没反应？）"
-        else
-            local ok=0 i
-            for i in 1 2 3 4 5; do
-                if has_source_chips; then ok=1; break; fi
-                sleep 1
-            done
-            (( ok == 1 )) || die "进入全局「$name」页（顶部有源筛选 chip）" "点了「$name」后看不到合并页的源筛选 chip（可能没进或进错页）"
-        fi
+        wait_any_text "$markers" 12 ||
+            die "进入「$name」页（看到该页文案：$markers）" "点了「$name」后页面没出现对应内容（可能点了没反应或进错页）"
         fg=$(foreground)
         fg_ok "$fg" || die "「$name」页在前台应用内" "$fg"
-        pass "进入「$name」页（设置分组 / 合并页源筛选 chip 已核对）"
+        pass "进入「$name」页"
         shot "step20-$name"
 
         back
         sleep 1.2
         fg=$(foreground)
         fg_ok "$fg" || die "「$name」按返回后仍在应用内" "返回后前台变成：$fg（疑似直接退出）"
-        if [[ "$name" == "设置" ]] && { text_exists "外观" || text_exists "Appearance"; }; then
-            die "「$name」按返回后离开当前页" "返回后还在设置页，返回键没生效"
-        fi
-        if [[ "$name" != "设置" ]]; then
-            scroll_to_top
-            tab_strip_visible || die "「$name」按返回后回到内容页" "返回后看不到源标签条（返回落点不对）"
-        fi
+        scroll_to_top
+        tab_strip_visible || die "「$name」按返回后回到内容页" "返回后看不到源标签条（返回落点不对）"
         pass "「$name」按返回：焦点仍在 MainActivity，未退出应用"
     done
 }
