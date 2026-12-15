@@ -526,4 +526,6 @@
     <string name="progress_resume">續讀 %1$d/%2$d</string>
     <string name="progress_reread">重讀</string>
     <string name="progress_start">開始閱讀</string>
+    <string name="quick_random">隨機</string>
+    <string name="quick_last">末頁</string>
 </resources>

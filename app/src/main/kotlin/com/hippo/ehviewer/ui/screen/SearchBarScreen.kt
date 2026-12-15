@@ -404,13 +404,6 @@ fun SearchBarScreen(
                                 IconButton(onClick = { hideSearchView() }) {
                                     Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
                                 }
-                            } else {
-                                if (showMenuButton) {
-                                    val drawerState = LocalNavDrawerState.current
-                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                        Icon(Icons.Default.Menu, contentDescription = null)
-                                    }
-                                }
                             }
                         },
                         trailingIcon = {

@@ -181,7 +181,6 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
 
     val checkedInfoMap = remember { mutableStateMapOf<Long, BaseGalleryInfo>() }
     val selectMode = checkedInfoMap.isNotEmpty()
-    DrawerHandle(!selectMode && !searchBarExpanded)
 
     SearchBarScreen(
         onRefresh = { refresh() },

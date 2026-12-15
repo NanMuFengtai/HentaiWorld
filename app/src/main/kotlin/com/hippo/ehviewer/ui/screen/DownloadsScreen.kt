@@ -242,7 +242,6 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             ).show()
         }
     }
-    DrawerHandle(!selectMode && !searchBarExpanded)
 
     val density = LocalDensity.current
     val canTranslate = Settings.showTagTranslations.value && EhTagDatabase.translatable && EhTagDatabase.initialized

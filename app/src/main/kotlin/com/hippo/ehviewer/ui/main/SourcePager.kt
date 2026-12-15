@@ -30,12 +30,17 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -53,13 +58,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.ui.LocalNavDrawerState
+import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
+import com.hippo.ehviewer.ui.destinations.FavouritesScreenDestination
+import com.hippo.ehviewer.ui.destinations.HistoryScreenDestination
 import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
+import com.hippo.ehviewer.ui.destinations.SettingsScreenDestination
 import com.hippo.ehviewer.ui.screen.FavouritesScreen
 import com.hippo.ehviewer.ui.screen.HomePageScreen
 import com.hippo.ehviewer.ui.screen.SubscriptionScreen
@@ -119,6 +130,9 @@ val LocalSourcePagerHostPadding = compositionLocalOf<PaddingValues?> { null }
 internal val LocalSectionKey = compositionLocalOf<String?> { null }
 val LocalSourcePagerHostScroll = compositionLocalOf<((Boolean) -> Unit)?> { null }
 
+/** 当前列表页注册到右下菜单「本页」组的操作；宿主读它，而不是自己猜。 */
+val LocalQuickPageActions = compositionLocalOf<MutableState<List<QuickMenuItem>>> { mutableStateOf(emptyList()) }
+
 /**
  * 六个内容源连成一页：顶栏固定，只有下面的内容左右滑。
  *
@@ -151,6 +165,8 @@ fun SourcePager(
     BackHandler(enabled = homeKeyOfCurrent != null && selectedKeyOfCurrent != homeKeyOfCurrent) {
         homeKeyOfCurrent?.let { selections[current].value = it }
     }
+    // 本页操作（随机/刷新/跳页/末页）由当前列表页注册，供右下菜单的「本页」组用。
+    val pageActions = remember { mutableStateOf<List<QuickMenuItem>>(emptyList()) }
     val handle = remember(pagerState, scope) {
         object : SourcePagerHandle {
             override val currentSite: Int
@@ -174,7 +190,10 @@ fun SourcePager(
         }
     }
 
-    CompositionLocalProvider(LocalSourcePager provides handle) {
+    CompositionLocalProvider(
+        LocalSourcePager provides handle,
+        LocalQuickPageActions provides pageActions,
+    ) {
         com.hippo.ehviewer.ui.screen.SearchBarScreen(
             onApplySearch = { query ->
                 if (query.isNotBlank()) {
@@ -255,79 +274,25 @@ fun SourcePager(
                     }
                 }
 
-                val drawerState = LocalNavDrawerState.current
-
-                // 入口按钮跟着滚动退场：往下滚时淡出并往下缘退 8dp，停 400ms 再回来
-                // （用户 12-12：大网格里它一直挂着会挡住最后一行封面边缘）。
-                var entryVisible by remember { mutableStateOf(true) }
-                LaunchedEffect(headerHidden) {
-                    if (headerHidden) {
-                        entryVisible = false
-                    } else {
-                        delay(400)
-                        entryVisible = true
-                    }
-                }
-                val entryAlpha by animateFloatAsState(
-                    targetValue = if (entryVisible) 1f else 0f,
-                    animationSpec = tween(150),
-                    label = "entryAlpha",
-                )
-                val entryOffset by animateDpAsState(
-                    targetValue = if (entryVisible) 0.dp else 8.dp,
-                    animationSpec = tween(150),
-                    label = "entryOffset",
-                )
-
-                // 左下角圆按钮：明确、好点、不占左上角（用户 12-12：入口别放左上角）。
-                // 放左边而不是右边：E 站列表页右下角有一组自己的 FabLayout（随机/刷新/跳页/末页），
-                // 两个叠在一起既点不准也难看；左边还正好是抽屉出来的那一侧。
-                // 抽屉开着的时候自己消失，别压在抽屉上。左边缘横滑那条通道还留着，两种开法并存。
-                if (!drawerState.isOpen) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                            .padding(start = 16.dp, bottom = 16.dp)
-                            .offset(y = entryOffset)
-                            .alpha(entryAlpha)
-                            .size(44.dp)
-                            // 浮在列表上，给一点阴影，别让它看起来像贴在卡片上的色块
-                            .shadow(6.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .clickable(enabled = entryVisible) {
-                                scope.launch { drawerState.open() }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "打开导航菜单",
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-
-                // 左边缘 28dp 专门留给抽屉：pager 会把横向拖动抢走，
-                // 不单独开一条通道的话，从左边划永远是换站、抽屉滑不出来（用户 12-12 下午）。
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxHeight()
-                        .width(28.dp)
-                        .pointerInput(drawerState) {
-                            var dragged = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { dragged = 0f },
-                                onDragEnd = {
-                                    if (dragged > 40f) scope.launch { drawerState.open() }
-                                    dragged = 0f
-                                },
-                                onHorizontalDrag = { _, delta -> dragged += delta },
-                            )
+                // 右下角功能菜单：历史/收藏/下载/设置 的唯一入口（用户 12-15：取消左抽屉）。
+                // 本页操作（随机/刷新/跳页/末页）由当前列表页注册到 pageActions。
+                QuickMenu(
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    goItems = listOf(
+                        QuickMenuItem(Icons.Default.History, stringResource(R.string.history)) {
+                            navigator.navigate(HistoryScreenDestination)
                         },
+                        QuickMenuItem(Icons.Outlined.FavoriteBorder, stringResource(R.string.favourite)) {
+                            navigator.navigate(FavouritesScreenDestination)
+                        },
+                        QuickMenuItem(Icons.Outlined.FileDownload, stringResource(R.string.downloads)) {
+                            navigator.navigate(DownloadsScreenDestination)
+                        },
+                        QuickMenuItem(Icons.Default.Settings, stringResource(R.string.settings)) {
+                            navigator.navigate(SettingsScreenDestination)
+                        },
+                    ),
+                    pageItems = pageActions.value,
                 )
             }
         }

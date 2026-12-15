@@ -42,6 +42,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.fork.SwipeToDismissBox
 import androidx.compose.material3.fork.SwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -115,6 +117,8 @@ import com.hippo.ehviewer.ui.main.AdvancedSearchOption
 import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryInfoListItem
 import com.hippo.ehviewer.ui.main.GalleryList
+import com.hippo.ehviewer.ui.main.LocalQuickPageActions
+import com.hippo.ehviewer.ui.main.QuickMenuItem
 import com.hippo.ehviewer.ui.main.SearchFilter
 import com.hippo.ehviewer.ui.main.SourceTabStrip
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
@@ -131,6 +135,7 @@ import com.ramcosta.composedestinations.spec.Direction
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import moe.tarsin.navigate
 import moe.tarsin.snackbar
 import moe.tarsin.string
@@ -171,8 +176,6 @@ fun AnimatedVisibilityScope.GalleryListScreen(
 
     var category by rememberMutableStateInDataStore("SearchCategory") { EhUtils.ALL_CATEGORY }
     var advancedSearchOption by rememberMutableStateInDataStore("AdvancedSearchOption") { AdvancedSearchOption() }
-
-    DrawerHandle(!searchBarExpanded)
 
     LaunchedEffect(urlBuilder) {
         if (urlBuilder.category != EhUtils.NONE) category = urlBuilder.category
@@ -592,46 +595,69 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         },
     )
 
-    FabLayout(
-        hidden = hideFab,
-        expanded = fabExpanded,
-        onExpandChanged = { fabExpanded = it },
-        autoCancel = true,
-    ) {
-        if (urlBuilder.mode in arrayOf(MODE_NORMAL, MODE_UPLOADER, MODE_TAG)) {
-            onClick(Icons.Default.Shuffle) {
-                urlBuilder.setRange(Random.nextInt(100))
-                data.refresh()
+    // 本页操作注册到右下菜单的「本页」组（皮匠 v3：撤掉 FabLayout，收进一个主按钮的面板）。
+    val quickActions = LocalQuickPageActions.current
+    val quickScope = rememberCoroutineScope()
+    val quickRandom = stringResource(R.string.quick_random)
+    val quickRefresh = stringResource(R.string.refresh)
+    val quickGoTo = stringResource(R.string.go_to)
+    val quickLast = stringResource(R.string.quick_last)
+    LaunchedEffect(urlBuilder.mode, isTopList) {
+        quickActions.value = buildList {
+            if (urlBuilder.mode in arrayOf(MODE_NORMAL, MODE_UPLOADER, MODE_TAG)) {
+                add(
+                    QuickMenuItem(Icons.Default.Shuffle, quickRandom) {
+                        quickScope.launch {
+                            urlBuilder.setRange(Random.nextInt(100))
+                            data.refresh()
+                        }
+                    },
+                )
             }
-        }
-        onClick(Icons.Default.Refresh) {
-            urlBuilder.setRange(0)
-            data.refresh()
-        }
-        if (urlBuilder.mode != MODE_WHATS_HOT) {
-            onClick(EhIcons.Default.GoTo) {
-                if (isTopList) {
-                    val hint = string(R.string.go_to_hint, urlBuilder.page, TOPLIST_PAGES)
-                    val text = awaitInputText(title = gotoTitle, hint = hint, isNumber = true) { oriText ->
-                        val goto = ensureNotNull(oriText.trim().toIntOrNull()) { invalidNum }
-                        ensure(goto in 1..TOPLIST_PAGES) { outOfRange }
+            add(
+                QuickMenuItem(Icons.Default.Refresh, quickRefresh) {
+                    quickScope.launch {
+                        urlBuilder.setRange(0)
+                        data.refresh()
                     }
-                    urlBuilder.page = text.trim().toInt()
-                } else {
-                    val date = awaitSelectDate()
-                    urlBuilder.setSeek(date)
-                }
-                data.refresh()
-            }
-            onClick(Icons.AutoMirrored.Default.LastPage) {
-                if (isTopList) {
-                    urlBuilder.page = TOPLIST_PAGES
-                } else {
-                    urlBuilder.setIndex("1", false)
-                }
-                data.refresh()
+                },
+            )
+            if (urlBuilder.mode != MODE_WHATS_HOT) {
+                add(
+                    QuickMenuItem(EhIcons.Default.GoTo, quickGoTo) {
+                        quickScope.launch {
+                            if (isTopList) {
+                                val hint = string(R.string.go_to_hint, urlBuilder.page, TOPLIST_PAGES)
+                                val text = awaitInputText(title = gotoTitle, hint = hint, isNumber = true) { oriText ->
+                                    val goto = ensureNotNull(oriText.trim().toIntOrNull()) { invalidNum }
+                                    ensure(goto in 1..TOPLIST_PAGES) { outOfRange }
+                                }
+                                urlBuilder.page = text.trim().toInt()
+                            } else {
+                                val date = awaitSelectDate()
+                                urlBuilder.setSeek(date)
+                            }
+                            data.refresh()
+                        }
+                    },
+                )
+                add(
+                    QuickMenuItem(Icons.AutoMirrored.Default.LastPage, quickLast) {
+                        quickScope.launch {
+                            if (isTopList) {
+                                urlBuilder.page = TOPLIST_PAGES
+                            } else {
+                                urlBuilder.setIndex("1", false)
+                            }
+                            data.refresh()
+                        }
+                    },
+                )
             }
         }
+    }
+    DisposableEffect(quickActions) {
+        onDispose { quickActions.value = emptyList() }
     }
 }
 
