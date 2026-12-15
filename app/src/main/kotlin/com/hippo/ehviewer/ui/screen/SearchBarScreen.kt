@@ -260,7 +260,7 @@ fun SearchBarScreen(
         if (onRefresh == null) {
             content(hostedPadding)
         } else {
-            PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
                 content(hostedPadding)
             }
         }

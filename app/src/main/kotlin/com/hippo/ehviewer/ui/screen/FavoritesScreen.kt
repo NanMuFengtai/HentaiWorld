@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
@@ -84,6 +85,7 @@ import com.hippo.ehviewer.ui.main.SourceTabStrip
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitSelectItem
+import com.hippo.ehviewer.ui.tools.rememberPullRefresh
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -135,6 +137,12 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         data.refresh()
     }
 
+    // 下拉指示器只跟「用户拉过」走，不直接绑 loadState；带 8 秒上限，卡住的源不会一直转。
+    val pullRefresh = rememberPullRefresh(
+        isLoading = { data.loadState.refresh is LoadState.Loading },
+        onRefresh = { refresh() },
+    )
+
     ProvideSideSheetContent { sheetState ->
         val localFavCount by viewModel.localFavCount.collectAsState(0)
         TopAppBar(
@@ -183,7 +191,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     val selectMode = checkedInfoMap.isNotEmpty()
 
     SearchBarScreen(
-        onRefresh = { refresh() },
+        onRefresh = pullRefresh::refresh,
+        isRefreshing = pullRefresh.isRefreshing,
         onApplySearch = { refresh(FavListUrlBuilder(urlBuilder.favCat, it)) },
         expanded = searchBarExpanded,
         onExpandedChange = {
