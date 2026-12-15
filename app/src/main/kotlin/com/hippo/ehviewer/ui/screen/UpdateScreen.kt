@@ -120,14 +120,21 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
                     downloadedLabel = formatSize(done) + if (total > 0) " / " + formatSize(total) else ""
                 }
                 if (token != downloadToken) return@launch
-                if (Updater.verify(file, target)) {
+                val integrityOk = Updater.verify(file, target)
+                val identity = if (integrityOk) Updater.verifyApkIdentity(context, file) else Updater.IdentityCheck.Ok
+                if (integrityOk && identity == Updater.IdentityCheck.Ok) {
                     downloading = false
                     // 下载这几分钟里用户可能把授权关掉了，装之前再问一次
                     if (ensureInstallPermission()) {
                         Updater.install(context, file)
                     }
                 } else {
-                    message = "下载的文件校验失败，已丢弃，请重试"
+                    message = when {
+                        !integrityOk -> "下载的文件校验失败（缺少摘要或内容不符），已丢弃，请重试"
+                        identity == Updater.IdentityCheck.SignerMismatch -> "安装包签名与当前应用不一致，已拒绝安装"
+                        identity == Updater.IdentityCheck.PackageMismatch -> "下载的文件不是本应用的安装包，已拒绝安装"
+                        else -> "安装包版本不比当前版本新，已拒绝安装"
+                    }
                     file.delete()
                     downloading = false
                 }

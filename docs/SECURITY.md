@@ -13,7 +13,7 @@
 | 项 | 之前 | 现在 | 证据 |
 |---|---|---|---|
 | 签名 | debug 证书（`4ba6c010…`） | 自家 release：RSA 4096 / 30 年 / `CN=HentaiWorld, OU=NanMuFengtai`，SHA-256 `A3:50:77:AD:…:75:A7:DE` | `apksigner verify --print-certs` |
-| 安装包权限 | 含 `REQUEST_INSTALL_PACKAGES` | **已删**；应用内更新改为把 APK 交给系统安装器 | `aapt2 dump badging` |
+| 安装包权限 | 含 `REQUEST_INSTALL_PACKAGES` | **保留**（12-10 曾删，但删后系统不会给应用建「安装未知应用」开关、应用内自更新彻底不可用；已恢复。流程为先查授权、未授权跳系统授权页） | `aapt2 dump badging`、12-10/12-15 实机复核 |
 | 备份 | `allowBackup=true` | **`false`**（堵住 `adb backup` 把账号 cookie 拖走） | 同上 |
 | 明文流量 | 未声明 | `network_security_config` 显式 `cleartextTrafficPermitted="false"` | 配置文件 |
 | 可调试 | release `debuggable=false` | 保持 | `aapt2` |
@@ -78,3 +78,11 @@ grep -n 'android:exported="true"' app/src/main/AndroidManifest.xml
 # 凭据泄漏面
 grep -rn "AppLog\.[iwe](" --include=*.kt app/src/main | grep -iE "cookie|token|password|passwd"
 ```
+
+## 7. 2026-12-15 报毒复核与撤回
+
+- 1.0.176 报毒复核材料见 `docs/SECURITY-REVIEW-20261215.md`：签名 `a35077ad…a7de` 与 1.0.172 一致、依赖零变化、权限清单无新增。
+- **撤回**「`a.gray.BulimiaTGen.h` 是腾讯对成人/未上架渠道包的灰色家族标签、不是木马」这一无证据断言：本机无该引擎，拿不到厂商家族定义。
+- 同版安装（1.0.176 → 1.0.176）的触发器已定位：正式版 tag 改为 `v1.0.176` 后构建时间回退成发布时间，导致版本比较误判；与报毒无因果关系。
+- 自更新已收紧：发布说明缺 `SHA256:` 摘要拒装；安装前核包名、versionCode、签名证书；`AppUpdater` 旧路径同样接入校验。见 `docs/SECURITY-REVIEW-20261215.md` §7。
+- 复核材料**未上传**任何第三方，待用户同意后才提交。

@@ -2,6 +2,8 @@ package com.hippo.ehviewer.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -107,7 +109,7 @@ object Updater {
             val picked = pickNewest(releases) ?: return@withContext null
             val asset = pickApkAsset(picked) ?: throw IOException("这个发布里没有 APK")
             Release(
-                buildTime = parseBuildTime(picked.tag_name, picked.publishedAt),
+                buildTime = parseBuildTime(picked.tag_name, picked.body, picked.publishedAt),
                 tag = picked.tag_name,
                 title = picked.name.ifBlank { picked.tag_name },
                 notes = picked.body,
@@ -126,7 +128,7 @@ object Updater {
         .asSequence()
         .filter { !it.draft }
         .filter { pickApkAsset(it) != null }
-        .maxByOrNull { parseBuildTime(it.tag_name, it.publishedAt) }
+        .maxByOrNull { parseBuildTime(it.tag_name, it.body, it.publishedAt) }
 
     /** 优先取 universal：一个包能覆盖所有 ABIs，省得装错了架构。 */
     internal fun pickApkAsset(release: ApiRelease): ApiAsset? {
@@ -134,19 +136,47 @@ object Updater {
         return apks.firstOrNull { it.name.contains("-universal", ignoreCase = true) } ?: apks.firstOrNull()
     }
 
-    /** tag 形如 build-1795000000；解析不了就退回发布时间。 */
-    private fun parseBuildTime(tag: String, publishedAt: String): Long {
+    /**
+     * 构建时间依次取：tag 里的 `build-<epoch>` → 发布说明里的 `BUILD_TIME: <epoch>` →
+     * 发布时间兜底。正式版 tag 现在是 `vX.Y.Z`，不带时间；如果不看 BUILD_TIME，
+     * 发布时间一定晚于本包的 COMMIT_TIME，会让「已是最新」被判成「有新版本」，
+     * 反复弹同一个版本升级（12-15 同版安装就是这样来的）。
+     */
+    internal fun parseBuildTime(tag: String, body: String, publishedAt: String): Long {
         tag.removePrefix("build-").toLongOrNull()?.let { return it }
+        Regex("(?im)^\\s*BUILD_TIME\\s*:\\s*(\\d{9,11})\\s*$").find(body)?.groupValues?.get(1)?.toLongOrNull()?.let { return it }
         return runCatching {
             java.time.Instant.parse(publishedAt).epochSecond
         }.getOrDefault(0L)
     }
 
     /** 发布说明里写一行 `SHA256: <hex>` 就能做完整性校验。 */
-    private fun parseSha256(body: String): String? = Regex("(?im)^\\s*SHA256\\s*:\\s*([0-9a-f]{64})\\s*$")
+    internal fun parseSha256(body: String): String? = Regex("(?im)^\\s*SHA256\\s*:\\s*([0-9a-f]{64})\\s*$")
         .find(body)?.groupValues?.get(1)?.lowercase()
 
-    fun isNewer(release: Release): Boolean = release.buildTime > currentBuildTime()
+    /**
+     * tag 能解析成 `vX.Y.Z` / `X.Y.Z` 时直接比版本号：相等（或更低）一律不算新，
+     * 避免同一个版本被反复提示升级；解析不了的老 tag 再退回构建时间比较。
+     */
+    fun isNewer(release: Release): Boolean = isNewer(release, BuildConfig.RAW_VERSION_NAME, currentBuildTime())
+
+    internal fun isNewer(release: Release, currentVersionName: String, currentBuildTime: Long): Boolean {
+        val target = parseVersionTag(release.tag)
+        val current = parseVersionTag(currentVersionName)
+        if (target != null && current != null) {
+            for (i in 0 until 3) {
+                if (target[i] != current[i]) return target[i] > current[i]
+            }
+            return false
+        }
+        return release.buildTime > currentBuildTime
+    }
+
+    /** 提取 `v1.2.3` / `1.2.3-SNAPSHOT` 里的三段数字。 */
+    internal fun parseVersionTag(text: String): List<Int>? {
+        val m = Regex("(?i)^\\s*v?(\\d+)\\.(\\d+)\\.(\\d+)").find(text) ?: return null
+        return listOf(m.groupValues[1], m.groupValues[2], m.groupValues[3]).map { it.toInt() }
+    }
 
     /** 下载到 cacheDir/update/update.apk，支持进度回调与取消（协程取消即可）。 */
     suspend fun download(
@@ -189,23 +219,118 @@ object Updater {
         target
     }
 
-    /** 大小 + sha256（有的话）双校验。 */
+    /**
+     * 大小 + sha256 双校验。sha256 缺失一律拒装（不能退回只比大小）；
+     * 纯逻辑放在 [checkIntegrity]，便于单测覆盖「缺摘要 / 大小不符 / 摘要不符 / 通过」。
+     */
     suspend fun verify(file: File, release: Release): Boolean = withContext(Dispatchers.IO) {
         if (!file.isFile || file.length() <= 0) return@withContext false
-        if (release.apkSize > 0 && file.length() != release.apkSize) {
-            AppLog.w(TAG, "size mismatch ${file.length()} != ${release.apkSize}")
-            return@withContext false
+        var actualComputed: String? = null
+        val ok = checkIntegrity(
+            fileSize = file.length(),
+            expectedSize = release.apkSize,
+            expectedSha256 = release.sha256,
+            actualSha256 = { actualComputed ?: sha256(file).also { actualComputed = it } },
+        )
+        if (!ok) {
+            AppLog.w(
+                TAG,
+                "verify failed: size=${file.length()}/${release.apkSize} sha256=${release.sha256 ?: "missing"}",
+            )
         }
-        val expected = release.sha256 ?: return@withContext true
-        val actual = sha256(file)
-        if (actual != expected) {
-            AppLog.w(TAG, "sha256 mismatch $actual != $expected")
-            return@withContext false
-        }
-        true
+        ok
     }
 
-    private fun sha256(file: File): String {
+    internal fun checkIntegrity(
+        fileSize: Long,
+        expectedSize: Long,
+        expectedSha256: String?,
+        actualSha256: () -> String,
+    ): Boolean {
+        if (fileSize <= 0) return false
+        if (expectedSize <= 0) return false
+        if (fileSize != expectedSize) return false
+        val expected = expectedSha256?.lowercase() ?: return false
+        if (!Regex("[0-9a-f]{64}").matches(expected)) return false
+        return actualSha256() == expected
+    }
+
+    /** 安装包的包名、版本号、签名证书摘要。 */
+    data class ApkIdentity(
+        val packageName: String,
+        val versionCode: Long,
+        val signerDigests: Set<String>,
+    )
+
+    enum class IdentityCheck { Ok, PackageMismatch, VersionNotNewer, SignerMismatch }
+
+    internal fun checkApkIdentity(candidate: ApkIdentity?, current: ApkIdentity): IdentityCheck {
+        if (candidate == null) return IdentityCheck.PackageMismatch
+        if (candidate.packageName != current.packageName) return IdentityCheck.PackageMismatch
+        if (candidate.versionCode <= current.versionCode) return IdentityCheck.VersionNotNewer
+        if (candidate.signerDigests.isEmpty() || candidate.signerDigests != current.signerDigests) {
+            return IdentityCheck.SignerMismatch
+        }
+        return IdentityCheck.Ok
+    }
+
+    /**
+     * 下载完成后、交给系统安装器前的最后一道闸：下载包必须
+     * ①包名等于本应用 ②versionCode 大于当前已安装版本（防降级/同版重装）
+     * ③签名证书摘要与已安装应用一致。任何一项不满足都拒装。
+     */
+    fun verifyApkIdentity(context: Context, apk: File): IdentityCheck = try {
+        val pm = context.packageManager
+        val currentInfo = pm.getPackageInfoWithSigning(context.packageName)
+        val candidateInfo = pm.getArchiveInfoWithSigning(apk.absolutePath)
+        val current = ApkIdentity(currentInfo.packageName, currentInfo.longVersionCode, currentInfo.signerDigests())
+        val candidate = candidateInfo?.let { ApkIdentity(it.packageName, it.longVersionCode, it.signerDigests()) }
+        checkApkIdentity(candidate, current)
+    } catch (e: Exception) {
+        AppLog.w(TAG, "apk identity check failed: ${e.message}")
+        IdentityCheck.PackageMismatch
+    }
+
+    private fun PackageManager.getPackageInfoWithSigning(packageName: String): PackageInfo {
+        val flags = signingFlags()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            getPackageInfo(packageName, flags)
+        }
+    }
+
+    private fun PackageManager.getArchiveInfoWithSigning(path: String): PackageInfo? {
+        val flags = signingFlags()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            getPackageArchiveInfo(path, flags)
+        }
+    }
+
+    private fun signingFlags(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        PackageManager.GET_SIGNING_CERTIFICATES
+    } else {
+        @Suppress("DEPRECATION")
+        PackageManager.GET_SIGNATURES
+    }
+
+    @Suppress("DEPRECATION")
+    private fun PackageInfo.signerDigests(): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            signingInfo?.apkContentsSigners
+        } else {
+            signatures
+        }
+        return sigs.orEmpty().map { certDigest(it.toByteArray()) }.toSet()
+    }
+
+    private fun certDigest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    internal fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(64 * 1024)

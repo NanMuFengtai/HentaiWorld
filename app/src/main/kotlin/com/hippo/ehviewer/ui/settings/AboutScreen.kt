@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.ui.settings
 
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,7 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.openBrowser
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
+import com.hippo.ehviewer.update.Updater
 import com.hippo.ehviewer.updater.AppUpdater
 import com.hippo.ehviewer.updater.Release
 import com.hippo.ehviewer.updater.UpdateDelivery
@@ -97,7 +99,7 @@ fun AnimatedVisibilityScope.AboutScreen(navigator: DestinationsNavigator) = Scre
     }
 }
 
-context(_: Context, _: DialogState)
+context(ctx: Context, _: DialogState)
 suspend fun showNewVersion(release: Release) {
     awaitConfirmationOrCancel(
         confirmText = R.string.download,
@@ -127,5 +129,27 @@ suspend fun showNewVersion(release: Release) {
     // TODO: Download in the background and show progress in notification
     val path = AppConfig.tempDir / "update.apk"
     AppUpdater.downloadUpdate(release.downloadLink, path.apply { delete() })
-    withUIContext { installPackage(path.toFile()) }
+    val file = path.toFile()
+    // 下载后、装之前必须校验：发布说明里的 SHA256 缺失或内容不符一律丢弃；
+    // 再核对包名、versionCode、签名证书与当前应用一致，防降级/同版重装/换包。
+    val expectedSha = Updater.parseSha256(release.changelog)
+    val integrityOk = expectedSha != null && file.isFile && file.length() > 0 && Updater.sha256(file) == expectedSha
+    if (!integrityOk) {
+        file.delete()
+        Toast.makeText(ctx, "更新包校验失败（缺少摘要或内容不符），已丢弃下载，请重试", Toast.LENGTH_LONG).show()
+        return
+    }
+    val identity = Updater.verifyApkIdentity(ctx, file)
+    if (identity != Updater.IdentityCheck.Ok) {
+        file.delete()
+        val reason = when (identity) {
+            Updater.IdentityCheck.SignerMismatch -> "签名与当前应用不一致"
+            Updater.IdentityCheck.PackageMismatch -> "不是本应用的安装包"
+            Updater.IdentityCheck.VersionNotNewer -> "版本不比当前版本新"
+            Updater.IdentityCheck.Ok -> ""
+        }
+        Toast.makeText(ctx, "更新包校验失败（$reason），已拒绝安装", Toast.LENGTH_LONG).show()
+        return
+    }
+    withUIContext { installPackage(file) }
 }

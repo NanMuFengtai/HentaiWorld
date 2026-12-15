@@ -277,6 +277,7 @@ fun SourcePager(
                 // 右下角功能菜单：历史/收藏/下载/设置 的唯一入口（用户 12-15：取消左抽屉）。
                 // 本页操作（随机/刷新/跳页/末页）由当前列表页注册到 pageActions。
                 QuickMenu(
+                    scope = scope,
                     modifier = Modifier.align(Alignment.BottomEnd),
                     goItems = listOf(
                         QuickMenuItem(Icons.Default.History, stringResource(R.string.history)) {

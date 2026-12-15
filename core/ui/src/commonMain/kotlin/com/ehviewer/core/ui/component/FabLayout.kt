@@ -100,8 +100,10 @@ private val fabSyncSchedule = Schedule.linear<Throwable>(100.microseconds)
  * 启动 ActivityResult；耗时工作请自己 withContext(Dispatchers.IO)，不要阻塞主线程。
  */
 fun interface FabBuilder {
-    fun onClick(icon: ImageVector, autoClose: Boolean, that: suspend () -> Unit)
-    fun onClick(icon: ImageVector, that: suspend () -> Unit) = onClick(icon, true, that)
+    fun onClick(icon: ImageVector, label: String?, autoClose: Boolean, that: suspend () -> Unit)
+    fun onClick(icon: ImageVector, autoClose: Boolean, that: suspend () -> Unit) = onClick(icon, null, autoClose, that)
+    fun onClick(icon: ImageVector, that: suspend () -> Unit) = onClick(icon, null, true, that)
+    fun onClick(icon: ImageVector, label: String?, that: suspend () -> Unit) = onClick(icon, label, true, that)
 }
 
 @Composable
@@ -176,7 +178,7 @@ fun FabLayout(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 with(secondaryFab) {
-                    forEachIndexed { index, (imageVector, autoClose, onClick) ->
+                    forEachIndexed { index, (imageVector, label, autoClose, onClick) ->
                         SmallFloatingActionButton(
                             onClick = {
                                 // 回调必须在主线程：Toast/Dialog/ActivityResult 在无 Looper 线程上会直接抛异常。
@@ -191,7 +193,7 @@ fun FabLayout(
                                 IntOffset(0, -distance)
                             },
                         ) {
-                            Icon(imageVector = imageVector, contentDescription = null)
+                            Icon(imageVector = imageVector, contentDescription = label)
                         }
                     }
                 }
@@ -218,10 +220,17 @@ fun FabLayout(
 }
 
 private fun buildFab(builder: FabBuilder.() -> Unit) = buildList {
-    builder { icon, autoClose, action ->
-        add(Triple(icon, autoClose, action))
+    builder { icon, label, autoClose, action ->
+        add(FabAction(icon, label, autoClose, action))
     }
 }
+
+private data class FabAction(
+    val icon: ImageVector,
+    val label: String?,
+    val autoClose: Boolean,
+    val onClick: suspend () -> Unit,
+)
 
 private val FabInterval = 56.dp // Small FAB height + 16 dp
 private val FabPadding = 8.dp // (FAB height - small FAB height) / 2
