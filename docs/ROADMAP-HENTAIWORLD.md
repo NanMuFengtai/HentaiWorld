@@ -2,13 +2,22 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-15 23:55 · 1.0.181 候选已出，未发布）
+## 0. 现状基线（12-16 00:55 · 1.0.186 候选已出，未发布）
 
 | 项 | 值 |
 |---|---|
 | 线上版 | 仍是 **1.0.176**（GitHub Latest） |
-| 待发候选 | `out/HentaiWorld-1.0.181-10181.apk`（13,148,428 字节）sha256 `75fc8b83d6875a3c9f2cafe8cb396b13bd6d9c413f62f438a983ed62ea92da10`；arm64 `eaac37dd1b7d17ae81923bf370bbc2e8b81299c5ee19b311b81e658452708f47` |
-| 代码 | `main` = `e5dcdd0`（已推）；`df7bd5a` 菜单恢复 + 自更新加固，`d9e8129` 小屏两列，`e5dcdd0` AppUpdater 附件匹配 |
+| 待发候选 | `out/HentaiWorld-1.0.186-10186.apk`（13,148,432 字节）sha256 `7039f954a78695dfd927f9711679de031f263f8c3644359babdc642fc4080cc1`；arm64 `17b18b98a85263818a75523536054bbe922b0ba07b7bd6a2b7fac334aac398f7` |
+| 代码 | `main` = `4c1147f`（已推）；`df7bd5a` 菜单恢复 + 自更新加固，`d9e8129` 小屏两列，`e5dcdd0` AppUpdater 附件匹配，`4c1147f` E 站分页 OOM 修复 |
+| 作废 | `1.0.179`（1fe4c51f）作废：AppUpdater 找不到通用包命名；`1.0.181`（75fc8b83）作废：质检补验发现 E 站随机/末页 OOM 崩溃 |
+
+### 12-16 凌晨 OOM 拦截与修复
+
+- 质检补验 1.0.181：点 E 站「随机」「末页」后列表持续加载 page 2→3→…→30（约每 0.5–4s 一页），15–20 秒后 `OutOfMemoryError`（堆上限 192MB，target footprint 201326592），两次独立复现（PID 18979 末页 00:33:30、PID 20277 随机 00:40:16）。上一轮误判为「E 站慢」，更正。
+- 根因：E-Hentai 分页 `prev` 是「更新的一页」游标。随机（`range=`）/跳页（`seek=`）/末页（`prev=1`）走的是 Refresh，E-Hentai 返回的 `prev` 仍非空；列表停在顶部时 Paging 会不断自动 Prepend（page=2 `prev=801` → page=3 `prev=3324` …），几十页数据+缩略图撑爆堆。
+- 修复（`4c1147f`）：`PagingUtils.prevKeyAfterLoad(params, resultPrev)` —— Refresh/Append 结果一律不暴露 prev，只有真正的 Prepend 才保留 prev 链；向下 next 不变。`GalleryListViewModel` 接入；新增 `PagingPrevKeyTest` 3 条。
+- 顺带确认的 1.0.181 补验：详情返回原位 ✅（同标题仍在屏内，顶栏收起→展开整体下移 410px）；左缘 x=3→700 右滑 3 次 + 左下 y=2300 右滑 1 次无抽屉 ✅；横滑 hitomi→nhentai→回 E-Hentai ✅。
+- 1.0.186 待质检正式包复验：核哈希/覆盖 181 保数据；随机/末页各等 40 秒内容落地、SUBTAB-REQ 有限停止、无 OOM；详情返回/左缘/横滑/两处检查更新抽验。
 | 注 | `1.0.179`（1fe4c51f）作废：核查发现关于页/自动检查的 AppUpdater 按 ABI/-universal 匹配附件，认不出自家单通用包命名 `HentaiWorld-<ver>-<code>.apk`，`e5dcdd0` 已修 |
 | 测试 | 全量单测 **540 条 0 失败**；`spotlessCheck` 绿 |
 

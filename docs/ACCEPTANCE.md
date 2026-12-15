@@ -8,7 +8,18 @@
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
 > 发行：GitHub **`v1.0.176`** 为 Latest、非预览，附件 `HentaiWorld-1.0.176-10176.apk`，sha256 `d458be3f…64bdf`（通用包）；arm64 `06a70c02…5f8f9`。
 
-## 1.0.181 候选验收记录（12-15 深夜 · 未发布 · 质检 · 5554 · 正式包）
+## 1.0.186 候选验收记录（12-16 凌晨 · 未发布 · 待质检正式包复验）
+
+| 项 | 状态 | 实测 |
+|---|---|---|
+| 1.0.181 随机/末页（补验） | ❌ 拦发布 | 点随机/末页后 list 持续 Prepend（page 2→30），15–20s 后 `OutOfMemoryError`（堆 192MB）；PID 18979 / 20277 两次复现；日志 `D:\dev\EhViewerPro-smoke\out\181b-crash.log`、`181b-crashbuf.log` |
+| 根因与修复 | ✅ 已修（`4c1147f`） | Refresh 结果不再暴露 `prev` 游标（`prevKeyAfterLoad`）；`PagingPrevKeyTest` 3 条；E 站 home 的正常首页刷新本就没有 prev，向下 next 不变 |
+| 详情返回原位（181 补验） | ✅ | 1.0.181 上标题 `[Shiki (Haruto)] 太陽にはとどかない (Boukyaku Battery) [Digital]` 进详情返回后仍在屏内（bounds 下移 410px 为顶栏展开）；源/栏目 E-Hentai/主页；截图 `out/fab181b/181b-detail-back.png` |
+| 左缘无抽屉（181 补验） | ✅ | 1.0.181：左缘 3 次 + 左下 1 次右滑，「关闭导航菜单」计数 0，焦点始终 MainActivity，源/栏目未变 |
+| 横滑切源（181 补验） | ✅ | 1.0.181：左滑 hitomi→nhentai、右滑回 E-Hentai，内容随源变，焦点 MainActivity；截图 `181b-swipe-left/right.png` |
+| 1.0.186 正式包哈希/安装/随机/末页 | ⏳ | 候选 `out/HentaiWorld-1.0.186-10186.apk` sha256 `7039f954…0cc1`，待质检 5554 复验（随机/末页各等 40 秒无 OOM、内容落地、SUBTAB-REQ 有限停止） |
+
+## 1.0.181 候选验收记录（12-15 深夜 · 未发布 · 质检 · 5554 · 正式包；**已作废：随机/末页 OOM**）
 
 > 配套材料：报毒厂商复核材料（本地未提交）`docs/VENDOR-REVIEW-20261215.md`；1.0.181 同版拒装 / 正常新版可更新证据（区分单测·真实数据·系统实测）`docs/UPDATE-EVIDENCE-181.md`。
 
