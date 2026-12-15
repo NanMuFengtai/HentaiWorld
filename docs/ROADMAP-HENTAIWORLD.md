@@ -2,6 +2,42 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
+## 0. 现状基线（12-15 22:00 收口 · 1.0.176 取消左抽屉，入口并入右下角菜单）
+
+| 项 | 值 |
+|---|---|
+| 线上版 | **1.0.176**（10176），GitHub Latest，`HentaiWorld-1.0.176-10176.apk` sha256 `d458be3f…64bdf`；arm64 `06a70c02…5f8f9` |
+| 代码 | `main` = `ba21600`（已推） |
+| 测试 | 1.0.175 构建时 app **531 条 0 失败**、`spotlessCheck` 绿；1.0.176 只删 `MainActivity` 抽屉模糊残留块（编译 + R8 通过） |
+
+### 12-15 晚完成
+
+- **取消左抽屉**（`0657384`）：`MainActivity` 抽屉内容清空、手势禁用；删除左下角 44dp Menu 按钮、左边缘 28dp 手势通道、各页 `DrawerHandle`、搜索栏汉堡入口。新增 `ui/main/QuickMenu.kt` 右下角功能菜单：56dp 品牌粉主按钮（Menu↔Close 150ms）+ 锚定卡片面板，两组「前往」历史/收藏/下载/设置、「本页」随机/刷新/跳页/末页；E 站列表原 `FabLayout` 撤掉，两组建的 `QuickMenuItem` 经 `LocalQuickPageActions` 注册。点外部透明关闭、无压暗层；规范见 `docs/design/DRAWER-FINAL.md` §6 v3。
+- **全屏模糊修复**（`ba21600`）：删抽屉后 `MainActivity` 残留 `minOffset(-MaximumDrawerWidth)` 与空抽屉 `currentOffset=0` 算出的 `calculateFraction` 恒为 1，`BlurEffect(10dp)` 一直挂在 `MutableSideSheet` 上导致整个界面永久模糊。整段移除 `minOffset` / `radius` / `renderEffect`（含 8 个失效 import），`MutableSideSheet` 只传 `Modifier`。
+- **质检 5554 复验 1.0.176（`out/HentaiWorld-1.0.176-10176.apk`）**：
+  - 哈希一致；覆盖安装 10175→10176，`progress.json`/`eh.db` MD5 不变。
+  - 模糊消失：重启首帧、开/关右下菜单后、与系统设置页对比均清晰（`out/blur176-*.png`、`out/menu176b.png`）。
+  - T1–T7 全绿（T5 脚本滚三屏跳过，手工复验回顶/滚走/回顶）；T7 `SUBTAB-REQ` 44→44。
+  - S20 四入口进+返回焦点 `MainActivity`；S21 左边缘 4 次右滑拉不出抽屉；S17 菜单命中 历史/下载/设置/全部收藏；S19 顶栏 63/85/63；切源/横滑/详情返回/合并页 S08–S10 绿。
+  - 本页组逐项：跳页弹日期选择器；刷新 `SUBTAB-REQ` 143→144；随机换一批（page=7/8）；末页到 2007 年旧条目（page=11/12），均无崩溃。
+  - 质检脚本适配已推 `chore/qa-smoke @ 4d1776c`。
+- **报毒只读核查**：1.0.172 sha256 `df683d70…58ab`、签名证书 SHA-256 `a35077ad…a7de` 与 1.0.165 一致；权限清单无 `QUERY_ALL_PACKAGES`/`READ_PHONE_STATE`/`READ_SMS`；自更新 `Updater.verify()` 大小+sha256 双校验、未授权未知来源先跳授权页。同版覆盖仍报 `a.gray.BulimiaTGen.h`，判为腾讯对成人/未上架渠道包的灰色家族标签，非木马；技术侧已收敛，官方复核材料待用户点头后再提交，不外传。
+
+### 12-15 晚未验 / 挂账
+
+- **下拉刷新指示器**：`isRefreshing=false` 写死，请求能触发但转圈不转；修时不能直接绑加载状态（会吃掉竖滑）。
+- **弱网预加载**：`feat/net-preload @ a4c17fd` 未合并；严格对照弱网首图中位 0.99×（3.07s vs 3.09s）、正常网 1.14×（2.47s vs 2.17s），判据内。
+- **arm64 真机**：无设备，全部验收在 x86_64 模拟器 5554。
+- **哔咔**：无账号。
+- **报毒官方复核**：待用户同意。
+
+### 下一步（1.0.177）
+
+1. 合 `feat/net-preload @ a4c17fd`（弱网预热分档），合后全量测试。
+2. 修下拉刷新指示器（用户 12-12 约束：不绑加载状态、nestedScroll 不被下拉盒吃掉）。
+3. 历史/收藏封面灰块（cover URL 列迁移）排期；报毒复核材料成稿。
+
+
 ## 0. 现状基线（12-15 08:00 收口 · 1.0.172 二级标签原地切换）
 
 | 项 | 值 |
