@@ -17,7 +17,8 @@
 - 根因：E-Hentai 分页 `prev` 是「更新的一页」游标。随机（`range=`）/跳页（`seek=`）/末页（`prev=1`）走的是 Refresh，E-Hentai 返回的 `prev` 仍非空；列表停在顶部时 Paging 会不断自动 Prepend（page=2 `prev=801` → page=3 `prev=3324` …），几十页数据+缩略图撑爆堆。
 - 修复（`4c1147f`）：`PagingUtils.prevKeyAfterLoad(params, resultPrev)` —— Refresh/Append 结果一律不暴露 prev，只有真正的 Prepend 才保留 prev 链；向下 next 不变。`GalleryListViewModel` 接入；新增 `PagingPrevKeyTest` 3 条。
 - 顺带确认的 1.0.181 补验：详情返回原位 ✅（同标题仍在屏内，顶栏收起→展开整体下移 410px）；左缘 x=3→700 右滑 3 次 + 左下 y=2300 右滑 1 次无抽屉 ✅；横滑 hitomi→nhentai→回 E-Hentai ✅。
-- **1.0.186 质检正式包复验通过（结论「可发」，未发布）**：哈希/覆盖 181 保数据；随机、末页各等 40 秒 `SUBTAB-REQ` 均仅 1 条 `page=1 first=true` 后停止，随机落地 2020-04-01 条目、末页落地 2007-05-11 条目，末页后上滑正常，刷新 8→9 回最新；无 FATAL/OOM；详情返回原位、左缘无抽屉、横滑切源、两处检查更新「已是最新版本」全部绿；证据 `out/screenshots-fab186/`（含 `186-oom.log`）。菜单 8 项完整点击/深浅色/小屏沿用 1.0.181/179 同 UI 代码结论。
+- **1.0.186 质检正式包复验通过（结论「可发」，未发布）**：哈希/覆盖 181 保数据；随机、末页各等 40 秒 `SUBTAB-REQ` 均仅 1 条 `page=1 first=true` 后停止，随机落地 2020-04-01 条目、末页落地 2007-05-11 条目，末页后上滑正常，刷新 8→9 回最新；无 FATAL/OOM；详情返回原位、左缘无抽屉、横滑切源、两处检查更新「已是最新版本」全部绿；证据 `out/screenshots-fab186/`（含 `186-oom.log`）。
+- **1.0.186b 同包补测全部通过（01:16）**：`out/screenshots-fab186b/`（含 `186b.log`）——同包重拍深浅色/小屏两列截图；八项逐一点击全绿；**跳页选 2026-12-10 提交后等 40 秒全程仅 1 条请求、内容落在 2026-12-10**；继续向下滑追加 `page=2 first=false`（next）正常分页，回顶 5 次无任何 prev 请求、内容不变；**行为取舍：回顶不会自动加载较新页，回最新需点「刷新」**（同轮刷新实测回最新）；T1、S19 63/85/63 绿；crash=0。冻结包 `7039f954…0cc1` 未换，未发布。
 | 注 | `1.0.179`（1fe4c51f）作废：核查发现关于页/自动检查的 AppUpdater 按 ABI/-universal 匹配附件，认不出自家单通用包命名 `HentaiWorld-<ver>-<code>.apk`，`e5dcdd0` 已修 |
 | 测试 | 全量单测 **540 条 0 失败**；`spotlessCheck` 绿 |
 
