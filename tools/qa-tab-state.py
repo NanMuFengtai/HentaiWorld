@@ -5,6 +5,12 @@
 uiautomator 的 text/bounds 里读不到。只比「内容变没变」会把「点了没切」当成通过，
 「内容变了但标签高亮没跟」也看不出假绿。所以用截图像素判。
 
+12-14 起栏目条改成「文字页签 + 下划线」后，源标签条的选中态也从「胶囊底色」变成
+「文字下方一条 2dp 下划线」（实测 E-Hentai 文字底边 y=342，下划线在 y≈346–352，
+彩色 rgb(238,196,147)）。旧的「文字左右外移采胶囊底色」对文字页签会全是背景色，
+必然 AMBIGUOUS。所以先判下划线（文字底边下方一条横带里的高饱和像素数），
+判不出来再退回旧的胶囊底色逻辑。
+
 两个坑（都是实测踩出来的）：
 1. 页面标题也叫「禁漫」或「E-Hentai」——同名字的节点会混进来，必须按 y 分带取标签那一行。
 2. uiautomator 给的是**文字**的 bounds，选中底色画在更大的胶囊上；直接裁文字框会把
@@ -51,6 +57,18 @@ def sample_tab(img, box):
     if not vals:
         return None
     return tuple(sum(v[c] for v in vals) / len(vals) for c in range(3))
+
+
+def underline_score(img, box):
+    """文字底边下方 y2+2..y2+18 的横带里，高饱和（彩色）像素数——选中页签的下划线。"""
+    x1, y1, x2, y2 = box
+    total = 0
+    for y in range(y2 + 2, min(img.height, y2 + 19)):
+        for x in range(max(0, x1), min(img.width, x2), 2):
+            r, g, b = img.getpixel((x, y))[:3]
+            if max(r, g, b) - min(r, g, b) >= 25:
+                total += 1
+    return total
 
 
 def main():
@@ -105,6 +123,16 @@ def main():
         print("# 这一行只有 %d 个标签，没法比较" % len(tabs))
         return 0
 
+    # 1) 文字页签：先看文字底下有没有下划线
+    und = [(underline_score(img, box), label) for label, box, _color in tabs]
+    for s, label in sorted(und, reverse=True):
+        print("# underline %-10s score=%d" % (label, s))
+    und.sort(reverse=True)
+    if und[0][0] >= 10 and (len(und) == 1 or und[1][0] < und[0][0] * 0.5):
+        print("SELECTED=%s" % und[0][1])
+        return 0
+
+    # 2) 旧的胶囊底色逻辑（兼容还没改成文字页签的版本）
     med = []
     for ch in range(3):
         vals = sorted(t[2][ch] for t in tabs)

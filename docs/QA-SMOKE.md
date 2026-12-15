@@ -314,3 +314,203 @@ windowInsetsPadding(statusBars) 放在了 .height() 之后，Compose 把它当�
 db 是原生 Windows 程序，Git Bash 会把 uiautomator dump /sdcard/x.xml 的参数改写成
 C:/Program Files/Git/sdcard/x.xml，dump 静默失败、cat 回空 → dump_ui 返回非零，
 所有依赖 dump 的步骤一起假红。脚本顶部已 export MSYS_NO_PATHCONV=1。
+
+---
+
+## 14. 阅读进度防丢（tools/progress-kill-check.sh，12-13 加）
+
+砖家 12-13 的硬指标是「异常退出重新打开，阅读进度不丢失」。这条判据量的是：
+翻页 → m force-stop（模拟被系统杀）→ 重开 → 续读页码是否还在。
+
+`ash
+bash tools/progress-kill-check.sh -s emulator-5562 --page 7 --kill immediate
+bash tools/progress-kill-check.sh -s emulator-5562 --page 7 --kill delay --delay-ms 1500
+`
+
+**页码从哪读**（不要用 uiautomator 的页码节点）：阅读器底部是 RollingNumber 逐位渲染，
+dump 里是「291」「1」这种碎节点、RTL 下左右还反过来，拼出来会错（实测 dump 说 1、
+logcat 说 2）。所以脚本用两路：进阅读器读 PageLoader: reader tick: 当前 N/M（每 ~10s 一行），
+杀进程重开读详情页按钮 Read page N。
+
+**翻页手势**：RTL 方向，左→右慢拖 input swipe 200 1200 900 1200 700 稳定 +1 页。
+60ms 快甩实测有时不动、有时一下两页——别用它做判据。
+
+### 实测：500ms 防抖窗口是真的（hitomi，v1.0.148）
+
+ProgressStore 的设计是「内存先改、500ms 后落盘」，lush() 在生产代码里**没有任何调用点**
+（只有 pp/src/test/.../ProgressStoreTest.kt 在调）。实测 hitomi（会写统一进度表的源）：
+
+| 动作 | progress.json 里的 page |
+|---|---|
+| 翻页后 419ms 读 | 0（旧值） |
+| 翻页后 901ms 读 | 1（新值） |
+| 翻页后 337ms 读 | 0（旧值） |
+| 再等 1.3s 读 | 1 |
+| 翻页后立刻 force-stop | 停在 1（刚翻的第 2 页丢了） |
+
+结论：**翻页后约 0.5s 内被杀，那一页必丢**；这不是猜，是读文件读出来的。
+
+### 另一个更硬的问题：统一进度表只覆盖两个源
+
+ProgressStore.set(site, id, ...) 只有在 progressSite/progressId 非空时才写。
+四个 loader 都用 PageLoader(scope, null, ...)（info=null），其中只有
+HitomiPageLoader / HtmangaPageLoader 覆写了 progressSite/progressId；
+NhentaiPageLoader / JmPageLoader / PicacgPageLoader 没覆写 → site/id 是 null →
+**统一进度表对这三个源从来没写过**。设备侧证据：在 nhentai 读到第 12 页后，
+/data/data/<pkg>/files/progress.json 根本不存在；只有 iles/nhentai/history.json。
+
+---
+
+## 15. 进度强退矩阵（tools/progress-kill-matrix.sh，12-13 加）
+
+砖家拍板后，把单次检查扩成矩阵：**固定同一本、同一章节**，A/B 两组各 N 次。
+
+`ash
+bash tools/progress-kill-matrix.sh -s emulator-5562 --site hitomi --group A --runs 5
+bash tools/progress-kill-matrix.sh -s emulator-5562 --site hitomi --group B --delay-ms 1500 --runs 5
+`
+
+- **A 组**：翻页后立即 m force-stop（打 500ms 防抖窗口）
+- **B 组**：翻页后等 1500ms 再 kill（对照，应该保住）
+
+每轮三路证据：磁盘 iles/progress.json 里这本书的 page（adb root 读）、
+重开详情页的「续读 N / Read page N」、阅读器 eader tick: 当前 N/M。
+
+**两个必须知道的坑**（都踩过）：
+
+1. **别用 700ms 慢拖做 A 组**：手势本身比 500ms 窗口长，杀进程时早落盘了，
+   会量出「不丢」的假结论。A 组用「点左边缘翻一页」+ 同一条 shell 里立刻 kill。
+2. **重开不会恢复阅读器**：实测 force-stop 后应用只回列表，必须按书名（前 10 字前缀）
+   重新定位同一本。列表刷新会换掉第一张卡，按位置点会串书。
+
+### 1.0.148 基线（旧实现，500ms 防抖）
+
+hitomi《Tadareta Boshi no Himitsu》A 组（立即杀）：4 次有效，**4/4 都回到翻页前那页**（丢 1 页）。
+同书 B 组（等 1.5s 杀）：3 次有效，**3/3 停在翻过去那页**（没丢）。
+→ A/B 对照说明那一页确实翻过去了，差别只在杀的时间——窗口是真的。
+
+---
+
+## 16. v1.0.156 实测补充（12-13 晚）
+
+包：pp-x86_64-release.apk，sha256 8304a8a9…652b3，versionName 1.0.156 / code 10156，
+装在 5562（先卸旧 release 包再装）。
+
+### 翻页到落盘的空窗（hitomi，新实现「立刻异步落盘」）
+
+	ools/progress-flush-latency.sh：翻一页后每 100ms 读一次 progress.json。
+
+| 时刻 | progress.json |
+|---|---|
+| 翻页前 | page=0 |
+| 翻页后 271ms | page=0（旧值） |
+| 翻页后 796ms | page=1（新值） |
+
+同一次测量的首帧耗时（READER-FIRST-FRAME）中位数 **34ms**——也就是说页面早就翻过去了，
+但进度要 0.3–0.8s 才写进文件。这段时间被杀就丢那一页。
+
+### 矩阵（v1.0.156，hitomi《Hitozuma Nikubenki Koumon Jusei》id 4401334）
+
+A 组（点击翻页 → 等 200ms → kill）：5 次，4 次有效，**4/4 回到翻页前那页**。
+B 组（等 1500ms → kill）：3 次，页码从 1 推到 4，**没丢**。
+→ 翻页与落盘机制本身正常，丢的是「翻完还没落盘」那段时间。
+
+### 判据修正（比 1.0.148 那版更严）
+
+- **A 组不能 0ms 杀**：点击还没被处理，等于「用户没翻页」，测出来全是丢，但那是假红。
+  实测首帧 34ms，所以 A 组统一用「翻页后 200ms 杀」。
+- **force-stop 后应用只回列表**，不恢复阅读器：每轮必须按书名前缀重新进同一本。
+
+### 缓存翻页耗时（READER-FIRST-FRAME）
+
+	ools/reader-frame-perf.sh：进阅读器后左右交替翻 10 次，取 READER-FIRST-FRAME ... ms=。
+
+首轮 5 个样本：min 30 / 中位数 34 / max 75 ms。**模拟器上全在 100ms 以内**；
+真机、六源、冷缓存都还没测，别当成达标结论。
+
+---
+
+## 16. 取消左抽屉（12-15 用户要求，脚本适配）
+
+用户原话：「左下角点开后左侧栏，我感觉内容太少了，干脆就取消掉吧，历史、收藏、下载、设置 都移动到右下角的那个按钮内吧。」
+
+导航入口从「左抽屉」换成「右下角快捷菜单」后，旧脚本里所有 `open_drawer` 的走法都会假红。
+这一版把脚本改成**只认右下入口**，并把旧的 drawer 检测留着专门用于「左边缘手势不许再拉出东西」的反证。
+
+### 改了哪几处（`tools/qa-smoke.sh`）
+
+| 位置 | 改动 | 为什么能防假绿 |
+|---|---|---|
+| 面板识别 | 新增 `menu_scan / quick_menu_is_open / drawer_is_open` | 只认「入口文案」不够——旧抽屉也有这四样。用**位置**区分：抽屉贴左上（最上面入口 y < 屏高 45%），快捷菜单从右下弹出（入口都在下半屏）；描述 `关闭导航菜单` 仍算旧抽屉 |
+| 入口按钮 | 新增 `menu_entry_center` | 先认 content-desc（菜单/更多/导航/操作/Menu/More/Navigation），认不到再按几何兜底（右下角 90–260px 可点方块取离右下角最近）；支持 `QA_MENU_XY="x y"` 钉坐标。找不到就报「菜单打不开」，不拿页面判据凑数 |
+| S02 / S03 / S04 | 不再拉抽屉，改 `tap_menu_entry 设置` | 进设置前先 `ensure_content_page + scroll_to_top`，不依赖上一步状态 |
+| S08 / S09 / S10 | 合并页入口改从快捷菜单点 | 返回后再开一次菜单验证「能回列表」，防止卡在合并页的假绿 |
+| S17 | 「抽屉里没有更多」→「快捷菜单里没有更多，且同时看到 ≥3 个全局入口」 | 面板打不开会直接红；不再把抽屉项打出来当对账 |
+| S18 | 旧的「左下按钮滚动隐藏/回顶回来」像素判据→「回顶后菜单能打开」 | 入口挪到右下后是否随滚动隐藏是设计选择，只记录不判红；但**回顶后必须能打开菜单** |
+| **新增 S20** | 四入口（历史/收藏/下载/设置）**各自能进**，设置看「外观/Appearance」分组，另外三个看合并页的源筛选 chip；每个入口按一次返回后：焦点仍在 `MainActivity`、没退出应用、回到内容页（设置页必须已离开） | 用「进了什么页面」而不是「点了没反应」判进没进；返回后还查前台焦点，不只看页面文字 |
+| **新增 S21** | 左边缘 `x=3→700` 右滑 3 次 + 左下角 `y=2300` 右滑 1 次，**`drawer_is_open` 必须为假**；滑动后源标签条还在（没误触横滑切源） | 专防「删了按钮没删手势」；描述或左上入口任一命中即判拉出了抽屉 |
+| `STEPS` / `STEP_TOTAL` | 21 步（原 19 步） | — |
+
+### 新增探针 `tools/qa-menu-probe.sh`
+
+铁匠的分支落地前没法确定新入口的 content-desc 和四项文案。第一次跑回归前先跑探针（只读，最后按返回关面板）：
+
+```bash
+bash tools/qa-menu-probe.sh -s emulator-5554 --pkg com.nmft.hentaiworld.app.debug
+```
+
+它打印屏幕尺寸、前台窗口、右下角所有可点节点、算出来的入口候选点，以及点开入口后的全部文本/描述。
+若入口 desc 或文案跟脚本的候选集对不上，把输出贴回来，改 `menu_entry_center` 的 desc 候选或 `tap_menu_entry` 的文案即可；
+**不要**在没看到面板之前就把 S20 的红色当成功能红。
+
+另外 `tools/qa-menu-selftest.sh` 用假 dump 离线验证判据本身（不起设备）：
+新菜单/旧抽屉/内容页零散文本/入口按 desc 命中/几何兜底/`QA_MENU_XY` 覆盖，共 8 组，全绿才算判据可用。
+
+### 12-15 预习 1.0.172 时修掉的一处判据失效（S05/S06 依赖）
+
+`tools/qa-tab-state.py` 原来按「文字左右外移 PAD_X 采胶囊底色」判源标签选中态。
+12-14 起顶栏源标签改成文字页签 + 下划线后，所有标签采到的都是背景色 → `AMBIGUOUS` → S05 假红。
+实测（1.0.172，1080×2400）：E-Hentai 文字框 `[110,279][252,342]`，下划线在 y≈346–352，
+彩色 `rgb(238,196,147)`；未选中的三个标签下划线区高饱和像素为 0。
+现在先数文字底边下方 `y2+2..y2+18` 横带里的高饱和像素，唯一突出者即选中；判不出再退回旧的底色逻辑。
+同截图复测：`underline E-Hentai score=567`，其余 0 → `SELECTED=E-Hentai`。
+
+### 一轮耗时
+
+21 步：S20 四入口约 +1.5 分钟（4×(确保内容页 + 开菜单 + 进入 + 返回)），S21 约 +25 秒，
+整体 **8–10 分钟**（原 19 步约 6–7 分钟）。
+
+### 抽屉相关调用点（给码匠的只读核对，当前 `chore/qa-smoke` 基线 c8908b7）
+
+Android 侧 `navDrawerState` 除了 `SourcePager` 抽屉本体，还有这些引用点（铁匠删抽屉时要一起处理）：
+
+- `app/src/main/kotlin/com/hippo/ehviewer/ui/MainActivity.kt`
+  - 425 `rememberDrawerState`、432 `navDrawerState.close()`
+  - 597–599 `LaunchedEffect(navDrawerState.isOpen)` 同步 `visualSite`
+  - 601 `LocalNavDrawerState provides navDrawerState`
+  - 623–733 `ModalNavigationDrawer(drawerContent = ModalDrawerSheet ...)`
+  - 804–809 抽屉手势参数 + `calculateFraction(..., navDrawerState.currentOffset)`
+  - 914 `LocalNavDrawerState` 定义（若其它文件还要用，需保留或一起删）
+  - 603 / 916 / 920–932 `LocalDrawerHandle` + `DrawerHandle`
+- `app/src/main/kotlin/com/hippo/ehviewer/ui/screen/SearchBarScreen.kt:265-268`：`LocalNavDrawerState.current` → `drawerState.open()` 的汉堡按钮（顶栏左侧）
+- `app/src/main/kotlin/com/hippo/ehviewer/ui/screen/DownloadsScreen.kt:413` 用的是 `ProvideSideSheetContent`（`sideSheetState` 侧边面板，不是左抽屉），别误删
+- `core/ui/.../MutableSideSheet.kt`、`SideDrawer.kt` 是共享侧面板组件；`shared/src/.../ios/App.kt` 的 `drawerState` 是 iOS 端自己的实现（果匠已停工），Android 改造不涉及
+- 测试：`app/src/test/.../DrawerDownloadsEntryTest.kt`、`DownloadDrawerBadgeTest.kt` 直接引用 `DrawerEntry` 列表
+
+`qa-smoke.sh` 里 `open_drawer` / `close_drawer_if_open` / `tap_drawer_capsule` 已删除（仅保留 `drawer_is_open` 作反证），
+`grep -n "open_drawer\|close_drawer" tools/qa-smoke.sh` 应为空。
+
+### 1.0.175 实测（侧栏改造落地）后补的判据适配
+
+- **快捷菜单是右上角独立弹窗**（`mCurrentFocus=… 弹出式窗口`，窗口 bounds `[345,63][1080,715]`），
+  弹窗打开时 uiautomator dump 里**只剩面板节点、底页全部消失**；文案：前往 = 历史 / 收藏 / 下载 / 设置，
+  本页 = 随机 / 刷新 / 跳页 / 末页（只有列表页有）。因此 `quick_menu_is_open` 判「同屏 ≥3 个入口且 x 不在左 35%」，
+  不再按「下半屏」判（面板在屏幕上方，按下半屏会把弹窗误判成旧抽屉）。
+- 入口主按钮：1.0.175 的 uiautomator 里没有带 desc 的 clickable 节点，走几何兜底（右下 147×147，中心 964,2284）命中。
+- 主按钮是 `功能菜单` 但 dump 里不在 clickable 节点上；`menu_entry_center` 的 desc 分支暂未命中，仍靠几何兜底。
+- 空态合并页没有「单字源筛选 chip」：历史「这里是阅读历史」（有数据时只有卡片 + 底部「历史」）、
+  下载「下载 - 全部 / 这里是下载项目」、收藏「本地收藏 / 什么都没有找到」。S08–S10 改用 `merged_page_kind` 判页面，
+  并在 S20 用各页文案作进入判据，不再依赖数据是否为空。
+- 弹窗动画/窗口切换比 1.6s 慢：`open_quick_menu` 点后轮询最多 ~4s；`tap_menu_entry` 的超时从面板打开后起算
+  （原来从点入口前起算，忙时 `while` 直接不执行报「找不到入口」）。
+- 收藏入口文案改用 `全部收藏|All favourites|收藏|Favourites`（1.0.175 菜单里是「收藏」）。

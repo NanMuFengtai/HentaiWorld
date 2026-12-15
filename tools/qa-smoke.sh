@@ -11,8 +11,9 @@
 # 为什么要这个：返回键失效、设置页退不出来、点了没反应这类问题，靠「改完点一遍」
 # 漏到用户手机上已经不是一次两次。这里把每条关键路径写成可复跑的步骤。
 #
-# 跟 IA 的约定：抽屉结构变了，这里必须跟着改判据，否则就是假绿。
-# 当前 IA（12-11 重构后）：源胶囊 + 全局「收藏 / 历史 / 下载」+ 当前源内容页 + 左下角齿轮设置。
+# 跟 IA 的约定：导航结构变了，这里必须跟着改判据，否则就是假绿。
+# 当前 IA（12-15 用户要求）：取消左抽屉；历史 / 收藏 / 下载 / 设置并入右下角快捷菜单，
+# 源胶囊 + 当前源内容页不变。左边缘右滑不得再拉出任何抽屉。
 
 set -uo pipefail
 
@@ -32,19 +33,26 @@ DARK_SERIAL=""
 STAMP="$(date +%Y%m%d-%H%M%S)"
 EVID_ROOT="${EVID_ROOT:-out/qa-smoke}"
 EVID="$EVID_ROOT/$STAMP"
+# TMP 必须是 Windows 能认的路径：离屏截图要交给 Windows 版 python（PIL）读，
+# MSYS 的 /tmp/... 路径 python 会 FileNotFoundError，而错误被 2>/dev/null 吞掉后
+# 表现就是「标签选中态判不出来」的假红（12-15 实测踩到）。
 TMP="$(mktemp -d)"
+TMP="$(cd "$TMP" && pwd -W 2>/dev/null || echo "$TMP")"
 trap 'rm -rf "$TMP"' EXIT
 
-# 文案会随系统语言变：抽屉里的「收藏」是写死的简体，其余走资源（中/英两套都要认）。
+# 文案会随系统语言变：菜单里的「收藏」是写死的简体，其余走资源（中/英两套都要认）。
 L_SETTINGS="设置|Settings"
-# 全局那条叫「全部收藏 / All favourites」，跟各源自己的「收藏 / Favourite」是两个入口：
-# 只写 "收藏|Favourite" 会先匹配到各源那条，进的就是站内收藏页（假绿）。
-L_FAVOURITE="全部收藏|All favourites"
+# 全局那条旧版叫「全部收藏 / All favourites」，1.0.175 的快捷菜单里叫「收藏 / Favourites」；
+# 现在菜单里只有一个收藏入口（按精确整串匹配，不会误中页面上的同名栏目）。
+L_FAVOURITE="全部收藏|All favourites|收藏|Favourites"
 L_HISTORY="历史|History"
 L_DOWNLOADS="下载|Downloads"
 L_APPEARANCE="外观|Appearance"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# 脚本里设了 MSYS_NO_PATHCONV=1，给 Windows 版 python 的路径必须是 Windows 形式，
+# 否则 /d/dev/... 会被解释成 D:\d\dev\...（12-15 实测：tab-state.py 找不到文件被静默吞掉）。
+ROOTW="$(cd "$ROOT" && pwd -W 2>/dev/null || echo "$ROOT")"
 # 像素判据要用 Pillow：默认用 DSH 自带的 python，换机器时用 PY=... 覆盖
 PY="${PY:-/c/Users/feng/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe}"
 # 源标签条上的六个字面量（SourceTabStrip.sourceLabelOf 里写死的，不随语言变）
@@ -293,31 +301,148 @@ ensure_content_page() {
     return 1
 }
 
-# 抽屉打开时无障碍描述是「关闭导航菜单」/「Close navigation menu」；关着时汉堡没有描述，只能按坐标点。
-# 注意：判据不能绑死中文——英文机上描述是 "Close navigation menu"，写死中文会假红（5560 上就踩过）。
-drawer_is_open() { dump_ui && { grep -qF "关闭导航菜单" "$TMP/ui.lines" || grep -qi "close navigation menu" "$TMP/ui.lines"; }; }
+# ---------- 快捷菜单（12-15 起替代左抽屉） ----------
+# 判据要点：
+#  1) 面板识别不能只看「有没有入口文案」——旧抽屉里也有这四样。用「文案 + 位置」区分：
+#     旧抽屉贴左、从顶部往下排（最上面那条入口 y < 屏高 45%）；新快捷菜单从右下弹出（都在下半屏）。
+#  2) 入口按钮优先按 content-desc 认（菜单/更多/导航/操作/Menu/More/Navigation），
+#     认不到再按几何兜底（右下角、可点、90–260px 的方块），也支持 QA_MENU_XY="x y" 手工钉坐标。
+#  3) 面板打不开时报「菜单打不开」，不拿后面的页面判据凑数。
 
-open_drawer() {
-    local i c
+screen_size() {
+    if [[ ! -s "$TMP/screen_size" ]]; then
+        adbdev shell wm size 2>/dev/null |
+            sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | head -1 | tr -d '\r' >"$TMP/screen_size" || true
+    fi
+    local s=""
+    s=$(cat "$TMP/screen_size" 2>/dev/null || true)
+    [[ -n "$s" ]] || s="1080 2400"
+    echo "$s"
+}
+
+# "A|B" [ymin] → 精确匹配 text="A" 或 content-desc="A" 的第一个中心点（y ≥ ymin）
+_exact_xy() {
+    local s="$1" ymin="${2:-0}"
+    {
+        grep -F "text=\"$s\"" "$TMP/ui.lines" 2>/dev/null
+        grep -F "content-desc=\"$s\"" "$TMP/ui.lines" 2>/dev/null
+    } | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk -v ymin="$ymin" '{cy=($2+$4)/2; if (cy>=ymin) {printf "%d %d", ($1+$3)/2, cy; exit}}'
+}
+
+_label_xy() { # "A|B|C" [ymin]
+    local pats="$1" ymin="${2:-0}" a c
+    local IFS='|'
+    for a in $pats; do
+        c=$(_exact_xy "$a" "$ymin" || true)
+        [[ -n "$c" ]] && { echo "$c"; return 0; }
+    done
+    return 1
+}
+
+# 扫描当前 dump 里的四个全局入口；结果写全局变量 MENU_*
+MENU_COUNT=0; MENU_MINX=99999; MENU_MINY=99999; MENU_NAMES=""
+menu_scan() {
+    MENU_COUNT=0; MENU_MINX=99999; MENU_MINY=99999; MENU_NAMES=""
+    local s c x y
+    for s in "历史|History" "下载|Downloads" "设置|Settings" "全部收藏|All favourites|收藏|Favourites"; do
+        c=$(_label_xy "$s" 0 || true)
+        [[ -z "$c" ]] && continue
+        x=${c% *}; y=${c#* }
+        MENU_COUNT=$((MENU_COUNT + 1))
+        (( x < MENU_MINX )) && MENU_MINX=$x
+        (( y < MENU_MINY )) && MENU_MINY=$y
+        MENU_NAMES="$MENU_NAMES ${s%%|*}"
+    done
+    (( MENU_COUNT > 0 ))
+}
+
+# 旧抽屉（12-15 后应彻底不存在）：无障碍描述「关闭导航菜单」，或入口贴在左半屏
+drawer_is_open() {
+    dump_ui || return 1
+    if grep -qF "关闭导航菜单" "$TMP/ui.lines" || grep -qi "close navigation menu" "$TMP/ui.lines"; then return 0; fi
+    menu_scan || return 1
+    local w
+    w=$(screen_size | awk '{print $1}'); w=${w:-1080}
+    (( MENU_COUNT >= 3 && MENU_MINX < w * 35 / 100 ))
+}
+
+# 快捷菜单开着：1.0.175 实测它是右上角弹出的独立窗口（"弹出式窗口"，uidump 里只剩面板节点、
+# 底页节点全部不在），四个入口文案 x 中心 ≈529（1080 宽）。所以只按「同时出现 ≥3 个入口且不在左半屏」判。
+quick_menu_is_open() {
+    drawer_is_open && return 1
+    menu_scan || return 1
+    local w
+    w=$(screen_size | awk '{print $1}'); w=${w:-1080}
+    (( MENU_COUNT >= 3 && MENU_MINX >= w * 35 / 100 ))
+}
+
+# 找右下入口按钮中心点
+menu_entry_center() {
+    dump_ui || return 1
+    if [[ -n "${QA_MENU_XY:-}" ]]; then echo "$QA_MENU_XY"; return 0; fi
+    local w h c
+    read -r w h <<<"$(screen_size)"
+    w=${w:-1080}; h=${h:-2400}
+    # 1) content-desc 点名的可点按钮
+    c=$(grep 'clickable="true"' "$TMP/ui.lines" |
+        grep -E 'content-desc="[^"]*(菜单|更多|导航|操作|Menu|menu|More|more|Navigation)' |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk -v W="$w" -v H="$h" '{cx=($1+$3)/2; cy=($2+$4)/2; if (cx>W*0.4 && cy>H*0.4) {printf "%d %d", cx, cy; exit}}')
+    if [[ -n "$c" ]]; then echo "$c"; return 0; fi
+    # 2) 几何兜底：右下角 90–260px 的可点方块里离右下角最近的那个
+    c=$(grep 'clickable="true"' "$TMP/ui.lines" |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+        awk -v W="$w" -v H="$h" '
+            {bw=$3-$1; bh=$4-$2; cx=($1+$3)/2; cy=($2+$4)/2;
+             if (bw>=90 && bw<=260 && bh>=90 && bh<=260 && cx>W*0.55 && cy>H*0.70) {
+                 d=(W-cx)+(H-cy); if (!found || d<bd) {found=1; bd=d; best=cx" "cy}
+             }}
+            END { if (found) print best }')
+    [[ -n "$c" ]] || return 1
+    echo "$c"
+}
+
+open_quick_menu() {
+    local i j c
     for i in 1 2 3; do
-        drawer_is_open && return 0
-        # 1) 1.0.119 起左下角有个 44dp 圆按钮，content-desc「打开导航菜单」
-        if dump_ui; then
-            c=$(grep -F 'content-desc="打开导航菜单"' "$TMP/ui.lines" |
-                sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
-                awk 'NR==1 { printf "%d %d", ($1+$3)/2, ($2+$4)/2 }')
-            if [[ -n "$c" ]]; then
-                tap_xy $c 1.5
-                drawer_is_open && return 0
-            fi
-        fi
-        # 2) 屏幕最左边缘横滑（12-12 定的入口，一直有效）
-        adbdev shell input swipe 5 1200 600 1200 280 >/dev/null 2>&1
-        sleep 1.6
-        drawer_is_open && return 0
-        # 3) 老坐标兜底
-        tap_xy 110 130 1.5
-        drawer_is_open && return 0
+        quick_menu_is_open && return 0
+        c=$(menu_entry_center || true)
+        [[ -z "$c" ]] && { sleep 1; continue; }
+        # 不能点完只查一次：机器忙时弹窗动画/窗口切换可能晚于 1.6s，查早了会误判「没开」
+        # 又重复点一次，把刚打开的菜单关掉（12-15 实测：弹窗在截图里开着，函数却返回 1）。
+        tap_xy $c 0.3
+        for j in 1 2 3 4 5 6; do
+            quick_menu_is_open && return 0
+            sleep 0.4
+        done
+    done
+    return 1
+}
+
+close_quick_menu() {
+    local i
+    for i in 1 2 3; do
+        quick_menu_is_open || drawer_is_open || return 0
+        back
+    done
+    return 0
+}
+
+# 点开快捷菜单并点某个入口；面板打不开或入口不在都返回 1，由调用方报清原因
+tap_menu_entry() { # "A|B" [超时秒]
+    local pats="$1" secs="${2:-10}" deadline c h hmin
+    open_quick_menu || return 1
+    # 超时从面板打开之后算：open_quick_menu 里多次 dump 在忙时能花 10s+，
+    # 从点入口之前起算会让 while 直接不执行（12-15 实测踩到）
+    deadline=$((SECONDS + secs))
+    # 面板是独立弹窗，dump 里只剩面板节点，不需要按 y 过滤（1.0.175 面板在右上角，y 从 105 起）
+    hmin=0
+    while (( SECONDS < deadline )); do
+        c=$(_label_xy "$pats" "$hmin" || true)
+        if [[ -n "$c" ]]; then tap_xy $c 1.6; return 0; fi
+        sleep 1
+        dump_ui || true
     done
     return 1
 }
@@ -337,34 +462,6 @@ ensure_pager() {
         sleep 1.2
     done
     tab_strip_visible
-}
-
-close_drawer_if_open() {
-    local i
-    for i in 1 2 3; do
-        drawer_is_open || return 0
-        back
-    done
-    return 0
-}
-
-# 抽屉顶部的源胶囊是折叠的（显示当前源 + 一个箭头），点开才列出六源。
-# 它的文案是当前源的名字，会随语言变，所以不按名字找——取抽屉里第一个文本节点点。
-tap_drawer_capsule() {
-    local i line c
-    for i in 1 2 3; do
-        dump_ui || return 1
-        # 取抽屉左侧区域（x 起点 < 820）里最靠上的文本节点，那就是胶囊上的当前源名
-        line=$(awk -F'bounds="' '/text="[^"]/ {split($2,a,"["); split(a[2],b,","); if (b[1]+0 < 820) {print; exit}}' "$TMP/ui.lines")
-        [[ -z "$line" ]] && return 1
-        c=$(echo "$line" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 | _bounds_to_xy)
-        [[ -z "$c" ]] && return 1
-        tap_xy $c 1.5
-        if wait_text "禁漫" 4 || wait_text "JM" 4; then
-            return 0
-        fi
-    done
-    return 1
 }
 
 # ---------- 真假绿判据：源标签条 ----------
@@ -392,7 +489,7 @@ selected_source_tab() {
     adbdev exec-out screencap -p >"$TMP/tabs.png" 2>/dev/null || return 1
     [[ -s "$TMP/tabs.png" ]] || return 1
     # Windows 上 python 默认按 GBK 写管道，标签名会变成乱码、比较永远不相等
-    PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-tab-state.py" "$TMP/tabs.png" "$TMP/tabs.tsv" 2>/dev/null |
+    PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-tab-state.py" "$TMP/tabs.png" "$TMP/tabs.tsv" 2>/dev/null |
         sed -n 's/^SELECTED=//p'
 }
 
@@ -457,6 +554,37 @@ has_source_chips() {
     (( n >= 3 ))
 }
 
+# 合并页（收藏/历史/下载）识别：不依赖有没有数据——空态时没有单字源筛选 chip，
+# 只有页面自己的文案（实测 1.0.175 空态：历史「这里是阅读历史」、下载「下载 - 全部 / 这里是下载项目」、
+# 收藏「本地收藏 / 什么都没有找到」）。
+merged_page_kind() {
+    dump_ui || { echo none; return; }
+    if grep -qF 'text="这里是阅读历史"' "$TMP/ui.lines" || grep -qF 'text="阅读历史"' "$TMP/ui.lines"; then echo hist; return; fi
+    # 有历史条目时页面只有卡片（标题栏可能是「历史」，源标签条不在）
+    if grep -qF 'text="历史"' "$TMP/ui.lines" && ! grep -qF 'text="E-Hentai"' "$TMP/ui.lines"; then echo hist; return; fi
+    if grep -qF 'text="下载 - 全部"' "$TMP/ui.lines" || grep -qF 'text="这里是下载项目"' "$TMP/ui.lines" ||
+        grep -qF 'text="还没有下载任何东西"' "$TMP/ui.lines"; then echo dl; return; fi
+    if grep -qF 'text="本地收藏"' "$TMP/ui.lines" || grep -qF 'text="全部收藏"' "$TMP/ui.lines" ||
+        grep -qF 'text="All favourites"' "$TMP/ui.lines"; then echo fav; return; fi
+    has_source_chips && { echo merged; return; }
+    echo none
+}
+
+# 合并页打开后可能还在载入（历史页实测要几秒才出空态文案），轮询到期望的 kind 或超时
+wait_merged_kind() { # 期望 kind "dl|hist|fav" [秒]
+    local want="$1" secs="${2:-12}" deadline k
+    deadline=$((SECONDS + secs))
+    k=none
+    while (( SECONDS < deadline )); do
+        k=$(merged_page_kind)
+        [[ "$k" == "merged" ]] && { echo "$k"; return 0; }
+        case "|$want|" in *"|$k|"*) echo "$k"; return 0 ;; esac
+        sleep 1
+    done
+    echo "$k"
+    return 1
+}
+
 shot() {
     mkdir -p "$EVID"
     adbdev exec-out screencap -p >"$EVID/$1.png" 2>/dev/null || true
@@ -470,7 +598,7 @@ save_logcat() {
 # ---------- 失败口径 ----------
 STEP_NO=0
 STEP_NAME=""
-STEP_TOTAL=18
+STEP_TOTAL=21
 
 begin() { STEP_NO="$1"; STEP_NAME="$2"; echo; echo "[$STEP_NO/$STEP_TOTAL] $STEP_NAME"; }
 pass() { echo "  ✅ $1"; }
@@ -513,14 +641,13 @@ step1_cold_start() {
 }
 
 step2_drawer_settings_back() {
-    begin 2 "抽屉 → 齿轮设置 → 返回（不许退出应用）"
-    open_drawer || die "抽屉打开" "抽屉没开"
-    pass "抽屉已打开"
-
-    # 设置不再占导航行，是左下角只有图标的按钮：按 content-desc 点，失败再按左下角坐标兜底
-    tap_label_desc "$L_SETTINGS" 6 || tap_xy 60 2300 2 ||
-        die "点到左下角齿轮（content-desc=设置）" "找不到齿轮，也没在左下角点开"
-    wait_any_text "$L_APPEARANCE" 8 || die "进入设置页（有外观/账号这些分组）" "点齿轮后没进设置页"
+    begin 2 "右下快捷菜单 → 设置 → 返回（不许退出应用）"
+    ensure_pager >/dev/null 2>&1 || true
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    tap_menu_entry "$L_SETTINGS" 12 ||
+        die "从右下快捷菜单点到「设置」" "菜单打不开或找不到设置入口（先跑 tools/qa-menu-probe.sh 看入口文案）"
+    wait_any_text "$L_APPEARANCE" 10 || die "进入设置页（有外观/账号这些分组）" "点设置后没进设置页"
     pass "进入设置页"
 
     back
@@ -530,14 +657,17 @@ step2_drawer_settings_back() {
     if text_exists "外观" || text_exists "Appearance"; then
         die "返回后离开设置页" "还在设置页，返回键没生效"
     fi
+    tab_strip_visible || die "返回后回到内容页" "返回后看不到源标签条（返回落点不对）"
     pass "返回后回到内容页，应用没有退出"
 }
 
 step3_settings_update_back() {
     begin 3 "设置 → 检查更新 → 返回（回设置，不跳首屏）"
-    open_drawer || die "抽屉打开" "抽屉没开"
-    tap_label_desc "$L_SETTINGS" 6 || tap_xy 60 2300 2 || die "进设置" "找不到齿轮"
-    wait_any_text "$L_APPEARANCE" 8 || die "设置页打开" "没进设置页"
+    ensure_pager >/dev/null 2>&1 || true
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    tap_menu_entry "$L_SETTINGS" 12 || die "从右下快捷菜单进设置" "菜单打不开或找不到设置入口"
+    wait_any_text "$L_APPEARANCE" 10 || die "设置页打开" "没进设置页"
 
     tap_label "检查更新|Check for updates" 8 || die "点到检查更新" "找不到「检查更新」"
     wait_text "版本" 10 || die "进入检查更新页（有版本信息）" "没有版本信息，更新页没打开"
@@ -552,9 +682,11 @@ step3_settings_update_back() {
 
 step4_settings_about_back() {
     begin 4 "设置 → 关于 → 返回"
-    open_drawer || die "抽屉打开" "抽屉没开"
-    tap_label_desc "$L_SETTINGS" 6 || tap_xy 60 2300 2 || die "进设置" "找不到齿轮"
-    wait_any_text "$L_APPEARANCE" 8 || die "设置页打开" "没进设置页"
+    ensure_pager >/dev/null 2>&1 || true
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    tap_menu_entry "$L_SETTINGS" 12 || die "从右下快捷菜单进设置" "菜单打不开或找不到设置入口"
+    wait_any_text "$L_APPEARANCE" 10 || die "设置页打开" "没进设置页"
     tap_label "关于|About" 8 || die "点到关于" "点不到关于"
     sleep 1
     back
@@ -673,8 +805,9 @@ step7_detail_and_back() {
 
 open_unified_page() { # $1=标签候选 $2=中文名
     local label="$1" name="$2"
-    open_drawer || die "抽屉打开（验 $name）" "抽屉没开"
-    tap_label "$label" 8 first || die "点到抽屉里的全局「$name」" "找不到 $name 入口"
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    tap_menu_entry "$label" 12 || die "从右下快捷菜单点全局「$name」" "菜单打不开或找不到 $name 入口"
     sleep 2
     local fg
     fg=$(foreground)
@@ -684,36 +817,42 @@ open_unified_page() { # $1=标签候选 $2=中文名
 step8_unified_downloads() {
     begin 8 "全局下载页（六源合并）能进能出，且是合并页"
     open_unified_page "$L_DOWNLOADS" "下载"
-    has_source_chips || die "下载页顶部有源筛选 chip（全部/E/N/H/漫/禁/哔）" "没看到筛选 chip，可能进错了页面"
-    pass "进入全局下载页，源筛选 chip 在"
+    local kind; kind=$(wait_merged_kind "dl" 12 || true)
+    [[ "$kind" == "dl" || "$kind" == "merged" ]] ||
+        die "进入全局下载页（页头是「下载 - 全部」或空态「这里是下载项目」）" "读到 kind=$kind，可能进错了页面"
+    pass "进入全局下载页（kind=$kind）"
     back
     sleep 1
-    open_drawer || die "退出下载页后能回列表" "返回后抽屉打不开，疑似卡在下载页"
-    close_drawer_if_open
+    open_quick_menu || die "退出下载页后能回列表并再打开快捷菜单" "返回后菜单打不开，疑似卡在下载页"
+    close_quick_menu
     pass "下载页可进可出"
 }
 
 step9_unified_history() {
     begin 9 "全局历史页（六源合并）能进能出，且是合并页"
     open_unified_page "$L_HISTORY" "历史"
-    has_source_chips || die "历史页顶部有源筛选 chip" "没看到筛选 chip，可能进错了页面"
-    pass "进入全局历史页，源筛选 chip 在"
+    local kind; kind=$(wait_merged_kind "hist" 15 || true)
+    [[ "$kind" == "hist" || "$kind" == "merged" ]] ||
+        die "进入全局历史页（页头/空态「阅读历史」）" "读到 kind=$kind，可能进错了页面"
+    pass "进入全局历史页（kind=$kind）"
     back
     sleep 1
-    open_drawer || die "退出历史页后能回列表" "返回后抽屉打不开，疑似卡在历史页"
-    close_drawer_if_open
+    open_quick_menu || die "退出历史页后能回列表并再打开快捷菜单" "返回后菜单打不开，疑似卡在历史页"
+    close_quick_menu
     pass "历史页可进可出"
 }
 
 step10_unified_favorites() {
     begin 10 "全局收藏页（本地镜像，六源）能进能出，且是合并页"
     open_unified_page "$L_FAVOURITE" "收藏"
-    has_source_chips || die "收藏页顶部有源筛选 chip" "没看到筛选 chip，可能点到了该源自己的收藏页"
-    pass "进入全局收藏页，源筛选 chip 在"
+    local kind; kind=$(wait_merged_kind "fav" 12 || true)
+    [[ "$kind" == "fav" || "$kind" == "merged" ]] ||
+        die "进入全局收藏页（看到「本地收藏 / 全部收藏 / 什么都没有找到」）" "读到 kind=$kind，可能点到了该源自己的收藏页"
+    pass "进入全局收藏页（kind=$kind）"
     back
     sleep 1
-    open_drawer || die "退出收藏页后能回列表" "返回后抽屉打不开，疑似卡在收藏页"
-    close_drawer_if_open
+    open_quick_menu || die "退出收藏页后能回列表并再打开快捷菜单" "返回后菜单打不开，疑似卡在收藏页"
+    close_quick_menu
     pass "收藏页可进可出"
 }
 
@@ -840,86 +979,50 @@ step13_reinstall_keeps_data() {
 }
 
 step18_entry_hides_on_scroll() {
-    begin 18 "左下角抽屉按钮：滚动时隐藏、回顶后回来"
+    begin 18 "右下快捷入口：回顶后能打开菜单（滚动中是否隐藏只记录、不判红）"
     ensure_pager || die "起点在连页" "退不回连页"
     ensure_content_page >/dev/null 2>&1 || true
     scroll_to_top
-    sleep 1.2
+    sleep 1
+    open_quick_menu || die "顶部能打开快捷菜单" "顶部找不到右下入口按钮或点了菜单没开"
+    local names_top="$MENU_NAMES"
+    pass "顶部菜单可打开（命中入口：$names_top）"
+    close_quick_menu
 
-    local c bx by
-    dump_ui || die "能读到界面" "读不到界面"
-    c=$(grep -F 'content-desc="打开导航菜单"' "$TMP/ui.lines" |
-        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
-        awk 'NR==1 { printf "%d %d", ($1+$3)/2, ($2+$4)/2 }')
-    [[ -n "$c" ]] || die "顶部能看到抽屉按钮" "找不到 content-desc=\"打开导航菜单\""
-    bx=${c% *}; by=${c#* }
-
-    # 只比较「同一位置在不同状态下」的颜色，不假设按钮一定是某个固定色值
-    # （实测按钮渲染成 #603145，不是文档里写的 #F986B1，可能叠了 alpha）
-    adbdev exec-out screencap -p >"$EVID/step18-top.png" 2>/dev/null
-    local top_rgb
-    top_rgb=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" point "$EVID/step18-top.png" "$bx" "$by" 2>/dev/null |
-        tr -d '\r' | sed -n 's/^COLOR=//p')
-    [[ -n "$top_rgb" ]] || die "顶部能取到按钮颜色" "取色失败"
-    pass "顶部按钮颜色 #$top_rgb（位置 $bx,$by）"
-
-    adbdev shell input swipe 540 1600 540 700 200 >/dev/null 2>&1
-    sleep 1.5
-    adbdev exec-out screencap -p >"$EVID/step18-scrolled.png" 2>/dev/null
-    local hide_rgb
-    hide_rgb=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" point "$EVID/step18-scrolled.png" "$bx" "$by" 2>/dev/null |
-        tr -d '\r' | sed -n 's/^COLOR=//p')
-    local d1
-    d1=$(PYTHONIOENCODING=utf-8 "$PY" - "$top_rgb" "$hide_rgb" <<'EOF'
-import sys
-a=sys.argv[1]; b=sys.argv[2]
-va=[int(a[i:i+2],16) for i in (0,2,4)]; vb=[int(b[i:i+2],16) for i in (0,2,4)]
-print(sum(abs(x-y) for x,y in zip(va,vb)))
-EOF
-)
-    if [[ -n "$d1" ]] && (( d1 < 60 )); then
-        red_line "S18 下滑后按钮仍在原位（颜色与顶部几乎一致：#$top_rgb vs #$hide_rgb，差 $d1）"
+    local i
+    for i in 1 2 3; do
+        adbdev shell input swipe 540 1600 540 600 200 >/dev/null 2>&1
+        sleep 0.8
+    done
+    sleep 1
+    if menu_entry_center >/dev/null 2>&1; then
+        echo "  ℹ 滚动中入口按钮仍可见"
     else
-        pass "下滑后按钮已隐藏（#$top_rgb → #$hide_rgb，差 ${d1:-?}）"
+        echo "  ℹ 滚动中入口按钮不可见（若按钮随列表隐藏，回顶后恢复即可）"
     fi
 
     scroll_to_top
-    sleep 1.5
-    adbdev exec-out screencap -p >"$EVID/step18-backtop.png" 2>/dev/null
-    local back_rgb
-    back_rgb=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" point "$EVID/step18-backtop.png" "$bx" "$by" 2>/dev/null |
-        tr -d '\r' | sed -n 's/^COLOR=//p')
-    local d2
-    d2=$(PYTHONIOENCODING=utf-8 "$PY" - "$top_rgb" "$back_rgb" <<'EOF'
-import sys
-a=sys.argv[1]; b=sys.argv[2]
-va=[int(a[i:i+2],16) for i in (0,2,4)]; vb=[int(b[i:i+2],16) for i in (0,2,4)]
-print(sum(abs(x-y) for x,y in zip(va,vb)))
-EOF
-)
-    if [[ -n "$d2" ]] && (( d2 > 40 )); then
-        red_line "S18 回顶后按钮没回来（#$top_rgb vs #$back_rgb，差 $d2）"
-    else
-        pass "回顶后按钮已回来（#$back_rgb，与顶部差 ${d2:-?}）"
-    fi
-    (( ${#RED_LINES[@]} == 0 )) || die "按钮滚动隐藏、回顶回来" "见上"
+    sleep 1.2
+    open_quick_menu || die "回顶后入口按钮恢复、菜单能打开" "回顶后菜单打不开"
+    pass "回顶后入口可打开菜单"
+    close_quick_menu
 }
 
 step17_no_more_entry() {
-    begin 17 "抽屉里没有「更多」（用户 12-12 点名的信息架构改动，不许回归）"
+    begin 17 "快捷菜单里没有「更多」，且面板是四项全局入口（不回归）"
     ensure_pager >/dev/null 2>&1 || true
-    open_drawer || die "抽屉能打开" "抽屉打不开"
-    dump_ui || die "能读到抽屉" "读不到界面"
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    open_quick_menu || die "快捷菜单能打开" "菜单打不开（入口找不到或点了没反应）"
+    dump_ui || die "能读到菜单" "读不到界面"
     local n
-    n=$(grep -c 'text="更多"' "$TMP/ui.lines")
-    shot "step17-drawer"
-    # 抽屉顶层的可点目标也数一下，写进日志方便对账（皮匠口径：可点目标 = 5）
-    local items
-    items=$(grep -o 'text="[^"]\{2,\}"' "$TMP/ui.lines" | sed 's/^text="//; s/"$//' |
-        grep -v -E "^(E-Hentai|nhentai|hitomi|绅士漫画|禁漫|哔咔)$" | tr '\n' ' ')
-    close_drawer_if_open
-    (( n == 0 )) || die "抽屉里 text=\"更多\" 的节点数为 0" "数到 ${n} 个「更多」节点（抽屉项：$items）"
-    pass "抽屉里没有「更多」（当前项：$items）"
+    n=$(grep -c 'text="更多"' "$TMP/ui.lines" || true)
+    shot "step17-quickmenu"
+    local items="$MENU_NAMES" mc="$MENU_COUNT"
+    close_quick_menu
+    (( n == 0 )) || die "菜单里 text=\"更多\" 的节点数为 0" "数到 ${n} 个「更多」节点"
+    (( mc >= 3 )) || die "菜单里同时看到历史/收藏/下载/设置" "只看到 ${items:-无}"
+    pass "菜单里没有「更多」（命中入口：${items}）"
 }
 
 step15_dark_topbar_opaque() {
@@ -938,7 +1041,7 @@ step15_dark_topbar_opaque() {
     "$A" -s "$DARK_SERIAL" exec-out screencap -p >"$png" 2>/dev/null
     [[ -s "$png" ]] || die "深色机位能截到图" "截图失败（$DARK_SERIAL）"
     local probe
-    probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" band "$png" 70 150 --bg 121114 2>/dev/null)
+    probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-topbar-probe.py" band "$png" 70 150 --bg 121114 2>/dev/null)
     local colorful far
     colorful=$(printf '%s\n' "$probe" | tr -d '\r' | sed -n 's/^COLORFUL=\([0-9]*\)$/\1/p')
     far=$(printf '%s\n' "$probe" | tr -d '\r' | sed -n 's/^FAR=\([0-9]*\)$/\1/p')
@@ -1032,7 +1135,7 @@ step14_top_gap_after_collapse() {
         case "$site" in
             hitomi)
                 local probe top
-                probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
+                probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
                 top=$(printf '%s\n' "$probe" | tr -d '\r' | sed -n 's/^CONTENT_TOP=\([0-9]*\)$/\1/p')
                 if [[ -z "$top" ]]; then
                     red_line "S14 hitomi ② 量不出内容顶边"
@@ -1048,7 +1151,7 @@ step14_top_gap_after_collapse() {
                 # 页面自带 chip/工具栏时，第一个像素是 chip 自己的内边距（禁漫实测 37px），
                 # 不算顶栏残留——这一条只记录，不判红。
                 local probe2 t2
-                probe2=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
+                probe2=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
                 t2=$(printf '%s\n' "$probe2" | tr -d '\r' | sed -n 's/^CONTENT_TOP=\([0-9]*\)$/\1/p')
                 pass "S14 $site ② 首个像素 y=${t2:-?}（页面自带 chip，按规范不计红）"
                 ;;
@@ -1111,6 +1214,77 @@ step19_topbar_inset() {
     fi
 }
 
+step20_quick_menu_four_entries() {
+    begin 20 "右下快捷菜单四入口（历史/收藏/下载/设置）：各自能进、按返回不退出应用"
+    local item labels name fg markers kind expect
+    # 格式：入口文案候选:入口名:进入后页面应出现的文案（空态也算进入，不依赖有没有历史/收藏数据）
+    # 有数据的合并页（历史只有卡片+底部「历史」、收藏/下载等同理）用 merged_page_kind 判，不依赖文案；
+    # 设置页用文案判。
+    for item in "历史|History:历史:hist:" \
+        "全部收藏|All favourites|收藏|Favourites:收藏:fav:" \
+        "下载|Downloads:下载:dl:" \
+        "设置|Settings:设置:settings:外观|Appearance"; do
+        labels="${item%%:*}"; local rest="${item#*:}"; name="${rest%%:*}"; rest="${rest#*:}"
+        expect="${rest%%:*}"; markers="${rest#*:}"
+        ensure_pager >/dev/null 2>&1 || true
+        ensure_content_page >/dev/null 2>&1 || true
+        scroll_to_top
+        sleep 0.6
+        tap_menu_entry "$labels" 12 ||
+            die "从快捷菜单进入「$name」" "菜单打不开或找不到「$name」入口（先跑 tools/qa-menu-probe.sh）"
+        if [[ "$expect" == "settings" ]]; then
+            wait_any_text "$markers" 12 ||
+                die "进入「$name」页（看到该页文案：$markers）" "点了「$name」后页面没出现对应内容（可能点了没反应或进错页）"
+        else
+            kind=$(wait_merged_kind "$expect" 15 || true)
+            [[ "$kind" == "$expect" || "$kind" == "merged" ]] ||
+                die "进入「$name」页（合并页 kind=$expect）" "点了「$name」后读到 kind=$kind（可能点了没反应或进错页）"
+        fi
+        fg=$(foreground)
+        fg_ok "$fg" || die "「$name」页在前台应用内" "$fg"
+        pass "进入「$name」页"
+        shot "step20-$name"
+
+        back
+        sleep 1.2
+        fg=$(foreground)
+        fg_ok "$fg" || die "「$name」按返回后仍在应用内" "返回后前台变成：$fg（疑似直接退出）"
+        scroll_to_top
+        tab_strip_visible || die "「$name」按返回后回到内容页" "返回后看不到源标签条（返回落点不对）"
+        pass "「$name」按返回：焦点仍在 MainActivity，未退出应用"
+    done
+}
+
+step21_left_edge_no_drawer() {
+    begin 21 "左边缘右滑不再拉出任何抽屉（12-15 用户要求取消左抽屉）"
+    ensure_pager >/dev/null 2>&1 || true
+    ensure_content_page >/dev/null 2>&1 || true
+    scroll_to_top
+    sleep 0.8
+    local i fg
+    for i in 1 2 3; do
+        adbdev shell input swipe 3 1200 700 1200 250 >/dev/null 2>&1
+        sleep 1.5
+        if drawer_is_open; then
+            shot "step21-drawer"
+            die "左边缘右滑（x=3→700，y=1200）不拉出旧抽屉" "仍拉出了旧抽屉（描述「关闭导航菜单」或入口在左上半屏）"
+        fi
+        fg=$(foreground)
+        fg_ok "$fg" || die "左边缘滑动后仍在应用内" "前台变成：$fg"
+    done
+    pass "左边缘右滑 3 次都没拉出抽屉"
+    adbdev shell input swipe 3 2300 700 2300 250 >/dev/null 2>&1
+    sleep 1.3
+    if drawer_is_open; then
+        shot "step21-drawer-bottom"
+        die "左下边缘右滑不拉出旧抽屉" "仍拉出了旧抽屉"
+    fi
+    pass "左下边缘右滑也没拉出抽屉，且仍在应用内"
+    scroll_to_top
+    tab_strip_visible || die "左边缘滑动后内容页仍在原位" "看不到源标签条（滑动可能切走了页面）"
+    pass "左边缘滑动后内容页照旧（没有误触横滑切源）"
+}
+
 # ---------- 主流程 ----------
 
 STEPS=(step1_cold_start step2_drawer_settings_back step3_settings_update_back step4_settings_about_back
@@ -1118,7 +1292,8 @@ STEPS=(step1_cold_start step2_drawer_settings_back step3_settings_update_back st
     step9_unified_history step10_unified_favorites step11_tab_strip_follows_scroll
     step12_search_all_sources step13_reinstall_keeps_data step14_top_gap_after_collapse
     step15_dark_topbar_opaque step16_expand_after_back_to_top step17_no_more_entry
-    step18_entry_hides_on_scroll step19_topbar_inset)
+    step18_entry_hides_on_scroll step19_topbar_inset step20_quick_menu_four_entries
+    step21_left_edge_no_drawer)
 
 step_name() { declare -f "$1" | sed -n 's/^ *begin [0-9]* "\([^"]*\)".*/\1/p' | head -1; }
 step_num() { declare -f "$1" | sed -n 's/^ *begin \([0-9]*\) .*/\1/p' | head -1; }
