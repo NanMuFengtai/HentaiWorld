@@ -1,0 +1,18 @@
+﻿设备：emulator-5562（AVD favsplit，Android 14，1080x2400，x86_64 debug 包，基于 main@ba21600 + feat/pull-refresh-indicator@6463cfc）
+
+[慢网(宿主 slowproxy 8899, 2KB/s/连接, http_proxy 10.0.2.2:8899)下，禁漫列表下拉刷新]
+12-15 22:56:45.618 11260 11260 I SUBTAB-REQ: site=jm tab=jm-home page=1 first=true
+12-15 22:56:45.630 11260 11260 I PULL-REFRESH: start
+12-15 22:56:53.653 11260 11260 I PULL-REFRESH: end started=true finished=false elapsed=8025ms
+→ 22:56:4x 的抓屏（during.png）可见标签条下方粉色 LoadingIndicator；8 秒超时后（after-timeout.png）消失，
+  此时请求仍在加载，随后上滑列表，首项从「老師的親密指導…」变为「僕っこ幼なじみのまひろ…」，竖滑不受影响。
+
+[正常网（去掉代理）下]
+12-15 21:34:14.428 I SUBTAB-REQ: site=nh tab=nh-home page=1 first=true
+12-15 21:34:14.473 I PULL-REFRESH: start
+12-15 21:34:15.344 I PULL-REFRESH: end started=true finished=true elapsed=872ms
+12-15 21:35:53.280 I SUBTAB-REQ: site=hitomi tab=hitomi-home page=1 first=true
+12-15 21:35:53.292 I PULL-REFRESH: start
+12-15 21:35:53.674 I PULL-REFRESH: end started=true finished=true elapsed=381ms
+12-15 22:22:58.290 I PULL-REFRESH: start
+12-15 22:22:58.519 I PULL-REFRESH: dist=1.0 anim=false   （调试轮，确认动画到阈值）

@@ -46,6 +46,7 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
+import com.hippo.ehviewer.ui.tools.rememberPullRefresh
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -108,6 +109,8 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
     }
 
     val hostPadding = com.hippo.ehviewer.ui.main.LocalSourcePagerHostPadding.current
+    // 下拉指示器只跟「用户拉过」走，不直接绑 loading；带 8 秒上限，卡住时不会一直转。
+    val pullRefresh = rememberPullRefresh(isLoading = { vm.loading }, onRefresh = { vm.load(reset = true) })
     Scaffold(
         topBar = {
             if (hostPadding == null) {
@@ -119,7 +122,7 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
         },
     ) { standalonePadding ->
         val padding = hostPadding ?: standalonePadding
-        PullToRefreshBox(isRefreshing = false, onRefresh = { vm.load(reset = true) }, modifier = Modifier.padding(padding).fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = pullRefresh.isRefreshing, onRefresh = pullRefresh::refresh, modifier = Modifier.padding(padding).fillMaxSize()) {
             when {
                 !loggedIn -> Column(
                     modifier = Modifier.fillMaxSize().padding(24.dp),

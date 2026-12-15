@@ -127,6 +127,7 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitInputText
 import com.hippo.ehviewer.ui.tools.awaitInputTextWithCheckBox
 import com.hippo.ehviewer.ui.tools.rememberMutableStateInDataStore
+import com.hippo.ehviewer.ui.tools.rememberPullRefresh
 import com.hippo.ehviewer.util.FavouriteStatusRouter
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -200,6 +201,14 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     val searchBarHint by rememberUpdatedState(if (EhUtils.isExHentai) exHint else ehHint)
     val suitableTitle = getSuitableTitleForUrlBuilder(urlBuilder)
     val data = viewModel.data.collectAsLazyPagingItems()
+    // 下拉指示器只跟「用户拉过」走，不直接绑 loadState；带 8 秒上限，卡住的源不会一直转。
+    val pullRefresh = rememberPullRefresh(
+        isLoading = { data.loadState.refresh is LoadState.Loading },
+        onRefresh = {
+            urlBuilder.setRange(0)
+            data.refresh()
+        },
+    )
     ReportDrawnWhen { data.loadState.refresh !is LoadState.Loading }
     FavouriteStatusRouter.Observe(data)
     val listMode by Settings.listMode.collectAsState()
@@ -485,10 +494,8 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     }
 
     SearchBarScreen(
-        onRefresh = {
-            urlBuilder.setRange(0)
-            data.refresh()
-        },
+        onRefresh = pullRefresh::refresh,
+        isRefreshing = pullRefresh.isRefreshing,
         onApplySearch = ::onApplySearch,
         expanded = searchBarExpanded,
         onExpandedChange = {

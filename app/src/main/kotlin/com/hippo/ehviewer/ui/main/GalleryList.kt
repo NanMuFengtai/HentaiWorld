@@ -67,6 +67,7 @@ import com.hippo.ehviewer.util.displayString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 context(_: CoroutineScope, _: Context)
@@ -103,8 +104,11 @@ fun GalleryList(
                 } else {
                     data.retry()
                 }
-                snapshotFlow { data.loadState }.drop(1).first { state ->
-                    state.prepend !is LoadState.Loading && state.refresh !is LoadState.Loading
+                // 最多等 8 秒：分页卡在 Loading 时也不让指示器一直转、把手势占住
+                withTimeoutOrNull(8_000L) {
+                    snapshotFlow { data.loadState }.drop(1).first { state ->
+                        state.prepend !is LoadState.Loading && state.refresh !is LoadState.Loading
+                    }
                 }
                 isRefreshing = false
             }

@@ -54,6 +54,8 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarDefaults.InputField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -260,7 +262,23 @@ fun SearchBarScreen(
         if (onRefresh == null) {
             content(hostedPadding)
         } else {
-            PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            // 指示器别画在屏幕最顶上：hosted 模式下这一层是铺满全屏的，顶栏由 SourcePager 画在最上面，
+            // 不往下垫一层就会被搜索条和标签条盖住（1.0.172 能刷但看不到圈的一部分原因）。
+            val pullState = rememberPullToRefreshState()
+            val indicatorTop = hostedPadding.calculateTopPadding()
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize(),
+                state = pullState,
+                indicator = {
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = pullState,
+                        isRefreshing = isRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = indicatorTop),
+                    )
+                },
+            ) {
                 content(hostedPadding)
             }
         }
@@ -322,10 +340,20 @@ fun SearchBarScreen(
                     content(padding)
                 } else {
                     // 下拉刷新包在这里：六个列表页共用一份，页面里不用各写一遍
+                    val pullState = rememberPullToRefreshState()
+                    val indicatorTop = padding.calculateTopPadding()
                     PullToRefreshBox(
                         isRefreshing = isRefreshing,
                         onRefresh = onRefresh,
                         modifier = Modifier.fillMaxSize(),
+                        state = pullState,
+                        indicator = {
+                            PullToRefreshDefaults.LoadingIndicator(
+                                state = pullState,
+                                isRefreshing = isRefreshing,
+                                modifier = Modifier.align(Alignment.TopCenter).padding(top = indicatorTop),
+                            )
+                        },
                     ) {
                         content(padding)
                     }

@@ -121,6 +121,7 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.roundToInt
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.navigate
 import moe.tarsin.snackbar
@@ -301,12 +302,17 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = {
-                isRefreshing = true
-                launchIO {
-                    runSuspendCatching {
-                        refreshComment(true)
+                if (!isRefreshing) {
+                    isRefreshing = true
+                    launchIO {
+                        // 8 秒上限：请求卡住也不让转圈无限转、把手势占住
+                        withTimeoutOrNull(8_000L) {
+                            runSuspendCatching {
+                                refreshComment(true)
+                            }
+                        }
+                        isRefreshing = false
                     }
-                    isRefreshing = false
                 }
             },
             modifier = Modifier.imePadding().padding(top = paddingValues.calculateTopPadding()),
