@@ -31,7 +31,7 @@
 
 ### 待办
 
-1. 用户/砖家看过截图后决定是否发布 1.0.179（发布说明草稿 `out/release-notes-1.0.179.md`）。
+1. 用户/砖家看过截图后决定是否发布 **1.0.181**（发布说明草稿 `out/release-notes-1.0.181.md`；质检 12-16 00:05 正式包验收结论「可发」，截图 `out/screenshots-fab181/`）。1.0.179 未发布、已作废。
 2. 评审合并：书虫 `feat/pull-refresh-indicator`、`feat/net-preload`、渔夫 `feat/source-audit @ fc6365e` 等分支。
 3. 报毒厂商复核（需用户同意上传）。
 
