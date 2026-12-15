@@ -89,6 +89,7 @@ sha256sum out/HentaiWorld-1.0.176-10176.apk
 | `ui/settings/AboutScreen.kt` `showNewVersion()` | 下载后先按发布说明的 SHA256 校验（缺失或不等即丢弃），再核身份，通过才 `installPackage` |
 | `update/Updater.kt` `isNewer()` / `parseBuildTime()` | 优先按 tag 的 `vX.Y.Z` 与当前版本号比较，同版/低版一律不提示更新；解析不了才比构建时间；构建时间优先取 tag `build-<epoch>`，其次发布说明 `BUILD_TIME: <epoch>`，最后才回落发布时间 |
 | `v1.0.176` 发布说明 | 补了机器可读的 `SHA256:` 与 `BUILD_TIME: 1797343134` 两行（**只改发布说明文字，未重传、未替换 APK 附件**） |
+| `tachiyomi/data/release/GithubRelease.kt` | 关于页/启动自动检查走的 AppUpdater 原先只按 ABI 名或 `-universal.apk` 选附件，认不出正式包 `HentaiWorld-<ver>-<code>.apk`（会抛 No compatible APK is available）；`e5dcdd0` 增加「唯一一个且名字不含任何 ABI 的 APK 视作通用包」，多包发布仍必须命中 ABI 或 universal；补单测 |
 | 单测 | 新增 `UpdaterSecurityTest`（9 条：缺失摘要拒装、大小/哈希不符拒装、同版不算新、legacy tag 退回时间、构建时间取值顺序、包名/版本/签名核验），`com.hippo.ehviewer.updater.*` 29 条全部通过 |
 
 ## 8. 撤回的无证据断言

@@ -2,13 +2,14 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-15 23:45 · 1.0.179 候选已出，未发布）
+## 0. 现状基线（12-15 23:55 · 1.0.181 候选已出，未发布）
 
 | 项 | 值 |
 |---|---|
 | 线上版 | 仍是 **1.0.176**（GitHub Latest） |
-| 待发候选 | `out/HentaiWorld-1.0.179-10179.apk`（13,148,428 字节）sha256 `1fe4c51fc992c220924a0af83153d3d2bc67c109c2f71bd29c026d9340dce9de`；arm64 `981cbc4309f30843079dae46d9535d28852adc474b9ed4011963488ea75a3d2b` |
-| 代码 | `main` = `d9e8129`（已推）；`df7bd5a` 菜单恢复 + 自更新加固，`d9e8129` 小屏两列 |
+| 待发候选 | `out/HentaiWorld-1.0.181-10181.apk`（13,148,428 字节）sha256 `75fc8b83d6875a3c9f2cafe8cb396b13bd6d9c413f62f438a983ed62ea92da10`；arm64 `eaac37dd1b7d17ae81923bf370bbc2e8b81299c5ee19b311b81e658452708f47` |
+| 代码 | `main` = `e5dcdd0`（已推）；`df7bd5a` 菜单恢复 + 自更新加固，`d9e8129` 小屏两列，`e5dcdd0` AppUpdater 附件匹配 |
+| 注 | `1.0.179`（1fe4c51f）作废：核查发现关于页/自动检查的 AppUpdater 按 ABI/-universal 匹配附件，认不出自家单通用包命名 `HentaiWorld-<ver>-<code>.apk`，`e5dcdd0` 已修 |
 | 测试 | 全量单测 **540 条 0 失败**；`spotlessCheck` 绿 |
 
 ### 12-15 深夜（用户实机反馈后）
