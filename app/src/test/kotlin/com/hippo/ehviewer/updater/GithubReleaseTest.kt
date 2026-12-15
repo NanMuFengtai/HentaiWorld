@@ -28,6 +28,18 @@ class GithubReleaseTest {
         }
     }
 
+    @Test fun singleNoAbiApkIsTreatedAsUniversalForOwnReleases() {
+        // 正式发布只挂一个通用包：HentaiWorld-<ver>-<code>.apk，没有 ABI 也没有 -universal 后缀；
+        // 关于页/启动自动检查走的 AppUpdater 必须能找到它，否则报「No compatible APK is available」。
+        val ownRepo = "NanMuFengtai/ehviewer-pro-apk"
+        val ownTag = "v1.0.176"
+        val url = "https://github.com/$ownRepo/releases/download/$ownTag/HentaiWorld-1.0.176-10176.apk"
+        val own = GithubRelease(ownTag, null, "https://github.com/$ownRepo/releases/tag/$ownTag", listOf(GitHubAssets(url, "HentaiWorld-1.0.176-10176.apk")))
+        assertEquals(url, own.getDownloadLink(ownRepo) { false })
+        // 但多包发布里若只有 ABI 专用包、没有一个能匹配，仍不能瞎选
+        assertThrows(IllegalArgumentException::class.java) { release(listOf(asset("armeabi-v7a"), asset("arm64-v8a"))).getDownloadLink(repo) { false } }
+    }
+
     @Test fun rejectsForeignUnsafeOrMismatchedDownloads() {
         val valid = asset("arm64-v8a").downloadUrl
         for (url in listOf(valid.replace("https:", "http:"), valid.replace("github.com", "github.com.evil.test"), valid.replace("github.com/", "github.com@evil.test/"), valid.replace("/$repo/", "/other/repo/"), "$valid?token=secret", "$valid#fragment", "https://api.github.com/repos/$repo/actions/artifacts/1/zip", valid.replace("/releases/", "/x/../releases/"))) {

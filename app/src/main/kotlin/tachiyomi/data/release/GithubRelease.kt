@@ -17,7 +17,14 @@ data class GithubRelease(
 ) {
     fun getDownloadLink(repository: String, matches: (String) -> Boolean = AppConfig::matchVariant): String {
         val apks = assets.filter { it.name.endsWith(".apk") && !it.name.contains("marshmallow", true) }
-        val asset = apks.find { matches(it.name) } ?: apks.find { it.name.endsWith("-universal.apk") }
+        val asset = apks.find { matches(it.name) }
+            ?: apks.find { it.name.endsWith("-universal.apk") }
+            // 自家正式发布只挂一个通用包，命名是 HentaiWorld-<版本>-<versionCode>.apk，
+            // 不带 ABI 也没有 -universal 后缀；只有「唯一一个、且名字里不含任何 ABI」时才认它。
+            // 多包发布仍然必须命中 ABI 或 -universal，不会瞎选一个架构装错。
+            ?: apks.singleOrNull()?.takeIf { apk ->
+                listOf("arm64-v8a", "armeabi-v7a", "x86_64", "armeabi", "x86").none { apk.name.contains(it, ignoreCase = true) }
+            }
         requireNotNull(asset) { "No compatible APK is available" }
         requirePublicApk(asset.downloadUrl, repository)
         val uri = URI(asset.downloadUrl)
