@@ -8,6 +8,7 @@ import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -168,17 +169,29 @@ fun FabLayout(
             launch { state.expand() }
         }
     }
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize().navigationBarsPadding().snackBarPadding(),
         contentAlignment = Alignment.BottomEnd,
     ) {
+        val availableHeight = maxHeight
         if (!state.appearProgress.isRunning && !updatedHidden) {
             Box(
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = animatedProgress },
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 with(secondaryFab) {
+                    // 单列放不下时自动改成多列：172 时只有 4 项，任何屏都放得下；
+                    // 现在有 8 项，小屏（如 720×1280@420dpi，约 487dp 高）一列会冲出屏幕顶部。
+                    // 按可用高度算每列最多几项，再均衡分列；列从左往右排，最后一列仍贴在主按钮正上方。
+                    val maxRows = ((availableHeight - 72.dp) / FabInterval).toInt().coerceAtLeast(1)
+                    val columnCount = (size + maxRows - 1) / maxRows
+                    val rowsPerColumn = (size + columnCount - 1) / columnCount
                     forEachIndexed { index, (imageVector, label, autoClose, onClick) ->
+                        val column = index / rowsPerColumn
+                        val row = index % rowsPerColumn
+                        val rowsInColumn = minOf(rowsPerColumn, size - column * rowsPerColumn)
+                        val targetY = interval * (rowsInColumn - row) + padding
+                        val targetX = -(columnCount - 1 - column) * interval
                         SmallFloatingActionButton(
                             onClick = {
                                 // 回调必须在主线程：Toast/Dialog/ActivityResult 在无 Looper 线程上会直接抛异常。
@@ -189,8 +202,10 @@ fun FabLayout(
                                 }
                             },
                             modifier = Modifier.padding(20.dp).offset {
-                                val distance = lerp(0, interval * (size - index) + padding, animatedProgress)
-                                IntOffset(0, -distance)
+                                IntOffset(
+                                    lerp(0, targetX, animatedProgress),
+                                    -lerp(0, targetY, animatedProgress),
+                                )
                             },
                         ) {
                             Icon(imageVector = imageVector, contentDescription = label)
