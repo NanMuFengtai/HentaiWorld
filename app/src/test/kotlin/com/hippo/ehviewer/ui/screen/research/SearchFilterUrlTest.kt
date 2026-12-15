@@ -119,4 +119,46 @@ class SearchFilterUrlTest {
         assertEquals(filter, seen)
         assertNull("单源搜索不该混进别的源的筛选字段", seen?.sort)
     }
+
+    // ---------- 语言筛选：两个「UI 有选项、请求却没带上」的回归 ----------
+
+    @Test
+    fun ehJapaneseLanguageIsPrefixedIntoKeyword() {
+        // GalleryInfo.S_LANG_TAGS 里没有 language:japanese，但 E 站搜索认它；
+        // 选「日文」不能因为查表 -1 就把筛选丢掉。
+        val builder = ehSearchUrlBuilder("love", SearchFilter(language = "japanese"))
+
+        assertEquals("language:japanese love", builder.keyword)
+        assertEquals(-1, builder.language)
+    }
+
+    @Test
+    fun ehChineseLanguageStillUsesIndexNotKeywordPrefix() {
+        // 老路径不能被改坏：中文在表里，继续走下标记，keyword 保持裸词
+        val builder = ehSearchUrlBuilder("love", SearchFilter(language = "chinese"))
+
+        assertEquals("love", builder.keyword)
+        assertEquals(SearchFilterOptions.ehLanguageIndex("chinese"), builder.language)
+    }
+
+    @Test
+    fun unknownLanguageIsNotInjectedIntoKeyword() {
+        val builder = ehSearchUrlBuilder("love", SearchFilter(language = "klingon"))
+
+        assertEquals("love", builder.keyword)
+        assertEquals(-1, builder.language)
+    }
+
+    @Test
+    fun nhentaiQueryCarriesLanguagePrefix() {
+        // nhentai 的语言是查询语法 language:<tag>，不是独立参数
+        assertEquals("language:chinese love", nhentaiSearchQuery("love", "chinese"))
+        assertEquals("language:japanese love", nhentaiSearchQuery("love", "japanese"))
+        assertEquals("love", nhentaiSearchQuery("love", null))
+        assertEquals("love", nhentaiSearchQuery("love", " "))
+        // 用户自己已经写了 language: 就别叠两层
+        assertEquals("language:korean love", nhentaiSearchQuery("language:korean love", "chinese"))
+        // 不认识的值不往查询里塞
+        assertEquals("love", nhentaiSearchQuery("love", "klingon"))
+    }
 }

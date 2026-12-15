@@ -1,0 +1,6 @@
+﻿12-15 20:52:00.779 I/SourceSearch( 3161): fetch EH page=0 sort=- lang=japanese cats=0
+12-15 20:52:00.817 I/SourceSearch( 3161): EH url=https://e-hentai.org?f_cats=767&f_search=language%3Ajapanese+love
+12-15 20:52:02.472 I/SourceSearch( 3161): EH done 1677ms ok
+12-15 20:55:13.452 I/SourceSearch( 3161): fetch NHENTAI page=0 sort=- lang=chinese cats=0
+12-15 20:55:13.458 I/SourceSearch( 3161): NHENTAI query=language:chinese loves sort=date
+12-15 20:55:14.053 I/SourceSearch( 3161): NHENTAI done 594ms ok
