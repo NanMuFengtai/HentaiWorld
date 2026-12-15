@@ -499,3 +499,18 @@ Android 侧 `navDrawerState` 除了 `SourcePager` 抽屉本体，还有这些引
 
 `qa-smoke.sh` 里 `open_drawer` / `close_drawer_if_open` / `tap_drawer_capsule` 已删除（仅保留 `drawer_is_open` 作反证），
 `grep -n "open_drawer\|close_drawer" tools/qa-smoke.sh` 应为空。
+
+### 1.0.175 实测（侧栏改造落地）后补的判据适配
+
+- **快捷菜单是右上角独立弹窗**（`mCurrentFocus=… 弹出式窗口`，窗口 bounds `[345,63][1080,715]`），
+  弹窗打开时 uiautomator dump 里**只剩面板节点、底页全部消失**；文案：前往 = 历史 / 收藏 / 下载 / 设置，
+  本页 = 随机 / 刷新 / 跳页 / 末页（只有列表页有）。因此 `quick_menu_is_open` 判「同屏 ≥3 个入口且 x 不在左 35%」，
+  不再按「下半屏」判（面板在屏幕上方，按下半屏会把弹窗误判成旧抽屉）。
+- 入口主按钮：1.0.175 的 uiautomator 里没有带 desc 的 clickable 节点，走几何兜底（右下 147×147，中心 964,2284）命中。
+- 主按钮是 `功能菜单` 但 dump 里不在 clickable 节点上；`menu_entry_center` 的 desc 分支暂未命中，仍靠几何兜底。
+- 空态合并页没有「单字源筛选 chip」：历史「这里是阅读历史」（有数据时只有卡片 + 底部「历史」）、
+  下载「下载 - 全部 / 这里是下载项目」、收藏「本地收藏 / 什么都没有找到」。S08–S10 改用 `merged_page_kind` 判页面，
+  并在 S20 用各页文案作进入判据，不再依赖数据是否为空。
+- 弹窗动画/窗口切换比 1.6s 慢：`open_quick_menu` 点后轮询最多 ~4s；`tap_menu_entry` 的超时从面板打开后起算
+  （原来从点入口前起算，忙时 `while` 直接不执行报「找不到入口」）。
+- 收藏入口文案改用 `全部收藏|All favourites|收藏|Favourites`（1.0.175 菜单里是「收藏」）。
