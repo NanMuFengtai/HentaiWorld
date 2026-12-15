@@ -427,3 +427,66 @@ B 组（等 1500ms → kill）：3 次，页码从 1 推到 4，**没丢**。
 
 首轮 5 个样本：min 30 / 中位数 34 / max 75 ms。**模拟器上全在 100ms 以内**；
 真机、六源、冷缓存都还没测，别当成达标结论。
+
+---
+
+## 16. 取消左抽屉（12-15 用户要求，脚本适配）
+
+用户原话：「左下角点开后左侧栏，我感觉内容太少了，干脆就取消掉吧，历史、收藏、下载、设置 都移动到右下角的那个按钮内吧。」
+
+导航入口从「左抽屉」换成「右下角快捷菜单」后，旧脚本里所有 `open_drawer` 的走法都会假红。
+这一版把脚本改成**只认右下入口**，并把旧的 drawer 检测留着专门用于「左边缘手势不许再拉出东西」的反证。
+
+### 改了哪几处（`tools/qa-smoke.sh`）
+
+| 位置 | 改动 | 为什么能防假绿 |
+|---|---|---|
+| 面板识别 | 新增 `menu_scan / quick_menu_is_open / drawer_is_open` | 只认「入口文案」不够——旧抽屉也有这四样。用**位置**区分：抽屉贴左上（最上面入口 y < 屏高 45%），快捷菜单从右下弹出（入口都在下半屏）；描述 `关闭导航菜单` 仍算旧抽屉 |
+| 入口按钮 | 新增 `menu_entry_center` | 先认 content-desc（菜单/更多/导航/操作/Menu/More/Navigation），认不到再按几何兜底（右下角 90–260px 可点方块取离右下角最近）；支持 `QA_MENU_XY="x y"` 钉坐标。找不到就报「菜单打不开」，不拿页面判据凑数 |
+| S02 / S03 / S04 | 不再拉抽屉，改 `tap_menu_entry 设置` | 进设置前先 `ensure_content_page + scroll_to_top`，不依赖上一步状态 |
+| S08 / S09 / S10 | 合并页入口改从快捷菜单点 | 返回后再开一次菜单验证「能回列表」，防止卡在合并页的假绿 |
+| S17 | 「抽屉里没有更多」→「快捷菜单里没有更多，且同时看到 ≥3 个全局入口」 | 面板打不开会直接红；不再把抽屉项打出来当对账 |
+| S18 | 旧的「左下按钮滚动隐藏/回顶回来」像素判据→「回顶后菜单能打开」 | 入口挪到右下后是否随滚动隐藏是设计选择，只记录不判红；但**回顶后必须能打开菜单** |
+| **新增 S20** | 四入口（历史/收藏/下载/设置）**各自能进**，设置看「外观/Appearance」分组，另外三个看合并页的源筛选 chip；每个入口按一次返回后：焦点仍在 `MainActivity`、没退出应用、回到内容页（设置页必须已离开） | 用「进了什么页面」而不是「点了没反应」判进没进；返回后还查前台焦点，不只看页面文字 |
+| **新增 S21** | 左边缘 `x=3→700` 右滑 3 次 + 左下角 `y=2300` 右滑 1 次，**`drawer_is_open` 必须为假**；滑动后源标签条还在（没误触横滑切源） | 专防「删了按钮没删手势」；描述或左上入口任一命中即判拉出了抽屉 |
+| `STEPS` / `STEP_TOTAL` | 21 步（原 19 步） | — |
+
+### 新增探针 `tools/qa-menu-probe.sh`
+
+铁匠的分支落地前没法确定新入口的 content-desc 和四项文案。第一次跑回归前先跑探针（只读，最后按返回关面板）：
+
+```bash
+bash tools/qa-menu-probe.sh -s emulator-5554 --pkg com.nmft.hentaiworld.app.debug
+```
+
+它打印屏幕尺寸、前台窗口、右下角所有可点节点、算出来的入口候选点，以及点开入口后的全部文本/描述。
+若入口 desc 或文案跟脚本的候选集对不上，把输出贴回来，改 `menu_entry_center` 的 desc 候选或 `tap_menu_entry` 的文案即可；
+**不要**在没看到面板之前就把 S20 的红色当成功能红。
+
+另外 `tools/qa-menu-selftest.sh` 用假 dump 离线验证判据本身（不起设备）：
+新菜单/旧抽屉/内容页零散文本/入口按 desc 命中/几何兜底/`QA_MENU_XY` 覆盖，共 8 组，全绿才算判据可用。
+
+### 一轮耗时
+
+21 步：S20 四入口约 +1.5 分钟（4×(确保内容页 + 开菜单 + 进入 + 返回)），S21 约 +25 秒，
+整体 **8–10 分钟**（原 19 步约 6–7 分钟）。
+
+### 抽屉相关调用点（给码匠的只读核对，当前 `chore/qa-smoke` 基线 c8908b7）
+
+Android 侧 `navDrawerState` 除了 `SourcePager` 抽屉本体，还有这些引用点（铁匠删抽屉时要一起处理）：
+
+- `app/src/main/kotlin/com/hippo/ehviewer/ui/MainActivity.kt`
+  - 425 `rememberDrawerState`、432 `navDrawerState.close()`
+  - 597–599 `LaunchedEffect(navDrawerState.isOpen)` 同步 `visualSite`
+  - 601 `LocalNavDrawerState provides navDrawerState`
+  - 623–733 `ModalNavigationDrawer(drawerContent = ModalDrawerSheet ...)`
+  - 804–809 抽屉手势参数 + `calculateFraction(..., navDrawerState.currentOffset)`
+  - 914 `LocalNavDrawerState` 定义（若其它文件还要用，需保留或一起删）
+  - 603 / 916 / 920–932 `LocalDrawerHandle` + `DrawerHandle`
+- `app/src/main/kotlin/com/hippo/ehviewer/ui/screen/SearchBarScreen.kt:265-268`：`LocalNavDrawerState.current` → `drawerState.open()` 的汉堡按钮（顶栏左侧）
+- `app/src/main/kotlin/com/hippo/ehviewer/ui/screen/DownloadsScreen.kt:413` 用的是 `ProvideSideSheetContent`（`sideSheetState` 侧边面板，不是左抽屉），别误删
+- `core/ui/.../MutableSideSheet.kt`、`SideDrawer.kt` 是共享侧面板组件；`shared/src/.../ios/App.kt` 的 `drawerState` 是 iOS 端自己的实现（果匠已停工），Android 改造不涉及
+- 测试：`app/src/test/.../DrawerDownloadsEntryTest.kt`、`DownloadDrawerBadgeTest.kt` 直接引用 `DrawerEntry` 列表
+
+`qa-smoke.sh` 里 `open_drawer` / `close_drawer_if_open` / `tap_drawer_capsule` 已删除（仅保留 `drawer_is_open` 作反证），
+`grep -n "open_drawer\|close_drawer" tools/qa-smoke.sh` 应为空。
