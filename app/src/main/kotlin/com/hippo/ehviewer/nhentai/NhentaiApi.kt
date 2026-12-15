@@ -2,7 +2,6 @@ package com.hippo.ehviewer.nhentai
 
 import android.os.SystemClock
 import com.hippo.ehviewer.EhApplication.Companion.ktorClient
-import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.util.AppLog
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -190,7 +189,7 @@ object NhentaiApi {
         page: Int? = null,
         params: Map<String, String> = emptyMap(),
     ): String {
-        var token = Settings.nhentaiAccessToken.value
+        var token = NhentaiSession.accessToken()
         if (token.isBlank()) throw IOException("Not signed in")
         var result = requestText(url, method, page, params, token)
         if (result.first == 401) {

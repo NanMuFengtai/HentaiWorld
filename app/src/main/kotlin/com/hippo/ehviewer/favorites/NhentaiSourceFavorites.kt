@@ -1,8 +1,8 @@
 package com.hippo.ehviewer.favorites
 
 import com.ehviewer.core.model.SiteKey
-import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.nhentai.NhentaiApi
+import com.hippo.ehviewer.nhentai.NhentaiSession
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -14,7 +14,7 @@ import kotlinx.coroutines.CancellationException
  */
 class NhentaiSourceFavorites(
     private val gateway: NhentaiFavoritesGateway = LiveNhentaiFavoritesGateway,
-    private val signedIn: () -> Boolean = { Settings.nhentaiAccessToken.value.isNotBlank() },
+    private val signedIn: () -> Boolean = { NhentaiSession.isSignedIn },
 ) : SourceFavorites {
 
     override val source: String = SiteKey.NHENTAI

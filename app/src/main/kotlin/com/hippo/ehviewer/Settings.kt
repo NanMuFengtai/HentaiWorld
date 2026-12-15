@@ -181,8 +181,14 @@ object Settings : DataStorePreferences(null) {
     val logFolderName = stringPref("log_folder_name", "")
 
     // nhentai account
+
+    /** 旧版明文 token，只为迁移保留；登录 / 刷新后写这里一律留空。 */
     val nhentaiAccessToken = stringPref("nhentai_access_token", "")
     val nhentaiRefreshToken = stringPref("nhentai_refresh_token", "")
+
+    /** 新格式：AndroidKeyStore AES-GCM 加密后的 token（base64），见 NhentaiSession。 */
+    val nhentaiAccessTokenCipher = stringPref("nhentai_access_token_cipher", "")
+    val nhentaiRefreshTokenCipher = stringPref("nhentai_refresh_token_cipher", "")
     val nhentaiUsername = stringPref("nhentai_username", "")
 
     // picacg account

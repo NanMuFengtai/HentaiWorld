@@ -52,6 +52,7 @@ import com.hippo.ehviewer.util.setDefaultSettings
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import io.ktor.http.Cookie
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import kotlinx.coroutines.CancellationException
@@ -192,6 +193,7 @@ fun AnimatedVisibilityScope.NhentaiAccountScreen(navigator: DestinationsNavigato
                         if (access.isNullOrBlank() || refresh.isNullOrBlank()) return@collect
                         val name = runCatching { NhentaiApi.me(access).username }.getOrNull()
                         NhentaiSession.save(access, refresh, name)
+                        clearNhentaiLoginCookies()
                         signedIn = true
                         username = name.orEmpty()
                     }
@@ -217,6 +219,22 @@ fun AnimatedVisibilityScope.NhentaiAccountScreen(navigator: DestinationsNavigato
                 }
             }
         }
+    }
+}
+
+/**
+ * WebView 登录成功后，`CookieManager`（`app_webview/Default/Cookies`，明文 SQLite）里
+ * 还留着一份 `access_token` / `refresh_token`。token 已经提取进 [NhentaiSession] 加密落盘，
+ * 这两条 cookie 就没必要再留：把 nhentai.net 域上的它们过期掉，避免同一份凭据在沙箱里存两份。
+ */
+private fun clearNhentaiLoginCookies() {
+    runCatching {
+        val url = URLBuilder(URLProtocol.HTTPS, "nhentai.net").build()
+        val manager = getCookieManager()
+        listOf("access_token", "refresh_token").forEach { name ->
+            manager.setCookie(url, Cookie(name, "", maxAge = 0, domain = "nhentai.net", path = "/"))
+        }
+        manager.flush()
     }
 }
 

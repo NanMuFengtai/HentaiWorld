@@ -37,6 +37,15 @@ object ConfigExport {
 
     private val json = Json { prettyPrint = true }
 
+    /**
+     * 不进导出文件的键：会话 token、密码 / 密文。
+     *
+     * 导出的 JSON 用户会随手发出去或丢云盘，凭据不能跟着走；密文换台设备也解不开，
+     * 写进别的设备只会把对方的登录态冲掉。旧版本导出的文件里可能还带着明文
+     * `nhentai_access_token`，所以导入（[decode]）同样跳过这些键。
+     */
+    internal fun isSecretKey(key: String): Boolean = key.endsWith("_cipher") || key.contains("token") || key.contains("password") || key.contains("cookie")
+
     suspend fun exportJson(): String = encode(Settings.transferValues())
 
     /** 纯函数：值表 → JSON 文本（单测直接打这个）。 */
@@ -47,7 +56,9 @@ object ConfigExport {
             put(
                 "settings",
                 buildJsonObject {
-                    values.forEach { (key, value) -> encodeValue(value)?.let { put(key, it) } }
+                    values.forEach { (key, value) ->
+                        if (!isSecretKey(key)) encodeValue(value)?.let { put(key, it) }
+                    }
                 },
             )
         }
@@ -69,7 +80,9 @@ object ConfigExport {
         require(format <= FORMAT_VERSION) { "配置文件来自更新的版本（format $format）" }
         val settings = root["settings"]?.jsonObject ?: throw IllegalArgumentException("配置文件里没有设置项")
         return buildMap {
-            settings.forEach { (key, element) -> decodeValue(element)?.let { put(key, it) } }
+            settings.forEach { (key, element) ->
+                if (!isSecretKey(key)) decodeValue(element)?.let { put(key, it) }
+            }
         }
     }
 
