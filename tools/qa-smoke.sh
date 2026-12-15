@@ -33,7 +33,11 @@ DARK_SERIAL=""
 STAMP="$(date +%Y%m%d-%H%M%S)"
 EVID_ROOT="${EVID_ROOT:-out/qa-smoke}"
 EVID="$EVID_ROOT/$STAMP"
+# TMP 必须是 Windows 能认的路径：离屏截图要交给 Windows 版 python（PIL）读，
+# MSYS 的 /tmp/... 路径 python 会 FileNotFoundError，而错误被 2>/dev/null 吞掉后
+# 表现就是「标签选中态判不出来」的假红（12-15 实测踩到）。
 TMP="$(mktemp -d)"
+TMP="$(cd "$TMP" && pwd -W 2>/dev/null || echo "$TMP")"
 trap 'rm -rf "$TMP"' EXIT
 
 # 文案会随系统语言变：菜单里的「收藏」是写死的简体，其余走资源（中/英两套都要认）。
@@ -46,6 +50,9 @@ L_DOWNLOADS="下载|Downloads"
 L_APPEARANCE="外观|Appearance"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# 脚本里设了 MSYS_NO_PATHCONV=1，给 Windows 版 python 的路径必须是 Windows 形式，
+# 否则 /d/dev/... 会被解释成 D:\d\dev\...（12-15 实测：tab-state.py 找不到文件被静默吞掉）。
+ROOTW="$(cd "$ROOT" && pwd -W 2>/dev/null || echo "$ROOT")"
 # 像素判据要用 Pillow：默认用 DSH 自带的 python，换机器时用 PY=... 覆盖
 PY="${PY:-/c/Users/feng/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe}"
 # 源标签条上的六个字面量（SourceTabStrip.sourceLabelOf 里写死的，不随语言变）
@@ -474,7 +481,7 @@ selected_source_tab() {
     adbdev exec-out screencap -p >"$TMP/tabs.png" 2>/dev/null || return 1
     [[ -s "$TMP/tabs.png" ]] || return 1
     # Windows 上 python 默认按 GBK 写管道，标签名会变成乱码、比较永远不相等
-    PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-tab-state.py" "$TMP/tabs.png" "$TMP/tabs.tsv" 2>/dev/null |
+    PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-tab-state.py" "$TMP/tabs.png" "$TMP/tabs.tsv" 2>/dev/null |
         sed -n 's/^SELECTED=//p'
 }
 
@@ -989,7 +996,7 @@ step15_dark_topbar_opaque() {
     "$A" -s "$DARK_SERIAL" exec-out screencap -p >"$png" 2>/dev/null
     [[ -s "$png" ]] || die "深色机位能截到图" "截图失败（$DARK_SERIAL）"
     local probe
-    probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" band "$png" 70 150 --bg 121114 2>/dev/null)
+    probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-topbar-probe.py" band "$png" 70 150 --bg 121114 2>/dev/null)
     local colorful far
     colorful=$(printf '%s\n' "$probe" | tr -d '\r' | sed -n 's/^COLORFUL=\([0-9]*\)$/\1/p')
     far=$(printf '%s\n' "$probe" | tr -d '\r' | sed -n 's/^FAR=\([0-9]*\)$/\1/p')
@@ -1083,7 +1090,7 @@ step14_top_gap_after_collapse() {
         case "$site" in
             hitomi)
                 local probe top
-                probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
+                probe=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
                 top=$(printf '%s\n' "$probe" | tr -d '\r' | sed -n 's/^CONTENT_TOP=\([0-9]*\)$/\1/p')
                 if [[ -z "$top" ]]; then
                     red_line "S14 hitomi ② 量不出内容顶边"
@@ -1099,7 +1106,7 @@ step14_top_gap_after_collapse() {
                 # 页面自带 chip/工具栏时，第一个像素是 chip 自己的内边距（禁漫实测 37px），
                 # 不算顶栏残留——这一条只记录，不判红。
                 local probe2 t2
-                probe2=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOT/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
+                probe2=$(PYTHONIOENCODING=utf-8 "$PY" "$ROOTW/tools/qa-topbar-probe.py" gap "$EVID/step14-$site.png" 2>/dev/null)
                 t2=$(printf '%s\n' "$probe2" | tr -d '\r' | sed -n 's/^CONTENT_TOP=\([0-9]*\)$/\1/p')
                 pass "S14 $site ② 首个像素 y=${t2:-?}（页面自带 chip，按规范不计红）"
                 ;;
