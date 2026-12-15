@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.ui.tools
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -8,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,15 +61,23 @@ fun rememberPullRefresh(
             refreshing.value = true
             latestOnRefresh.value()
             scope.launch {
+                val t0 = SystemClock.elapsedRealtime()
+                AppLog.i("PULL-REFRESH", "start")
                 val started = withTimeoutOrNull(REFRESH_START_WAIT_MS) {
                     snapshotFlow { latestLoading.value() }.first { it }
                 }
+                var finished = false
                 if (started == true) {
-                    withTimeoutOrNull(REFRESH_MAX_WAIT_MS) {
+                    finished = withTimeoutOrNull(REFRESH_MAX_WAIT_MS) {
                         snapshotFlow { latestLoading.value() }.first { !it }
-                    }
+                        true
+                    } == true
                 }
                 refreshing.value = false
+                AppLog.i(
+                    "PULL-REFRESH",
+                    "end started=${started == true} finished=$finished elapsed=${SystemClock.elapsedRealtime() - t0}ms",
+                )
             }
         }
     }
