@@ -17,6 +17,7 @@ import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_TOPLIST
 import com.hippo.ehviewer.ui.tools.foldToLoadResult
+import com.hippo.ehviewer.ui.tools.prevKeyAfterLoad
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.tarsin.coroutines.runSuspendCatching
@@ -73,7 +74,11 @@ class GalleryListViewModel(lub: ListUrlBuilder, savedStateHandle: SavedStateHand
                         com.hippo.ehviewer.ui.main.sectionRequest(tab, sequence.incrementAndGet(), params is LoadParams.Refresh)
                         EhEngine.getGalleryList(url)
                     }.foldToLoadResult { result ->
-                        LoadResult.Page(result.galleryInfoList, result.prev, result.next)
+                        LoadResult.Page(
+                            result.galleryInfoList,
+                            prevKeyAfterLoad(params, result.prev),
+                            result.next,
+                        )
                     }
                 }
             }
