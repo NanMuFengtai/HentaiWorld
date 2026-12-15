@@ -1,6 +1,8 @@
 package com.hippo.ehviewer.nhentai
 
+import com.ehviewer.core.preferences.edit
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.util.SecretBox
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -12,26 +14,57 @@ import kotlinx.coroutines.sync.withLock
  *
  * 之后所有需要鉴权的请求带 `Authorization: User <access_token>`。
  * access_token 寿命很短，过期后（401）用 refresh_token 换新的；refresh 也过期就要求重新登录。
+ *
+ * **落盘**：token 只写 AndroidKeyStore AES-GCM 密文（[NhentaiTokenVault]），旧版的明文键
+ * 在首次读取时迁移并清空；内存里才保留明文供请求使用。
  */
 object NhentaiSession {
     private val refreshLock = Mutex()
 
+    private val vault = NhentaiTokenVault(
+        read = {
+            NhentaiTokenVault.Stored(
+                legacyAccess = Settings.nhentaiAccessToken.value,
+                legacyRefresh = Settings.nhentaiRefreshToken.value,
+                accessCipher = Settings.nhentaiAccessTokenCipher.value,
+                refreshCipher = Settings.nhentaiRefreshTokenCipher.value,
+                username = Settings.nhentaiUsername.value,
+            )
+        },
+        write = { stored ->
+            Settings.edit { p ->
+                p[Settings.nhentaiAccessToken] = stored.legacyAccess
+                p[Settings.nhentaiRefreshToken] = stored.legacyRefresh
+                p[Settings.nhentaiAccessTokenCipher] = stored.accessCipher
+                p[Settings.nhentaiRefreshTokenCipher] = stored.refreshCipher
+                p[Settings.nhentaiUsername] = stored.username
+            }
+        },
+        encrypt = SecretBox::encrypt,
+        decrypt = SecretBox::decrypt,
+    )
+
     val isSignedIn: Boolean
-        get() = Settings.nhentaiAccessToken.value.isNotBlank()
+        get() = accessToken().isNotBlank()
 
     val username: String
-        get() = Settings.nhentaiUsername.value
+        get() {
+            vault.ensureLoaded()
+            return vault.username
+        }
+
+    /** 请求头里要带的 access_token；未登录返回空串。 */
+    fun accessToken(): String {
+        vault.ensureLoaded()
+        return vault.accessToken
+    }
 
     fun save(accessToken: String, refreshToken: String, name: String?) {
-        Settings.nhentaiAccessToken.value = accessToken
-        Settings.nhentaiRefreshToken.value = refreshToken
-        if (name != null) Settings.nhentaiUsername.value = name
+        vault.save(accessToken, refreshToken, name)
     }
 
     fun signOut() {
-        Settings.nhentaiAccessToken.value = ""
-        Settings.nhentaiRefreshToken.value = ""
-        Settings.nhentaiUsername.value = ""
+        vault.signOut()
     }
 
     /**
@@ -39,7 +72,8 @@ object NhentaiSession {
      * 失败说明 refresh 也过期了，直接清空登录态并返回 null。
      */
     suspend fun refresh(): String? = refreshLock.withLock {
-        val refreshToken = Settings.nhentaiRefreshToken.value
+        vault.ensureLoaded()
+        val refreshToken = vault.refreshToken
         if (refreshToken.isBlank()) return@withLock null
         val result = runCatching { NhentaiApi.refresh(refreshToken) }
         val pair = result.getOrNull()

@@ -63,4 +63,49 @@ class ConfigExportTest {
         val name = ConfigExport.suggestFileName(java.time.LocalDateTime.of(2026, 12, 11, 20, 30, 5))
         assertEquals("hentaiworld-config-20261211-203005.json", name)
     }
+
+    @Test
+    fun encodeOmitsSessionTokensAndCiphertext() {
+        val values = mapOf(
+            "theme_2" to 2,
+            "nhentai_access_token" to "access-plain",
+            "nhentai_refresh_token" to "refresh-plain",
+            "nhentai_access_token_cipher" to "access-cipher",
+            "picacg_password_cipher" to "picacg-cipher",
+            "webdav_password_cipher" to "webdav-cipher",
+        )
+
+        val text = ConfigExport.encode(values, exportedAt = 1L)
+        val decoded = ConfigExport.decode(text)
+
+        assertEquals(mapOf("theme_2" to 2), decoded)
+        assertTrue("导出文本里不该出现任何 token / 密文", !text.contains("plain") && !text.contains("cipher"))
+    }
+
+    @Test
+    fun decodeIgnoresSecretsLeftInOldExportFiles() {
+        val legacy = """
+            {"format":1,"exportedAt":1,"settings":{
+              "theme_2":{"type":"int","value":2},
+              "nhentai_access_token":{"type":"string","value":"old-plain-token"},
+              "nhentai_refresh_token":{"type":"string","value":"old-refresh-token"},
+              "webdav_password_cipher":{"type":"string","value":"old-cipher"}
+            }}
+        """.trimIndent()
+
+        val decoded = ConfigExport.decode(legacy)
+
+        assertEquals(mapOf("theme_2" to 2), decoded)
+    }
+
+    @Test
+    fun secretKeyPredicateCoversCredentials() {
+        assertTrue(ConfigExport.isSecretKey("nhentai_access_token"))
+        assertTrue(ConfigExport.isSecretKey("nhentai_refresh_token"))
+        assertTrue(ConfigExport.isSecretKey("nhentai_access_token_cipher"))
+        assertTrue(ConfigExport.isSecretKey("picacg_password_cipher"))
+        assertTrue(ConfigExport.isSecretKey("webdav_password_cipher"))
+        assertTrue(!ConfigExport.isSecretKey("theme_2"))
+        assertTrue(!ConfigExport.isSecretKey("nhentai_username"))
+    }
 }
