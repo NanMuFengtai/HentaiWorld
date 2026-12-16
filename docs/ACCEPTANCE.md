@@ -3,10 +3,26 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-16 23:22（**1.0.228 已发布为 GitHub Latest**，用户 23:19 指示「你来发布」，码匠执行并回读核验）
+> 最后更新: 2026-12-17 00:12（线上 **1.0.228**；**1.0.232 候选已验「可发」、未发布**：分类页内容区横滑切源修复）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
 > 发行：GitHub **`v1.0.228`** 为 Latest、非草稿非预览（12-16 23:21 CST 发布，https://github.com/NanMuFengtai/ehviewer-pro-apk/releases/tag/v1.0.228 ），唯一附件 `HentaiWorld-1.0.228-10228.apk`（13,197,708 字节，GitHub digest 与下载回读 sha256 `d93ef41c3c4faa2260d4a0ff5f9fdfb7006b1f13625bc00a681ec60464808fdb` 一致，说明正文 `BUILD_TIME: 1797419163` / `COMMIT: 0abb19e`）。上一版为 `build-1797355333`（1.0.219 内容，`default.apk`）；上一正式 tag `v1.0.176`。发布方式：`gh release create v1.0.228 out\HentaiWorld-1.0.228-10228.apk --notes-file out\release-notes-1.0.228.md --target main --latest`。
+
+## 1.0.232 候选验收记录（12-17 凌晨 · 分类页内容区横滑切源修复；候选未发布）
+
+> 触发：用户 12-16 23:39 反馈「标签页不能左右滑动切换」；砖家要求修复、00:15 前报进展，暂不发布。
+> 改动（`6552d66`）：`CategoryPageScreen` 内容区由单页改为 `HorizontalPager`（首页六源顺序 E-Hentai→nhentai→hitomi→绅士漫画→哔咔→禁漫），`rememberPagerState`；顶栏/返回/标题/tab 行固定不跟屏滑；选中 tab 取 `pagerState.currentPage` 并在 tab 行滚到可见；点 tab 用 `animateScrollToPage`；每源内容页 `CategorySitePage` 独立 `LazyColumn` + VM 缓存数据与滚动位；切源不改 `Settings.contentSource`、不压返回栈；标签点击/竖滑不变。`docs/design/CATEGORY-PAGE.md` 已修订（原「内容区不横滑」作废）。app 单测 572 条 0 失败、`spotlessCheck` 绿。
+
+| 项 | 状态 | 实测 |
+|---|---|---|
+| 候选包 | 已验可发（未发布） | `out/HentaiWorld-1.0.232-10232.apk`：13,197,704 字节，sha256 `e8cf9ced677520256e6e6035cd6326f2aab3b98e5d328e93410dd46c1c54fa0e`，证书 `a35077ad…a7de`；arm64 `out/HentaiWorld-1.0.232-10232-arm64-v8a.apk`（10,567,094 字节，sha256 `b8e3abe5fd705f34f4aec8e89e7327df508fe8c630750b313f121838db95292a`）；BuildConfig `COMMIT_SHA=6552d66` / `COMMIT_TIME=1797436022` |
+| 1.0.228 失败对照（质检 5554 x86_64 模拟器） | ✅ 复现 | E-Hentai 分类页内容区横滑 3 次均不切源：标签上 `(838,566)→(150,566)`、空白左滑 `(1050,630)→(180,630)`、空白右滑 `(120,630)→(980,630)`；文本 md5 `436afd29…` 不变、无新请求；`228-fail-hswipe-ontag.png` 与对照图字节相同；竖滑正常（语言组移出、女性组出现）。证据 `out/qa228fail/SUMMARY-228-fail.md` |
+| 安装/数据（1.0.232，质检 5554） | ✅ | 1.0.228 覆盖安装 → 1.0.232 / 10232；`progress.json` MD5 `95d3dc80…`、`eh.db` MD5 `61468a22…` 前后一致，v27 行数 `16/0/15/6` 不变 |
+| 内容区横滑切源（核心） | ✅ | 标签起手左滑 `(838,566)→(130,566)` → nhentai（下划线变洋红）；空白右滑 `(150,1700)→(950,1700)` → 回 E-Hentai 且 md5/bounds 与起手一致。2 轮各 5 左+5 右：E-Hentai→nhentai→hitomi（空态页也可滑）→绅士漫画→哔咔→禁漫→…→E-Hentai，逐源 md5 与去程一致；顶栏「分类」bounds 恒 `(126,96)-(244,178)`、tab 行 y 恒 232..295（不跟屏滑）；选中 tab 同步可见（禁漫 `[947,232..1028,295]`、哔咔 `[782,232..863,295]`，tab 条自动滚出），下划线抽看正确 |
+| 各源保位/不重请求 | ✅ | E 站上滑 2 屏（md5 `6889eb…`）、nhentai 上滑 1 次（md5 `c543bc…`），切走到禁漫再滑回：两源 md5/bounds 完全一致，直接显示原位旧内容、无骨架闪烁；logcat 整轮无 `EhRequest|SourceSearch|api/v2|NhentaiApi|Category|catalog` 请求行（本包分类加载无专用 log，代理日志未取；E 站随机标签未换批佐证未重载）；第 2 轮 10 次横滑后仍一致 |
+| 竖滑/点按/详情返回 | ✅ | 标签上竖滑 `(838,566)→(838,160)` 只滚动不切源；点 tab 禁漫 `(987,263)`→禁漫、E-Hentai `(129,263)`→回 E 原位；E 站「黄前久美子」→ `f_search=character%3A"kumiko+oumae"` 首条 `(C103) [Renkyuu Ake (Sae)] Aisuru Kimochi no Tsutaekata … 23P` → 详情（Japanese / 80.84 MiB / 29 页）→ 返回结果 → 返回分类页原位；nhentai「blowjob」→ 首条 `番犬堕とし 73P` → 详情 `#706239`（40 页）→ 返回结果 → 返回分类页 md5 `c543bc…` 原位；分类页返回 1 次回内容页 |
+| 不改首页源/返回栈 | ✅ | 分类页滑到禁漫后返回 1 次：内容页仍是 E-Hentai 胶囊 + 主页栏目，列表与进入前一致、`topResumedActivity=MainActivity`；再按返回 1 次退出到桌面（`NexusLauncherActivity`）；hitomi 空态页左右双向滑均能切相邻源 |
+| 崩溃/未验 | ✅/⚠️ | 全程无 FATAL/OOM/ANR；**质检侧无拦截项，可发（暂不发布）**。未验：arm64 真机、哔咔/nhentai 登录态、深色主题下横滑（本轮浅色）、厂商告警复核。证据 `out/qa232/`（`SUMMARY-232.md`、`232-*.png`、`ui-*.txt`） |
 
 ## 1.0.219 上线与验证记录（12-16）
 
