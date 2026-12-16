@@ -75,7 +75,9 @@ fun AnimatedVisibilityScope.JmListScreen(
     query: String = "",
     /** 搜索页带过来的排序（mr/mv/mv_w/mv_m/mv_t/mp/tf），空串用默认。 */
     order: String = "",
-    vm: JmListViewModel = viewModel { JmListViewModel() },
+    /** 分类页带过来的分类（doujin/single/short/other…），空串用全部。 */
+    category: String = "",
+    vm: JmListViewModel = viewModel { JmListViewModel(category.ifBlank { JmApi.CATEGORY_ALL }) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
     val searchFieldState = rememberTextFieldState()

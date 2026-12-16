@@ -71,11 +71,14 @@ import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.AccountsScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
+import com.hippo.ehviewer.ui.destinations.PicacgListScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.main.SOURCE_PAGER_ORDER
 import com.hippo.ehviewer.ui.main.SiteAccent
 import com.hippo.ehviewer.ui.main.sourceLabelOf
+import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_CATEGORY
+import com.hippo.ehviewer.ui.screen.picacg.PicacgListArgs
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -206,10 +209,14 @@ fun AnimatedVisibilityScope.CategoryPageScreen(navigator: DestinationsNavigator)
 
 /** 点标签进该源结果页：禁漫走自己的列表页，其余五源走单源结果页（only=true）。 */
 private fun DestinationsNavigator.openCategoryTag(site: Int, query: String) {
-    if (site == Sites.JM) {
-        navigate(JmListScreenDestination(query = query))
-    } else {
-        navigate(
+    when (site) {
+        Sites.JM -> navigate(JmListScreenDestination(category = query))
+        Sites.PICACG -> navigate(
+            PicacgListScreenDestination(
+                args = PicacgListArgs(mode = PICACG_MODE_CATEGORY, category = query),
+            ),
+        )
+        else -> navigate(
             SourceResearchScreenDestination(
                 source = Sites.keyOf(site),
                 query = query,

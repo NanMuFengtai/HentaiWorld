@@ -9,9 +9,9 @@ import com.hippo.ehviewer.jm.JmApi
 import kotlinx.coroutines.launch
 
 /** 禁漫列表页状态：分类、排序、搜索、分页都在这里，跟着导航记录存活。 */
-class JmListViewModel : ViewModel() {
+class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel() {
 
-    var category by mutableStateOf(JmApi.CATEGORY_ALL)
+    var category by mutableStateOf(initialCategory)
         private set
 
     var order by mutableStateOf("mr")
