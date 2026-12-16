@@ -30,6 +30,8 @@ data class PicacgListArgs(
     val mode: String = PICACG_MODE_LATEST,
     val period: String = "today",
     val initialQuery: String = "",
+    /** 分类页点标签带过来的分类名（c= 参数）；空串时页面自己取服务端分类表第一项。 */
+    val category: String = "",
 )
 
 private const val TAG = "PicacgList"
@@ -74,7 +76,7 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
     var period by mutableStateOf(args.period)
         private set
 
-    var category by mutableStateOf("")
+    var category by mutableStateOf(args.category)
         private set
 
     var categories by mutableStateOf<List<String>>(emptyList())

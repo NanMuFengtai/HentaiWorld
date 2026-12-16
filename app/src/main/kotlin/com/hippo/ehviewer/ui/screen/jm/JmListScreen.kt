@@ -75,6 +75,8 @@ fun AnimatedVisibilityScope.JmListScreen(
     query: String = "",
     /** 搜索页带过来的排序（mr/mv/mv_w/mv_m/mv_t/mp/tf），空串用默认。 */
     order: String = "",
+    /** 分类页点标签带过来的分类（c= 参数，如 doujin / hanman / another_cosplay），空串用默认。 */
+    category: String = "",
     vm: JmListViewModel = viewModel { JmListViewModel() },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
@@ -95,11 +97,11 @@ fun AnimatedVisibilityScope.JmListScreen(
 
     DrawerHandle(!searchBarExpanded)
     // 搜索页/详情页带进来的关键词与排序：一次生效，别拆两次调用（reload 有 loading 闸门）
-    LaunchedEffect(query, order) {
+    LaunchedEffect(query, order, category) {
         JmAuth.load()
-        if (query.isNotBlank() || order.isNotBlank()) {
+        if (query.isNotBlank() || order.isNotBlank() || category.isNotBlank()) {
             searchFieldState.edit { replace(0, length, query) }
-            vm.applySearch(query, order)
+            vm.applySearch(query, order, category)
         } else {
             vm.ensureLoaded()
         }
