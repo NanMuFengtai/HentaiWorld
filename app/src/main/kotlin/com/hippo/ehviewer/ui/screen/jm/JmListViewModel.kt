@@ -97,9 +97,10 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
      * 别拆成两次调用：`reload()` 有 `if (loading) return` 的闸门，先 chooseOrder 再 search
      * 会被前一次请求挡掉，表现为「只在默认列表里，没搜」。
      */
-    fun applySearch(text: String, orderValue: String) {
+    fun applySearch(text: String, orderValue: String, categoryValue: String = "") {
         query = text.trim()
         if (orderValue.isNotBlank()) order = orderValue
+        if (categoryValue.isNotBlank()) category = categoryValue
         reload()
     }
 }

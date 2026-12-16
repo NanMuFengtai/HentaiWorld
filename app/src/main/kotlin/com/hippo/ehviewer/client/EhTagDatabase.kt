@@ -63,6 +63,35 @@ object EhTagDatabase : CoroutineScope {
     private val updateLock = Mutex()
     var initialized by mutableStateOf(false)
 
+    /** 标签库按前缀存（f/m/p/…），这里翻回 E 站搜索认的 namespace 名（female/male/parody/…）。 */
+    private val namespaceByPrefix: Map<String, String> = listOf(
+        TagNamespace.Artist,
+        TagNamespace.Character,
+        TagNamespace.Cosplayer,
+        TagNamespace.Female,
+        TagNamespace.Group,
+        TagNamespace.Language,
+        TagNamespace.Location,
+        TagNamespace.Male,
+        TagNamespace.Mixed,
+        TagNamespace.Other,
+        TagNamespace.Parody,
+        TagNamespace.Reclass,
+    ).mapNotNull { ns -> ns.prefix?.let { it to ns.value } }.toMap()
+
+    /**
+     * 分类页用的只读快照：namespace 名 →（原标签 → 中文名/提示）。
+     *
+     * 还没下载/初始化完返回 null（调用方回退到只给语言组，别当错误）。
+     */
+    fun snapshotByNamespace(): Map<String, Map<String, String>>? {
+        if (!initialized) return null
+        val groups = tagGroups
+        return groups.entries.mapNotNull { (prefix, tags) ->
+            namespaceByPrefix[prefix]?.let { it to tags }
+        }.toMap()
+    }
+
     fun getTranslation(prefix: String? = NAMESPACE_PREFIX, tag: String?): String? = tagGroups[prefix]?.get(tag)?.trim()?.ifEmpty { null }
 
     // Copied from https://github.com/EhTagTranslation/EhSyringe/blob/c0cf88da04081072492829673aca34380b14dae6/src/plugin/suggest.ts#L37

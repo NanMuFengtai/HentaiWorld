@@ -30,7 +30,7 @@ data class PicacgListArgs(
     val mode: String = PICACG_MODE_LATEST,
     val period: String = "today",
     val initialQuery: String = "",
-    /** 分类页点标签带过来的分类名（mode=PICACG_MODE_CATEGORY 时生效）。 */
+    /** 分类页点标签带过来的分类名（c= 参数）；空串时页面自己取服务端分类表第一项。 */
     val category: String = "",
 )
 

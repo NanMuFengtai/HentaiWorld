@@ -104,7 +104,24 @@ data class NhentaiListArgs(
     val mode: String = NhentaiApi.MODE_LATEST,
     val tagId: Long = 0,
     val tagName: String = "",
+    /** 分类页语言标签进来时直接带查询（如 `language:chinese`），列表按它搜；默认空串。 */
+    val initialQuery: String = "",
 )
+
+/** 分类页语言标签带进来的查询在标题栏显示成「语言 · 中文」，别把 `language:chinese` 甩给用户；其它查询原样。 */
+private fun nhentaiQueryTitle(query: String): String {
+    val trimmed = query.trim()
+    if (!trimmed.startsWith("language:")) return query
+    val tag = trimmed.removePrefix("language:").trim()
+    if (tag.contains(' ')) return query
+    val label = when (tag) {
+        "chinese" -> "中文"
+        "japanese" -> "日文"
+        "english" -> "英文"
+        else -> return query
+    }
+    return "语言 · $label"
+}
 
 @Destination<RootGraph>
 @Composable
@@ -173,7 +190,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
     }
 
     val title = when {
-        vm.activeQuery.isNotBlank() -> vm.activeQuery
+        vm.activeQuery.isNotBlank() -> nhentaiQueryTitle(vm.activeQuery)
         args.mode == NhentaiApi.MODE_POPULAR -> stringResource(R.string.nhentai_popular)
         args.mode == NhentaiApi.MODE_TAGGED && args.tagName.isNotBlank() -> args.tagName
         args.mode == NhentaiApi.MODE_FAVORITES -> stringResource(R.string.nhentai_favorites)

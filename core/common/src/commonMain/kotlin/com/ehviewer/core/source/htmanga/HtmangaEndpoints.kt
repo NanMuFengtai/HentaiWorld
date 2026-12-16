@@ -14,19 +14,23 @@ object HtmangaEndpoints {
     data class Category(val id: Int, val title: String)
 
     val categories: List<Category> = listOf(
+        // 分类页用到的三个父类（2026-12-16 实抓：cate-5/6/7 都能出列表；Pica 的韩漫 19/20/21 已 404）
+        Category(5, "同人誌"),
         Category(1, "同人誌·漢化"),
         Category(12, "同人誌·日語"),
         Category(16, "同人誌·English"),
+        Category(2, "CG畫集"),
+        Category(22, "3D漫畫"),
+        Category(3, "Cosplay"),
+        Category(6, "單行本"),
         Category(9, "單行本·漢化"),
         Category(13, "單行本·日語"),
         Category(17, "單行本·English"),
+        Category(7, "雜誌&短篇"),
         Category(10, "雜誌&短篇·漢化"),
         Category(14, "雜誌&短篇·日語"),
         Category(18, "雜誌&短篇·English"),
-        Category(2, "CG畫集"),
         Category(37, "AI圖集"),
-        Category(22, "3D漫畫"),
-        Category(3, "Cosplay"),
     )
 
     /** 分类名或 id 字符串 → 分类 id；认不出返回 null，不要把未知词静默当第一页。 */

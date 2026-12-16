@@ -30,7 +30,8 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
     var items by mutableStateOf<List<NhentaiApi.GalleryItem>>(emptyList())
         private set
 
-    var activeQuery by mutableStateOf("")
+    /** 分类页语言标签进来时直接带查询（`language:chinese`）；普通列表页为空串。 */
+    var activeQuery by mutableStateOf(args.initialQuery)
         private set
 
     var loading by mutableStateOf(false)

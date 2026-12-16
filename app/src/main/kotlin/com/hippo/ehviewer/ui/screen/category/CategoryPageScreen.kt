@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,25 +71,20 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.AccountsScreenDestination
-import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
-import com.hippo.ehviewer.ui.destinations.PicacgListScreenDestination
-import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.main.SOURCE_PAGER_ORDER
 import com.hippo.ehviewer.ui.main.SiteAccent
 import com.hippo.ehviewer.ui.main.sourceLabelOf
-import com.hippo.ehviewer.ui.screen.picacg.PICACG_MODE_CATEGORY
-import com.hippo.ehviewer.ui.screen.picacg.PicacgListArgs
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.delay
 
 /**
- * 分类页（用户 12-16 需求；皮匠 CATEGORY-PAGE §2）。
+ * 分类页（用户 12-16 需求；皮匠 CATEGORY-PAGE §2；数据来自渔夫的 [CategoryCatalogLoader]）。
  *
  * 独立页：顶栏返回 + 标题「分类」→ 六源 tab（默认当前源，可点选可横滑）→ 分组标题 + 标签自动换行。
- * 点标签进该源结果页；返回后同一源、同一滚动位置，已加载数据不重请求。
+ * 点标签经 [openCategoryTag] 进该源结果页；返回后同一源、同一滚动位置，已加载数据不重请求。
  */
 @Destination<RootGraph>
 @Composable
@@ -145,15 +141,8 @@ fun AnimatedVisibilityScope.CategoryPageScreen(navigator: DestinationsNavigator)
             val screenWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
             val maxTagWidth = (screenWidth - 32.dp).coerceAtMost(300.dp)
             when {
-                state == null -> CategoryLoading(Modifier.fillMaxSize().padding(padding))
-                state.phase == CategoryViewModel.Phase.Loading -> CategoryLoading(Modifier.fillMaxSize().padding(padding))
-                state.phase == CategoryViewModel.Phase.NeedsLogin -> CategoryMessage(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    title = "登录后才能看这个源的分类",
-                    hint = "登录后这里会列出该站的全部分组标签",
-                    action = "去登录",
-                    onAction = { navigator.navigate(AccountsScreenDestination) },
-                )
+                state == null || state.phase == CategoryViewModel.Phase.Loading ->
+                    CategoryLoading(Modifier.fillMaxSize().padding(padding))
                 state.phase == CategoryViewModel.Phase.Error -> CategoryMessage(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     title = "分类加载失败",
@@ -161,42 +150,44 @@ fun AnimatedVisibilityScope.CategoryPageScreen(navigator: DestinationsNavigator)
                     action = "重试",
                     onAction = { vm.load(selectedSite, force = true) },
                 )
-                state.data.groups.none { it.tags.isNotEmpty() } -> CategoryMessage(
+                state.catalog.groups.none { it.tags.isNotEmpty() } -> CategoryMessage(
                     modifier = Modifier.fillMaxSize().padding(padding),
-                    title = "这个源还没有分类",
-                    hint = "看看其他源，或去搜索找内容",
-                    action = null,
-                    onAction = {},
+                    title = if (state.catalog.requiresLogin) "登录后才能看这个源的分类" else "这个源还没有分类",
+                    hint = state.catalog.note ?: "看看其他源，或去搜索找内容",
+                    action = if (state.catalog.requiresLogin) "去登录" else null,
+                    onAction = { navigator.navigate(AccountsScreenDestination) },
                 )
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
                 ) {
-                    if (state.data.shortcuts.isNotEmpty()) {
-                        item(key = "shortcuts") {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            ) {
-                                state.data.shortcuts.forEach { shortcut ->
-                                    CategoryShortcutPill(shortcut.label) {
-                                        navigator.openCategoryTag(selectedSite, shortcut.query)
-                                    }
-                                }
-                            }
+                    if (state.catalog.requiresLogin) {
+                        item(key = "login-banner") {
+                            CategoryLoginBanner { navigator.navigate(AccountsScreenDestination) }
                         }
                     }
-                    state.data.groups.forEachIndexed { gi, group ->
+                    state.catalog.note?.let { note ->
+                        item(key = "note") {
+                            Text(
+                                text = note,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        }
+                    }
+                    val hasHeader = state.catalog.requiresLogin || state.catalog.note != null
+                    state.catalog.groups.forEachIndexed { gi, group ->
                         if (group.tags.isNotEmpty()) {
                             item(key = "g-$gi-${group.title}") {
                                 CategoryGroupBlock(
                                     group = group,
-                                    isFirst = gi == 0 && state.data.shortcuts.isEmpty(),
+                                    isFirst = gi == 0 && !hasHeader,
                                     maxTagWidth = maxTagWidth,
                                     dark = dark,
-                                    onTagClick = { tag -> navigator.openCategoryTag(selectedSite, tag.query) },
+                                    onTagClick = { tag -> navigator.openCategoryTag(tag) },
                                 )
                             }
                         }
@@ -204,25 +195,6 @@ fun AnimatedVisibilityScope.CategoryPageScreen(navigator: DestinationsNavigator)
                 }
             }
         }
-    }
-}
-
-/** 点标签进该源结果页：禁漫走自己的列表页，其余五源走单源结果页（only=true）。 */
-private fun DestinationsNavigator.openCategoryTag(site: Int, query: String) {
-    when (site) {
-        Sites.JM -> navigate(JmListScreenDestination(category = query))
-        Sites.PICACG -> navigate(
-            PicacgListScreenDestination(
-                args = PicacgListArgs(mode = PICACG_MODE_CATEGORY, category = query),
-            ),
-        )
-        else -> navigate(
-            SourceResearchScreenDestination(
-                source = Sites.keyOf(site),
-                query = query,
-                only = true,
-            ),
-        )
     }
 }
 
@@ -361,25 +333,26 @@ private fun CategoryTagChip(tag: CategoryTag, maxWidth: Dp, dark: Boolean, onCli
 }
 
 @Composable
-private fun CategoryShortcutPill(label: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val bg by animateColorAsState(
-        targetValue = if (pressed) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
-        animationSpec = tween(110),
-        label = "categoryShortcutBg",
-    )
+private fun CategoryLoginBanner(onLogin: () -> Unit) {
     Row(
         modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
-            .background(bg)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            text = "未登录：先显示常见分类，登录后以账号里的分类为准",
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onLogin) {
+            Text("去登录", fontSize = 13.sp)
+        }
     }
 }
 
