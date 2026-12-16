@@ -26,12 +26,19 @@ internal class NhentaiTokenVault(
     )
 
     private val lock = Any()
+
+    @Volatile
     private var loaded = false
 
+    @Volatile
     var accessToken: String = ""
         private set
+
+    @Volatile
     var refreshToken: String = ""
         private set
+
+    @Volatile
     var username: String = ""
         private set
 
