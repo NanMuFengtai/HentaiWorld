@@ -71,8 +71,10 @@ class ConfigExportTest {
             "nhentai_access_token" to "access-plain",
             "nhentai_refresh_token" to "refresh-plain",
             "nhentai_access_token_cipher" to "access-cipher",
+            "nhentai_refresh_token_cipher" to "refresh-cipher",
             "picacg_password_cipher" to "picacg-cipher",
             "webdav_password_cipher" to "webdav-cipher",
+            "some_site_cookie" to "cookie-value",
         )
 
         val text = ConfigExport.encode(values, exportedAt = 1L)
@@ -89,6 +91,7 @@ class ConfigExportTest {
               "theme_2":{"type":"int","value":2},
               "nhentai_access_token":{"type":"string","value":"old-plain-token"},
               "nhentai_refresh_token":{"type":"string","value":"old-refresh-token"},
+              "nhentai_access_token_cipher":{"type":"string","value":"old-access-cipher"},
               "webdav_password_cipher":{"type":"string","value":"old-cipher"}
             }}
         """.trimIndent()
@@ -103,9 +106,12 @@ class ConfigExportTest {
         assertTrue(ConfigExport.isSecretKey("nhentai_access_token"))
         assertTrue(ConfigExport.isSecretKey("nhentai_refresh_token"))
         assertTrue(ConfigExport.isSecretKey("nhentai_access_token_cipher"))
+        assertTrue(ConfigExport.isSecretKey("nhentai_refresh_token_cipher"))
         assertTrue(ConfigExport.isSecretKey("picacg_password_cipher"))
         assertTrue(ConfigExport.isSecretKey("webdav_password_cipher"))
+        assertTrue(ConfigExport.isSecretKey("some_site_cookie"))
         assertTrue(!ConfigExport.isSecretKey("theme_2"))
         assertTrue(!ConfigExport.isSecretKey("nhentai_username"))
+        assertTrue(!ConfigExport.isSecretKey("webdav_user"))
     }
 }

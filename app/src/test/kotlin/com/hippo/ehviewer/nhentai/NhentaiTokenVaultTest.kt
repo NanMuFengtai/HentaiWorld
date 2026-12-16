@@ -66,6 +66,71 @@ class NhentaiTokenVaultTest {
     }
 
     @Test
+    fun freshInstallSaveWritesCiphersOnlyThenColdLoadRestores() {
+        // 全新安装：盘上什么 token 键都没有，直接走新写入路径
+        val (vault, disk) = vault(NhentaiTokenVault.Stored())
+
+        vault.save("acc-new", "ref-new", "carol")
+
+        val saved = disk()
+        assertEquals("旧版明文键不该被写入", "", saved.legacyAccess)
+        assertEquals("旧版明文键不该被写入", "", saved.legacyRefresh)
+        assertEquals("enc:${NhentaiTokenVault.ALIAS_ACCESS}:acc-new", saved.accessCipher)
+        assertEquals("enc:${NhentaiTokenVault.ALIAS_REFRESH}:ref-new", saved.refreshCipher)
+        assertEquals("carol", saved.username)
+
+        // 冷启动只读密文：解出同样的 token，且没有旧明文可迁、不该写盘
+        var writes = 0
+        val cold = NhentaiTokenVault(
+            read = { saved },
+            write = { writes++ },
+            encrypt = encrypt,
+            decrypt = decrypt,
+        )
+        cold.ensureLoaded()
+        assertEquals("acc-new", cold.accessToken)
+        assertEquals("ref-new", cold.refreshToken)
+        assertEquals("carol", cold.username)
+        assertEquals("全新路径读取不该再写盘", 0, writes)
+    }
+
+    @Test
+    fun saveBeforeLoadKeepsExistingUsernameAndDropsPlaintext() {
+        // 没先 ensureLoaded 就直接 save（如冷启动后立刻走刷新）：旧明文要被清掉、用户名沿用盘上值
+        val (vault, disk) = vault(
+            NhentaiTokenVault.Stored(legacyAccess = "old-acc", legacyRefresh = "old-ref", username = "dave"),
+        )
+
+        vault.save("new-acc", "new-ref", null)
+
+        val saved = disk()
+        assertEquals("", saved.legacyAccess)
+        assertEquals("", saved.legacyRefresh)
+        assertEquals("enc:${NhentaiTokenVault.ALIAS_ACCESS}:new-acc", saved.accessCipher)
+        assertEquals("enc:${NhentaiTokenVault.ALIAS_REFRESH}:new-ref", saved.refreshCipher)
+        assertEquals("dave", saved.username)
+    }
+
+    @Test
+    fun savingBlankTokensClearsCiphers() {
+        val (vault, disk) = vault(
+            NhentaiTokenVault.Stored(
+                accessCipher = "enc:${NhentaiTokenVault.ALIAS_ACCESS}:a1",
+                refreshCipher = "enc:${NhentaiTokenVault.ALIAS_REFRESH}:r1",
+                username = "bob",
+            ),
+        )
+        vault.ensureLoaded()
+
+        vault.save("", "", null)
+
+        val saved = disk()
+        assertEquals("", saved.accessCipher)
+        assertEquals("", saved.refreshCipher)
+        assertEquals("bob", saved.username)
+    }
+
+    @Test
     fun cipherOnlySessionLoadsWithoutTouchingDisk() {
         val stored = NhentaiTokenVault.Stored(
             accessCipher = "enc:${NhentaiTokenVault.ALIAS_ACCESS}:a1",
