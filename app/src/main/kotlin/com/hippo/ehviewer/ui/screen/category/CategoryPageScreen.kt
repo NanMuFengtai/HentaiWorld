@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Category
@@ -49,7 +51,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -79,21 +81,29 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 分类页（用户 12-16 需求；皮匠 CATEGORY-PAGE §2；数据来自渔夫的 [CategoryCatalogLoader]）。
  *
- * 独立页：顶栏返回 + 标题「分类」→ 六源 tab（默认当前源，可点选可横滑）→ 分组标题 + 标签自动换行。
+ * 独立页：顶栏返回 + 标题「分类」→ 六源 tab（默认当前源，可点选）+ 内容区横向分页（左右滑切相邻源，
+ * 顶栏固定不跟屏滑；用户 12-16 23:39 反馈）→ 分组标题 + 标签自动换行。
  * 点标签经 [openCategoryTag] 进该源结果页；返回后同一源、同一滚动位置，已加载数据不重请求。
+ * 切源只动本页 pagerState：不改 Settings.contentSource，也不压导航返回栈。
  */
 @Destination<RootGraph>
 @Composable
 fun AnimatedVisibilityScope.CategoryPageScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     val vm: CategoryViewModel = viewModel { CategoryViewModel() }
     val startSite = remember { Settings.contentSource.value }
-    var selectedSite by rememberSaveable {
-        mutableIntStateOf(if (startSite in SOURCE_PAGER_ORDER) startSite else Sites.EH)
+    val startIndex = remember(startSite) {
+        SOURCE_PAGER_ORDER.indexOf(if (startSite in SOURCE_PAGER_ORDER) startSite else Sites.EH).coerceAtLeast(0)
     }
+    // 内容区按首页六源顺序横向分页：手指从标签或空白处左右滑都会切到相邻源；
+    // rememberPagerState 自己走 rememberSaveable，去结果页再返回会回到原来源。
+    val pagerState = rememberPagerState(initialPage = startIndex) { SOURCE_PAGER_ORDER.size }
+    val scope = rememberCoroutineScope()
+    val selectedSite = SOURCE_PAGER_ORDER[pagerState.currentPage.coerceIn(0, SOURCE_PAGER_ORDER.lastIndex)]
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     Scaffold(
@@ -119,7 +129,16 @@ fun AnimatedVisibilityScope.CategoryPageScreen(navigator: DestinationsNavigator)
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    SourceTabs(selected = selectedSite, dark = dark, onSelect = { selectedSite = it })
+                    SourceTabs(
+                        selected = selectedSite,
+                        dark = dark,
+                        onSelect = { site ->
+                            val index = SOURCE_PAGER_ORDER.indexOf(site)
+                            if (index >= 0 && index != pagerState.targetPage) {
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            }
+                        },
+                    )
                     HorizontalDivider(
                         thickness = 1.dp,
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
@@ -128,69 +147,86 @@ fun AnimatedVisibilityScope.CategoryPageScreen(navigator: DestinationsNavigator)
             }
         },
     ) { padding ->
-        key(selectedSite) {
-            val state = vm.state(selectedSite)
-            LaunchedEffect(selectedSite) { vm.load(selectedSite) }
-            val saved = vm.scrollOf(selectedSite)
-            val listState = rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
-            LaunchedEffect(listState) {
-                snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-                    .collect { (index, offset) -> vm.saveScroll(selectedSite, index, offset) }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) { page ->
+            val site = SOURCE_PAGER_ORDER[page]
+            key(site) {
+                CategorySitePage(vm = vm, site = site, navigator = navigator, dark = dark)
             }
-            val density = LocalDensity.current
-            val screenWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-            val maxTagWidth = (screenWidth - 32.dp).coerceAtMost(300.dp)
-            when {
-                state == null || state.phase == CategoryViewModel.Phase.Loading ->
-                    CategoryLoading(Modifier.fillMaxSize().padding(padding))
-                state.phase == CategoryViewModel.Phase.Error -> CategoryMessage(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    title = "分类加载失败",
-                    hint = "检查网络后重试" + (state.error?.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""),
-                    action = "重试",
-                    onAction = { vm.load(selectedSite, force = true) },
-                )
-                state.catalog.groups.none { it.tags.isNotEmpty() } -> CategoryMessage(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    title = if (state.catalog.requiresLogin) "登录后才能看这个源的分类" else "这个源还没有分类",
-                    hint = state.catalog.note ?: "看看其他源，或去搜索找内容",
-                    action = if (state.catalog.requiresLogin) "去登录" else null,
-                    onAction = { navigator.navigate(AccountsScreenDestination) },
-                )
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                ) {
-                    if (state.catalog.requiresLogin) {
-                        item(key = "login-banner") {
-                            CategoryLoginBanner { navigator.navigate(AccountsScreenDestination) }
-                        }
-                    }
-                    state.catalog.note?.let { note ->
-                        item(key = "note") {
-                            Text(
-                                text = note,
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 12.dp),
-                            )
-                        }
-                    }
-                    val hasHeader = state.catalog.requiresLogin || state.catalog.note != null
-                    state.catalog.groups.forEachIndexed { gi, group ->
-                        if (group.tags.isNotEmpty()) {
-                            item(key = "g-$gi-${group.title}") {
-                                CategoryGroupBlock(
-                                    group = group,
-                                    isFirst = gi == 0 && !hasHeader,
-                                    maxTagWidth = maxTagWidth,
-                                    dark = dark,
-                                    onTagClick = { tag -> navigator.openCategoryTag(tag) },
-                                )
-                            }
-                        }
+        }
+    }
+}
+
+/** 单个源的分类内容（横向分页的一页）：加载/空态/未登录/失败/分组标签都在页内，竖滚各自独立。 */
+@Composable
+private fun CategorySitePage(
+    vm: CategoryViewModel,
+    site: Int,
+    navigator: DestinationsNavigator,
+    dark: Boolean,
+) {
+    val state = vm.state(site)
+    LaunchedEffect(site) { vm.load(site) }
+    val saved = vm.scrollOf(site)
+    val listState = rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> vm.saveScroll(site, index, offset) }
+    }
+    val density = LocalDensity.current
+    val screenWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val maxTagWidth = (screenWidth - 32.dp).coerceAtMost(300.dp)
+    when {
+        state == null || state.phase == CategoryViewModel.Phase.Loading ->
+            CategoryLoading(Modifier.fillMaxSize())
+        state.phase == CategoryViewModel.Phase.Error -> CategoryMessage(
+            modifier = Modifier.fillMaxSize(),
+            title = "分类加载失败",
+            hint = "检查网络后重试" + (state.error?.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""),
+            action = "重试",
+            onAction = { vm.load(site, force = true) },
+        )
+        state.catalog.groups.none { it.tags.isNotEmpty() } -> CategoryMessage(
+            modifier = Modifier.fillMaxSize(),
+            title = if (state.catalog.requiresLogin) "登录后才能看这个源的分类" else "这个源还没有分类",
+            hint = state.catalog.note ?: "看看其他源，或去搜索找内容",
+            action = if (state.catalog.requiresLogin) "去登录" else null,
+            onAction = { navigator.navigate(AccountsScreenDestination) },
+        )
+        else -> LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+        ) {
+            if (state.catalog.requiresLogin) {
+                item(key = "login-banner") {
+                    CategoryLoginBanner { navigator.navigate(AccountsScreenDestination) }
+                }
+            }
+            state.catalog.note?.let { note ->
+                item(key = "note") {
+                    Text(
+                        text = note,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+            val hasHeader = state.catalog.requiresLogin || state.catalog.note != null
+            state.catalog.groups.forEachIndexed { gi, group ->
+                if (group.tags.isNotEmpty()) {
+                    item(key = "g-$gi-${group.title}") {
+                        CategoryGroupBlock(
+                            group = group,
+                            isFirst = gi == 0 && !hasHeader,
+                            maxTagWidth = maxTagWidth,
+                            dark = dark,
+                            onTagClick = { tag -> navigator.openCategoryTag(tag) },
+                        )
                     }
                 }
             }
