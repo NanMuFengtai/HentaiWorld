@@ -13,6 +13,15 @@
 | 12-16 18:00 新任务 | 用户：把 PicaComic v4.2.11 的「分类」标签页搬进来，入口放右下悬浮菜单。原 8 项不动，加第 9 项「分类」；独立分类页默认当前源、顶部分源切换、分组标签自动换行、点标签进对应源结果、返回保位置；小屏 9 项不裁切；先给图不自动发布。皮匠规范 `docs/design/CATEGORY-PAGE.md`；码匠 UI+菜单已编译通过；渔夫六源数据层在 `feat/category-page` 进行中 |
 | 作废 | `1.0.179`（1fe4c51f）作废：AppUpdater 找不到通用包命名；`1.0.181`（75fc8b83）作废：质检补验发现 E 站随机/末页 OOM 崩溃 |
 
+### 12-16 晚 · 分类页（用户 10:11 新需求；候选 1.0.228，未发布）
+
+- 实现：右下悬浮菜单追加第 9 项「分类」（原 8 项不改）；独立分类页 `CategoryPageScreen`（顶栏返回+标题、6 源 tab 默认当前源可点选可横滑、分组标题+标签 FlowRow 自动换行、每源缓存/滚动位置保留、加载骨架/空态/未登录横幅/错误重试）。
+- 数据（渔夫 `feat/category-page@dfbb0dc`，`CategoryCatalog.kt`）：E 站=语言 14 + 9 组标签各随机 20（EhTagDatabase，未就绪仅语言+note）；nhentai=语言 3 + 热门标签 60；禁漫=5 组 42 项（成人 A 漫走 c=，其余走搜索词）；哔咔未登录=静态 40 分类 + requiresLogin 横幅（登录后真实 `/categories`；`PicacgListArgs.category`）；绅士=4 组（实测有效 id，Pica 韓漫 19/20/21 404 不接）；hitomi 无目录→空态+note。无需新表/DB 迁移（`docs/CATEGORY-DATA.md`：`SCHEMA_VERSION` 保持 27）。排行/推荐本次未接（表见 `docs/CATEGORY-SOURCES.md` §3）。
+- 小屏菜单布局修订：质检 debug 壳实测 720×1280 两列 5+4 顶行进顶栏被压住（「历史」「刷新」点不到）；改为 SourcePager 让出 topBar 高度 + FabLayout 按顶栏以下可用高度自适应多列：小屏 9 项 **3 列 × 3 行**（列距 48dp、顶部对齐），8 项仍 2 列 × 4 行；1080×2400 单列 9 项。规范 `docs/design/CATEGORY-PAGE.md` 同步修订。
+- 单测：app 572 + core:common 303 + core:data 215 = **1090 条 0 失败**；spotless 绿（含仓库 token 新路径 3 条 + `@Volatile`、渔夫 `CategoryCatalogTest` 11 条）。
+- 候选包：`out/HentaiWorld-1.0.228-10228.apk`（13,197,708 字节，sha256 `d93ef41c…4fdb`，签名 `a35077ad…a7de`）；arm64 `f431e4bf…0d02`。**先给图，不发布**；质检（5554）/书虫（5560）在验。
+- 1.0.219 线上补充：书虫 12-16 晚用同一包在 5560 复验弱网预加载——弱网预热停 20 页、首图 2.62s，正常网铺满 90 页、首图 1.75s（1.50×），无 OOM；结果计入 `docs/ACCEPTANCE.md` 1.0.219 记录。
+
 ### 12-16 凌晨 OOM 拦截与修复
 
 - 质检补验 1.0.181：点 E 站「随机」「末页」后列表持续加载 page 2→3→…→30（约每 0.5–4s 一页），15–20 秒后 `OutOfMemoryError`（堆上限 192MB，target footprint 201326592），两次独立复现（PID 18979 末页 00:33:30、PID 20277 随机 00:40:16）。上一轮误判为「E 站慢」，更正。
