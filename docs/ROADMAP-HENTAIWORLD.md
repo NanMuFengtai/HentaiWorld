@@ -19,7 +19,8 @@
 - 数据（渔夫 `feat/category-page@dfbb0dc`，`CategoryCatalog.kt`）：E 站=语言 14 + 9 组标签各随机 20（EhTagDatabase，未就绪仅语言+note）；nhentai=语言 3 + 热门标签 60；禁漫=5 组 42 项（成人 A 漫走 c=，其余走搜索词）；哔咔未登录=静态 40 分类 + requiresLogin 横幅（登录后真实 `/categories`；`PicacgListArgs.category`）；绅士=4 组（实测有效 id，Pica 韓漫 19/20/21 404 不接）；hitomi 无目录→空态+note。无需新表/DB 迁移（`docs/CATEGORY-DATA.md`：`SCHEMA_VERSION` 保持 27）。排行/推荐本次未接（表见 `docs/CATEGORY-SOURCES.md` §3）。
 - 小屏菜单布局修订：质检 debug 壳实测 720×1280 两列 5+4 顶行进顶栏被压住（「历史」「刷新」点不到）；改为 SourcePager 让出 topBar 高度 + FabLayout 按顶栏以下可用高度自适应多列：小屏 9 项 **3 列 × 3 行**（列距 48dp、顶部对齐），8 项仍 2 列 × 4 行；1080×2400 单列 9 项。规范 `docs/design/CATEGORY-PAGE.md` 同步修订。
 - 单测：app 572 + core:common 303 + core:data 215 = **1090 条 0 失败**；spotless 绿（含仓库 token 新路径 3 条 + `@Volatile`、渔夫 `CategoryCatalogTest` 11 条）。
-- 候选包：`out/HentaiWorld-1.0.228-10228.apk`（13,197,708 字节，sha256 `d93ef41c…4fdb`，签名 `a35077ad…a7de`）；arm64 `f431e4bf…0d02`。**先给图，不发布**；质检（5554）/书虫（5560）在验。
+- 候选包：`out/HentaiWorld-1.0.228-10228.apk`（13,197,708 字节，sha256 `d93ef41c…4fdb`，签名 `a35077ad…a7de`）；arm64 `f431e4bf…0d02`。**质检 5554 结论「可发」**（小屏 3 列×3 行 9 项、分类页六源、点标签进结果+返回保位、原 8 项/随机/末页/跳页无 OOM、T1/S19/左缘均绿；`out/qa228/` + `out/qa-subtabs/20261216-195841/`）；书虫 5560 验 nhentai 标签/语言、E 站标签、禁漫分类→结果→详情→返回逐层与原位保留，全绿。**按用户/砖家确认前不自动发布**（先给图）。
+- 已知边界：`SourceResearchScreen` 从详情返回结果页会再请求一次（既有 `LaunchedEffect(Unit)` 行为，分类页自身/列表不重请求）；E 站冷门或改名标签可能 0 命中，页面显示 `Nothing here yet`+重试（如实空态）；哔咔未登录静态 40 分类，登录后真实分类及 E 站标签库首次未下载分支未验。
 - 1.0.219 线上补充：书虫 12-16 晚用同一包在 5560 复验弱网预加载——弱网预热停 20 页、首图 2.62s，正常网铺满 90 页、首图 1.75s（1.50×），无 OOM；结果计入 `docs/ACCEPTANCE.md` 1.0.219 记录。
 
 ### 12-16 凌晨 OOM 拦截与修复
