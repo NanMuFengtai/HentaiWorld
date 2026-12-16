@@ -180,18 +180,21 @@ fun FabLayout(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 with(secondaryFab) {
-                    // 皮匠 CATEGORY-PAGE §1.2：9 项时小屏单列放不下就切两列 5+4。
-                    // 右列贴主按钮轴放下标 0..4，左列放下标 5..8 并与右列顶部对齐；列距 48dp（40dp 钮 + 8dp 空隙）。
-                    val singleCapacity = (((availableHeight - 80.dp) / FabInterval).toInt() + 1).coerceAtLeast(1)
-                    val twoColumns = size > singleCapacity
-                    val rightCount = if (twoColumns) (size + 1) / 2 else size
+                    // 皮匠 CATEGORY-PAGE §1.2 + 12-16 质检小屏实测修订：
+                    // 调用方（SourcePager）已用 topBar 的 innerPadding 把顶栏让出来；按剩下的可用高度算
+                    // 一列最多放几行，放不下就等分多列（右列贴主按钮轴，其余列向左排，列距 48dp）。
+                    // 720×1280@420 实测：顶栏底 177dp，每列 4 行放得下、5 行会顶进顶栏，
+                    // 所以 9 项 = 3 列 × 3 行（右列 0..2 / 中列 3..5 / 左列 6..8），8 项仍是 2 列 × 4 行。
+                    val maxRows = (((availableHeight - 72.dp) / FabInterval).toInt()).coerceAtLeast(1)
+                    val columnCount = (size + maxRows - 1) / maxRows
+                    val rowsPerColumn = (size + columnCount - 1) / columnCount
                     val columnGap = with(density) { 48.dp.roundToPx() }
                     forEachIndexed { index, (imageVector, label, autoClose, onClick) ->
-                        val inRight = !twoColumns || index < rightCount
-                        val row = if (inRight) index else index - rightCount
-                        // 两列时左列与右列顶部对齐：都用右列的项数当顶边基准。
-                        val targetY = interval * (rightCount - row) + padding
-                        val targetX = if (inRight) 0 else -columnGap
+                        val columnFromRight = index / rowsPerColumn
+                        val row = index % rowsPerColumn
+                        // 各列顶部对齐：统一用 rowsPerColumn 当顶边基准（最后一列不足也顶对齐）。
+                        val targetY = interval * (rowsPerColumn - row) + padding
+                        val targetX = -columnFromRight * columnGap
                         SmallFloatingActionButton(
                             onClick = {
                                 // 回调必须在主线程：Toast/Dialog/ActivityResult 在无 Looper 线程上会直接抛异常。

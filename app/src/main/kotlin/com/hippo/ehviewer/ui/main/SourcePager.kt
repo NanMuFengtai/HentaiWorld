@@ -280,7 +280,9 @@ fun SourcePager(
                 // 本页操作（随机/刷新/跳页/末页）由当前列表页注册到 pageActions。
                 QuickMenu(
                     scope = scope,
-                    modifier = Modifier.align(Alignment.BottomEnd),
+                    // 顶栏（搜索条 + 源标签 + 二级栏目）下方才是菜单可用的高度：
+                    // 720×1280 小屏 9 项若从整屏底部往上排，5 行会顶进顶栏被压住、点不到（质检 12-16 实测）。
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(top = padding.calculateTopPadding()),
                     goItems = listOf(
                         QuickMenuItem(Icons.Default.History, stringResource(R.string.history)) {
                             navigator.navigate(HistoryScreenDestination)
