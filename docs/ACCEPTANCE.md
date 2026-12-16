@@ -3,12 +3,12 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-15 23:45 1.0.179 candidate (fab menu restored + two-column small screen + updater hardening), awaiting publish
+> 最后更新: 2026-12-16 08:00 收口（1.0.186 冻结候选：质检 186b 同包补测全绿，未发布；线上仍是 1.0.176）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
 > 发行：GitHub **`v1.0.176`** 为 Latest、非预览，附件 `HentaiWorld-1.0.176-10176.apk`，sha256 `d458be3f…64bdf`（通用包）；arm64 `06a70c02…5f8f9`。
 
-## 1.0.186 候选验收记录（12-16 凌晨 · 未发布 · 待质检正式包复验）
+## 1.0.186 候选验收记录（12-16 凌晨 · 冻结未发布 · 质检 5554 用同一正式包复验 186b 全绿）
 
 | 项 | 状态 | 实测 |
 |---|---|---|
