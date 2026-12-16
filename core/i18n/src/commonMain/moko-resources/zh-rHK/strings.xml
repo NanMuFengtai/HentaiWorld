@@ -528,4 +528,5 @@
     <string name="progress_start">開始閱讀</string>
     <string name="quick_random">隨機</string>
     <string name="quick_last">末頁</string>
+    <string name="category_page">分類</string>
 </resources>

@@ -180,18 +180,18 @@ fun FabLayout(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 with(secondaryFab) {
-                    // 单列放不下时自动改成多列：172 时只有 4 项，任何屏都放得下；
-                    // 现在有 8 项，小屏（如 720×1280@420dpi，约 487dp 高）一列会冲出屏幕顶部。
-                    // 按可用高度算每列最多几项，再均衡分列；列从左往右排，最后一列仍贴在主按钮正上方。
-                    val maxRows = ((availableHeight - 72.dp) / FabInterval).toInt().coerceAtLeast(1)
-                    val columnCount = (size + maxRows - 1) / maxRows
-                    val rowsPerColumn = (size + columnCount - 1) / columnCount
+                    // 皮匠 CATEGORY-PAGE §1.2：9 项时小屏单列放不下就切两列 5+4。
+                    // 右列贴主按钮轴放下标 0..4，左列放下标 5..8 并与右列顶部对齐；列距 48dp（40dp 钮 + 8dp 空隙）。
+                    val singleCapacity = (((availableHeight - 80.dp) / FabInterval).toInt() + 1).coerceAtLeast(1)
+                    val twoColumns = size > singleCapacity
+                    val rightCount = if (twoColumns) (size + 1) / 2 else size
+                    val columnGap = with(density) { 48.dp.roundToPx() }
                     forEachIndexed { index, (imageVector, label, autoClose, onClick) ->
-                        val column = index / rowsPerColumn
-                        val row = index % rowsPerColumn
-                        val rowsInColumn = minOf(rowsPerColumn, size - column * rowsPerColumn)
-                        val targetY = interval * (rowsInColumn - row) + padding
-                        val targetX = -(columnCount - 1 - column) * interval
+                        val inRight = !twoColumns || index < rightCount
+                        val row = if (inRight) index else index - rightCount
+                        // 两列时左列与右列顶部对齐：都用右列的项数当顶边基准。
+                        val targetY = interval * (rightCount - row) + padding
+                        val targetX = if (inRight) 0 else -columnGap
                         SmallFloatingActionButton(
                             onClick = {
                                 // 回调必须在主线程：Toast/Dialog/ActivityResult 在无 Looper 线程上会直接抛异常。

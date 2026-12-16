@@ -526,6 +526,7 @@
     <string name="progress_start">开始阅读</string>
     <string name="quick_random">随机</string>
     <string name="quick_last">末页</string>
+    <string name="category_page">分类</string>
     <string name="settings_eh_request_news">定时请求新闻页面</string>
     <string name="settings_eh_hide_hv_events">隐藏 HV 事件通知</string>
     <string name="copy_trans">复制翻译</string>

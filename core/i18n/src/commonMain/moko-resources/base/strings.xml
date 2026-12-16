@@ -542,6 +542,7 @@
     <string name="progress_start">Start reading</string>
     <string name="quick_random">Random</string>
     <string name="quick_last">Last page</string>
+    <string name="category_page">Categories</string>
     <string name="settings_eh_request_news">Timed request news page</string>
     <string name="settings_eh_hide_hv_events">Hide HV event Notifications</string>
     <string name="copy_trans">Copy translation</string>

@@ -34,6 +34,8 @@ fun QuickMenu(
     scope: CoroutineScope,
     goItems: List<QuickMenuItem>,
     pageItems: List<QuickMenuItem> = emptyList(),
+    /** 追加在「前往 + 本页」之后的入口（分类页第 9 项）：原 8 项下标与顺序不变。 */
+    extraItems: List<QuickMenuItem> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -45,7 +47,7 @@ fun QuickMenu(
                 onExpandChanged = { expanded = it },
                 autoCancel = true,
             ) {
-                (goItems + pageItems).forEach { item ->
+                (goItems + pageItems + extraItems).forEach { item ->
                     onClick(item.icon, item.label) { item.onClick() }
                 }
             }

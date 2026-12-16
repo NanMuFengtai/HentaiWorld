@@ -2,14 +2,15 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-16 08:00 收口 · 1.0.186 冻结已验证，未发布）
+## 0. 现状基线（12-16 18:00 开工 · 线上 1.0.219，分类页进行中）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | 仍是 **1.0.176**（GitHub Latest） |
-| 待发候选（冻结） | `out/HentaiWorld-1.0.186-10186.apk`（13,148,432 字节）sha256 `7039f954a78695dfd927f9711679de031f263f8c3644359babdc642fc4080cc1`；arm64 `17b18b98a85263818a75523536054bbe922b0ba07b7bd6a2b7fac334aac398f7`。**按砖家指示冻结、未发布、未外传**，等用户拍板 |
-| 代码 | `main` = `f01995a`（已推；功能提交 `4c1147f`）；`df7bd5a` 菜单恢复 + 自更新加固，`d9e8129` 小屏两列，`e5dcdd0` AppUpdater 附件匹配，`4c1147f` E 站分页 OOM 修复 |
-| 12-16 08:00 收口 | 质检 186b 同包补测全绿（八项/深浅色小屏截图/跳页 40 秒/向下跨页/回顶/T1/S19）；模拟器 5554/5560 已关，无 Gradle/Kotlin daemon 残留；发布说明草稿 `out/release-notes-1.0.186.md`；报毒厂商复核材料本地未提交 |
+| 线上版 | **1.0.219 集成版**：GitHub Latest `build-1797355333`（12-16 02:02 CST 发布，附件 `default.apk` 13,148,428 字节，sha256 `f954ae08c9ddccea24486ca04ead526e6c576b44999a22aa75cc0584bc06e7c2`，COMMIT `7035668`）。没有 `v1.0.219` 这个 tag/附件名；1.0.186 冻结后从未发布；1.0.179/1.0.181 作废 |
+| 代码 | `main` = `a1e0529`（已推）；已合入 `feat/pull-refresh-indicator`、`feat/net-preload`、`feat/picacg-favourite-real`、`feat/data-session-security`、`feat/source-audit`、`chore/qa-smoke`；`0d66ade` iOS commonMain 去 java.util.concurrent 兼容 |
+| 测试 | 基线全量单测 **558 条 0 失败**（12-16 18:01） |
+| 1.0.219 验收（质检 5554） | 哈希一致、覆盖 186 保数据；S21/S19/S05/S06/详情返回/T1/四入口绿；随机/末页/跳页只 1 条请求无 OOM；下拉刷新 639ms、语言搜索（E 站 `language:japanese`、nhentai `language:chinese`）绿；弱网预加载与 nhentai token 迁移本版未验 |
+| 12-16 18:00 新任务 | 用户：把 PicaComic v4.2.11 的「分类」标签页搬进来，入口放右下悬浮菜单。原 8 项不动，加第 9 项「分类」；独立分类页默认当前源、顶部分源切换、分组标签自动换行、点标签进对应源结果、返回保位置；小屏 9 项不裁切；先给图不自动发布。皮匠规范 `docs/design/CATEGORY-PAGE.md`；码匠 UI+菜单已编译通过；渔夫六源数据层在 `feat/category-page` 进行中 |
 | 作废 | `1.0.179`（1fe4c51f）作废：AppUpdater 找不到通用包命名；`1.0.181`（75fc8b83）作废：质检补验发现 E 站随机/末页 OOM 崩溃 |
 
 ### 12-16 凌晨 OOM 拦截与修复

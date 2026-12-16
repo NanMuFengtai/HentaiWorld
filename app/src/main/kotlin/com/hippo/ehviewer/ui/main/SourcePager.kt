@@ -30,6 +30,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
@@ -66,6 +67,7 @@ import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.ui.LocalNavDrawerState
+import com.hippo.ehviewer.ui.destinations.CategoryPageScreenDestination
 import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
 import com.hippo.ehviewer.ui.destinations.FavouritesScreenDestination
 import com.hippo.ehviewer.ui.destinations.HistoryScreenDestination
@@ -294,6 +296,11 @@ fun SourcePager(
                         },
                     ),
                     pageItems = pageActions.value,
+                    extraItems = listOf(
+                        QuickMenuItem(Icons.Default.Category, stringResource(R.string.category_page)) {
+                            navigator.navigate(CategoryPageScreenDestination)
+                        },
+                    ),
                 )
             }
         }
