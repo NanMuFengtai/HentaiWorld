@@ -65,8 +65,10 @@ import com.hippo.ehviewer.EhApplication.Companion.searchDatabase
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
+import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
 import com.hippo.ehviewer.ui.screen.research.SearchFilterOptions
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.ramcosta.composedestinations.annotation.Destination
@@ -90,6 +92,10 @@ import kotlinx.coroutines.withContext
 fun AnimatedVisibilityScope.SearchPageScreen(
     navigator: DestinationsNavigator,
     initialQuery: String = "",
+    /** 进来时预选的目标源（SiteKey 口径；空串＝「全部源」）。从禁漫列表的搜索条进来时带 jm。 */
+    initialTarget: String = "",
+    /** 进来时预选的排序（各源自己的值；空串＝默认）。列表页带当前排序进来，避免状态「回落」。 */
+    initialSort: String = "",
 ) = Screen(navigator) {
     // 导航必须在主线程：写库那步自己 withContext(IO)
     val scope = rememberCoroutineScope()
@@ -97,17 +103,21 @@ fun AnimatedVisibilityScope.SearchPageScreen(
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
 
-    var query by remember { mutableStateOf(initialQuery) }
-    var target by remember { mutableStateOf(SearchTarget.ALL) }
-    var sort by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf("") }
-    var categories by remember { mutableStateOf(setOf<String>()) }
-    var minStars by remember { mutableStateOf(0) }
-    var pagesFrom by remember { mutableStateOf("") }
-    var pagesTo by remember { mutableStateOf("") }
-    var includeDeleted by remember { mutableStateOf(false) }
+    val remembered = remember {
+        initialSearchPageState(initialQuery, initialTarget, initialSort, SearchPageMemory.last)
+    }
+    var query by remember { mutableStateOf(remembered.query) }
+    var target by remember { mutableStateOf(SearchTarget.fromSiteKey(remembered.targetSiteKey)) }
+    var sort by remember { mutableStateOf(remembered.sort) }
+    var language by remember { mutableStateOf(remembered.language) }
+    var categories by remember { mutableStateOf(remembered.categories) }
+    var minStars by remember { mutableStateOf(remembered.minStars) }
+    var pagesFrom by remember { mutableStateOf(remembered.pagesFrom) }
+    var pagesTo by remember { mutableStateOf(remembered.pagesTo) }
+    var includeDeleted by remember { mutableStateOf(remembered.includeDeleted) }
     var history by remember { mutableStateOf(emptyList<String>()) }
     var expandedHistory by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
 
     suspend fun reloadHistory() {
         history = withContext(Dispatchers.IO) { runCatching { dao.list(60) }.getOrDefault(emptyList()) }
@@ -133,41 +143,76 @@ fun AnimatedVisibilityScope.SearchPageScreen(
 
     fun submit(text: String = query) {
         val q = text.trim()
-        if (q.isEmpty()) return
+        if (q.isEmpty() || submitting) return
+        val site = target.siteKey
+        val route = resolveSearchSubmit(q, site, sort.ifBlank { "" }) ?: return
+        val state = SearchPageMemoryState(
+            query = q,
+            targetSiteKey = site,
+            sort = sort,
+            language = language,
+            categories = categories,
+            minStars = minStars,
+            pagesFrom = pagesFrom,
+            pagesTo = pagesTo,
+            includeDeleted = includeDeleted,
+        )
+        val sortValue = sort
+        val categoriesValue = categories.joinToString(",")
+        val languageValue = language
+        val minStarsValue = minStars
+        val pagesFromValue = pagesFrom.toIntOrNull() ?: 0
+        val pagesToValue = pagesTo.toIntOrNull() ?: 0
+        val includeDeletedValue = includeDeleted
         query = q
         focusManager.clearFocus()
+        submitting = true
         scope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    dao.deleteQuery(q)
-                    dao.insert(Search(System.currentTimeMillis(), q))
+            try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        dao.deleteQuery(q)
+                        dao.insert(Search(System.currentTimeMillis(), q))
+                    }
                 }
-            }
-            reloadHistory()
-            val site = target.siteKey
-            if (site == null) {
-                navigator.openUnifiedSearch(Sites.keyOf(Settings.contentSource.value), q)
-            } else if (site == SiteKey.JM) {
-                // 禁漫不在 ResearchSource 枚举里（那个枚举在 core，动它会牵 iOS），
-                // 单源搜索直接进它自己的列表页，查询词和排序都带过去。
-                navigator.navigate(
-                    JmListScreenDestination(query = q, order = sort.ifBlank { "" }),
-                )
-            } else {
-                navigator.navigate(
-                    SourceResearchScreenDestination(
-                        source = site,
-                        query = q,
-                        only = true,
-                        sort = sort,
-                        categories = categories.joinToString(","),
-                        language = language,
-                        minStars = minStars,
-                        pagesFrom = pagesFrom.toIntOrNull() ?: 0,
-                        pagesTo = pagesTo.toIntOrNull() ?: 0,
-                        includeDeleted = includeDeleted,
-                    ),
-                )
+                SearchPageMemory.last = state
+                // 搜索页退出返回栈：从结果/详情返回时直接回主页或列表页，不再落回旧的选源页；
+                // 下次点搜索栏时由 SearchPageMemory 回填这份搜索状态。
+                navigator.popBackStack()
+                when (route) {
+                    is SearchSubmitRoute.JmDetail -> navigator.navigate(
+                        JmDetailScreenDestination(JmDetailArgs(route.albumId)),
+                    )
+                    is SearchSubmitRoute.AllSources -> navigator.openUnifiedSearch(
+                        Sites.keyOf(Settings.contentSource.value),
+                        route.query,
+                    )
+                    is SearchSubmitRoute.JmList -> {
+                        // 禁漫不在 ResearchSource 枚举里（那个枚举在 core，动它会牵 iOS），
+                        // 单源关键词搜索直接进它自己的列表页，查询词和排序都带过去。
+                        navigator.navigate(
+                            JmListScreenDestination(query = route.query, order = route.order),
+                        )
+                    }
+                    is SearchSubmitRoute.SingleSource -> {
+                        navigator.navigate(
+                            SourceResearchScreenDestination(
+                                source = site.orEmpty(),
+                                query = route.query,
+                                only = true,
+                                sort = sortValue,
+                                categories = categoriesValue,
+                                language = languageValue,
+                                minStars = minStarsValue,
+                                pagesFrom = pagesFromValue,
+                                pagesTo = pagesToValue,
+                                includeDeleted = includeDeletedValue,
+                            ),
+                        )
+                    }
+                }
+            } finally {
+                submitting = false
             }
         }
     }
@@ -495,4 +540,10 @@ private enum class SearchTarget(val label: String, val siteKey: String?) {
     HTMANGA("绅士漫画", SiteKey.HTMANGA),
     PICACG("哔咔", SiteKey.PICACG),
     JM("禁漫", SiteKey.JM),
+    ;
+
+    companion object {
+        /** 列表页带进来的 SiteKey → 目标；认不出来退回「全部源」。 */
+        fun fromSiteKey(siteKey: String?): SearchTarget = entries.firstOrNull { it.siteKey != null && it.siteKey == siteKey } ?: ALL
+    }
 }

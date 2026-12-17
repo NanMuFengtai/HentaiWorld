@@ -8,6 +8,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ehviewer.core.source.search.QueryMapping
 import com.ehviewer.core.util.withIOContext
+import com.hippo.ehviewer.jm.JmApi
+import com.hippo.ehviewer.jm.JmSearchCode
+import com.hippo.ehviewer.jm.toAlbumItem
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -211,6 +214,17 @@ class SourceResearchViewModel(
         jmJob?.cancel()
         jmJob = viewModelScope.launch {
             try {
+                if (reset) {
+                    resolveJmAlbumByCode()?.let { item ->
+                        jm.items = listOf(item)
+                        jm.page = 1
+                        jm.hasMore = false
+                        jm.loaded = true
+                        jm.timedOut = false
+                        AppLog.i(TAG, "jm album id=${item.albumId} resolved name=${item.name.take(40)}")
+                        return@launch
+                    }
+                }
                 val result = withIOContext {
                     com.hippo.ehviewer.jm.JmApi.list(
                         page = page,
@@ -244,6 +258,26 @@ class SourceResearchViewModel(
                 jm.loading = false
             }
         }
+    }
+
+    /**
+     * 「全部源」里搜编号时禁漫这一段先按专辑 id 查详情，查到就出这一张卡。
+     *
+     * 查不到（专辑不存在 / 接口失败）返回 null，由调用方回退普通关键词搜索——
+     * 纯数字不一定是禁漫编号，不能因为查不到专辑就直接判「没找到」。
+     */
+    private suspend fun resolveJmAlbumByCode(): JmApi.AlbumItem? {
+        val albumId = JmSearchCode.albumIdForUnifiedSearch(query) ?: return null
+        val album = try {
+            withIOContext { JmApi.album(albumId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLog.w(TAG, "jm album $albumId lookup failed: ${e.message}")
+            return null
+        }
+        val item = album.toAlbumItem()
+        return item.takeIf { it.albumId == albumId && !JmApi.run { it.isPlaceholder() } }
     }
 
     fun showSingle(source: ResearchSource = current) {
