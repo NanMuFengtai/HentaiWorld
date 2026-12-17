@@ -2,18 +2,26 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-17 19:52 · 线上 **1.0.242** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
+## 0. 现状基线（12-18 01:25 · 线上 **1.0.247** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.242**（旧群遗留修复）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.242`（12-17 19:41 CST 发布，附件 `HentaiWorld-1.0.242-10242.apk` 13,214,088 字节，sha256 `046e21fac463f1d54a3e57bd7c226381b4006f7d9d5533dff0b1b7fed6a5b2b5`，`BUILD_TIME: 1797505486`、`COMMIT: c885581`；digest/下载重算一致，notes `out/release-notes-1.0.242.md`）。上一版 `v1.0.236`（双仓同步，旧仓冻结在它，sha256 `8175d915…f3436d`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 无 v1.0.242 |
-| 代码 | `main` = `c885581`（已推新仓）+ 本次 docs；1.0.242 构建对应 `c885581`（合并 c7e1e98+0c930f0+2727ca8）；1.0.236 对应 `8499b8f`；旧群修复分支已合入（`feat/hentaiworld-htmanga-legacy`、`feat/hentaiworld-jm-search`） |
-| 测试 | 合并后全量：app **604** 条 + core:common **310** 条 单测 0 失败（12-17 19:40）；1.0.236 时 588/588 + spotless 强制重跑通过；历史全量 1090（12-17 08:00）；发布记录 |
+| 线上版 | **1.0.247**（UI 展示层优化 #18–#21）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.247`（12-18 01:03 CST 发布，附件 `HentaiWorld-1.0.247-10247.apk` 13,214,876 字节，sha256 `504bf8b8cb4bfa55526382b3c3de0087dc69276188820eaa9e0262921683adab`，`BUILD_TIME: 1797524031`、`COMMIT: 1d5d00b`；digest/下载重算一致，notes `out/release-notes-1.0.247.md`）。上一版 `v1.0.242`（sha256 `046e21fa…b2b5`，`COMMIT: c885581`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236` |
+| 代码 | `main` = `1d5d00b`（已推新仓）；1.0.247 由 `844b40d`（UX-AUDIT）+ `feat/hentaiworld-ui-polish`（`6228e72`+`b2c04eb`）合并；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
+| 测试 | app **615** 单测（含 `ReleaseNotesMarkdownTest` 11）0 失败 + `spotlessCheck` 通过（12-18 00:0x）；1.0.242 时合并全量 app 604 + core:common 310；1.0.236 时 588/588 + spotless 强制重跑；历史全量 1090（12-17 08:00）；发布记录 |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
 | 08:00 收口（12-17） | 全量单测 app 572 + core:common 303 + core:data 215 = **1090 条 0 失败**、`spotlessCheck` 绿；1.0.232 正式签名候选在 `out\`（通用包 13,197,704 字节 sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`），发布前未动；5554/5560 模拟器已关、Gradle/Kotlin daemon 已停；今晚分支 `feat/category-page`、`feat/category-data` 已合 main `8d564e1`；远端未合仅历史旧支 chore/doc-source-subtabs、docs/ios-gap-20261215、feat/hitomi-source、feat/reader-pager-check、feat/search-all-sources。**09:11 用户指示「发布，以后做好就发」后已发布为 v1.0.232 Latest**（见上）；**新约定：验证通过即发布，不再逐次等确认** |
 | 作废 | `1.0.179`（1fe4c51f）作废：AppUpdater 找不到通用包命名；`1.0.181`（75fc8b83）作废：质检补验发现 E 站随机/末页 OOM 崩溃 |
+
+### 12-17 深夜–12-18 凌晨 · UI 展示层 #18–#21（1.0.247 已发布）
+
+- **背景**：用户 12-17 晚让皮匠再审 UI；皮匠 5 条（#18 更新说明原样 Markdown / #19 全源结果页 chip 缺禁漫等 / #20 下载空态 / #21 搜索栏占位 / #22 设置分组），#22 标「需所有者确认」本轮不做；领航把 `D:\dev\HentaiWorld` 与 main worktree 对调（旧分支保存 `D:\dev\HentaiWorld-legacy`）。
+- **实现**：码匠分支 `feat/hentaiworld-ui-polish`（`6228e72` + 巡检意见修正 `b2c04eb`，15 文件 +669/−51）——`ReleaseNotesMarkdown.kt` 共用渲染 + 11 条单测；全源结果页 7 枚全名 chip（禁漫可筛）、副标题「六个源一起搜，按源分段」、通用不支持提示、`RetryButton` 三处 ≥48dp 加载禁用；下载空态三段文案 +「去首页」（常规与离线起点返回栈都修）+ base/zh-rCN/zh-rTW/zh-rHK；SourcePager/SearchPage 共用 `search_placeholder`（搜索/链接/ID）。巡检初审需修改（离线起点返回栈等）→ 修正 → 增量复审可合并。
+- **验收与发布**：合并 main `1d5d00b`（commit 数 247）；质检 `qa-1.0.247` 升级数据/三项 UI 真机判据/回归 PASS、可发；12-18 01:03 CST 发 `v1.0.247` 只到新仓（回读 Latest/tag→1d5d00b/digest/下载重算一致，旧仓仍 1.0.236）；`qa-markdown-1.0.247` 实测 1.0.242→1.0.247 更新下载安装全链路 PASS；1.0.247 渲染器用临时自定义仓辅助实测 PASS（标题/粗体/列表/行内代码，测后恢复）；#18 真实 1.0.247 说明渲染与关于页弹窗需下一版/无法触发 → NOT TESTED 顺延；链接语法 `[文字](URL)` 未支持（原文）。
+- **证据/文档**：`docs/design/UX-AUDIT.md` §6、`docs/ACCEPTANCE.md` 1.0.247 节、`out/qa-1.0.247/`、`out/qa-markdown-1.0.247/`、`out/release-notes-1.0.247.md`、`out/verify-1.0.247/`。
+- **遗留/待定**：更新检查 403（GitHub 匿名 60/h/IP）治理待所有者确认（建议新仓优先、失败回退旧仓、403 文案）；#22 设置分组/合并更新入口待所有者确认；其它语种补译；合集卡片 0P；既有 reload 竞态、SearchPage 双弹低风险、hitomi/picacg 列表去重风险等已记在 ACCEPTANCE 1.0.242 节。
 
 ### 12-17 晚 · 仓库迁移过渡与旧群遗留
 
