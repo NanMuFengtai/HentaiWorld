@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.openBrowser
 import com.hippo.ehviewer.ui.tools.DialogState
+import com.hippo.ehviewer.ui.tools.ReleaseNotes
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.update.Updater
 import com.hippo.ehviewer.updater.AppUpdater
@@ -115,7 +117,7 @@ suspend fun showNewVersion(release: Release) {
                 Text(text = stringResource(R.string.ci_snapshot_download_hint))
                 Spacer(modifier = Modifier.height(16.dp))
             }
-            Text(text = release.changelog)
+            ReleaseNotes(text = release.changelog, modifier = Modifier.fillMaxWidth())
         }
     }
     if (Settings.backupBeforeUpdate.value) {

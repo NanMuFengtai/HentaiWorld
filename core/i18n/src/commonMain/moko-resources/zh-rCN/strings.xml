@@ -214,7 +214,9 @@
     <string name="go_to">跳页</string>
     <!-- Download -->
     <string name="scene_download_title">下载 - %s</string>
-    <string name="no_download_info">这里是下载项目</string>
+    <string name="no_download_title">还没有下载</string>
+    <string name="no_download_info">在作品详情页点「下载」，进度会显示在这里。</string>
+    <string name="no_download_action_home">去首页</string>
     <string name="download_state_none">未启动</string>
     <string name="download_state_paused">已暂停</string>
     <string name="download_state_wait">等待中</string>
@@ -438,6 +440,7 @@
     <string name="cloud_favorites">云端收藏</string>
     <string name="local_favorites">本地收藏</string>
     <string name="search_bar_hint">搜索 %s</string>
+    <string name="search_placeholder">搜索 / 链接 / ID</string>
     <string name="favorites_title">%s</string>
     <string name="favorites_title_2">%1$s - %2$s</string>
     <string name="delete_favorites_dialog_title">删除收藏</string>

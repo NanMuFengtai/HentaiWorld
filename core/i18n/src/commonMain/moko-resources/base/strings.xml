@@ -231,7 +231,9 @@
     <string name="go_to">Go to</string>
     <!-- Download -->
     <string name="scene_download_title">Download - %s</string>
-    <string name="no_download_info">Download items will be shown here</string>
+    <string name="no_download_title">No downloads yet</string>
+    <string name="no_download_info">Tap Download on a work's page and its progress will show up here.</string>
+    <string name="no_download_action_home">Go to Home</string>
     <string name="download_state_none">Idle</string>
     <string name="download_state_paused">Paused</string>
     <string name="download_state_wait">Waiting</string>
@@ -459,6 +461,7 @@
     <string name="cloud_favorites">Cloud Favorites</string>
     <string name="local_favorites">Local Favorites</string>
     <string name="search_bar_hint">Search %s</string>
+    <string name="search_placeholder">Search / link / ID</string>
     <string name="favorites_title">%s</string>
     <string name="favorites_title_2">%1$s - %2$s</string>
     <string name="delete_favorites_dialog_title">Delete from favorites</string>

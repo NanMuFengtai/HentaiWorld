@@ -3,6 +3,7 @@ package com.hippo.ehviewer.ui.screen.research
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -75,6 +77,7 @@ import com.hippo.ehviewer.ui.screen.htmanga.HtmangaDetailArgs
 import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
 import com.hippo.ehviewer.ui.screen.nhentai.NhentaiDetailArgs
 import com.hippo.ehviewer.ui.screen.picacg.PicacgImage
+import com.hippo.ehviewer.ui.tools.RetryButton
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -161,14 +164,23 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
             TopAppBar(
                 title = {
                     Column {
+                        val currentName = when {
+                            vm.showAll -> "全部源"
+                            vm.showJmOnly -> "禁漫"
+                            else -> current.displayName
+                        }
                         Text(
-                            text = "搜「$query」· ${if (vm.showAll) "全部源" else current.displayName}",
+                            text = "搜「$query」· $currentName",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = if (vm.showAll) "五个源一起搜，按源分段" else "换源重搜，结果不混排",
+                            text = when {
+                                vm.showAll -> "${ResearchSource.entries.size + 1} 个源一起搜，按源分段"
+                                vm.showJmOnly -> "只看禁漫，结果不混排"
+                                else -> "换源重搜，结果不混排"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -186,8 +198,10 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
         Column(modifier = Modifier.padding(contentPadding).fillMaxSize()) {
             SourceResearchChips(
                 allSelected = vm.showAll,
+                jmSelected = vm.showJmOnly,
                 current = current,
                 onSelect = vm::switchTo,
+                onSelectJm = vm::switchToJm,
                 onSelectAll = { vm.loadAll() },
             )
 
@@ -197,6 +211,10 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                     onOpen = { open(navigator, it) },
                     onOpenJm = { id -> navigator.navigate(JmDetailScreenDestination(JmDetailArgs(id))) },
                 )
+                return@Column
+            }
+            if (vm.showJmOnly) {
+                JmOnlyGrid(vm = vm, onOpenJm = { id -> navigator.navigate(JmDetailScreenDestination(JmDetailArgs(id))) })
                 return@Column
             }
 
@@ -230,7 +248,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "上面切到 E / H 再试",
+                            text = "换到支持这条查询的源再试",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -245,14 +263,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                             color = MaterialTheme.colorScheme.error,
                         )
                         Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "重试",
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { vm.retry() }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        RetryButton(onClick = { vm.retry() }, enabled = !state.loading)
                     }
                 }
                 state.items.isEmpty() && state.loaded -> Centered {
@@ -298,26 +309,145 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
 @Composable
 private fun SourceResearchChips(
     allSelected: Boolean,
+    jmSelected: Boolean,
     current: ResearchSource,
     onSelect: (ResearchSource) -> Unit,
+    onSelectJm: () -> Unit,
     onSelectAll: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilterChip(
             selected = allSelected,
             onClick = onSelectAll,
-            label = { Text(text = "全部") },
+            label = { Text(text = "全部源") },
         )
         ResearchSource.entries.forEach { source ->
             FilterChip(
-                selected = !allSelected && source == current,
+                selected = !allSelected && !jmSelected && source == current,
                 onClick = { onSelect(source) },
-                label = { Text(text = source.label) },
+                label = { Text(text = source.displayName) },
             )
+        }
+        FilterChip(
+            selected = jmSelected,
+            onClick = onSelectJm,
+            label = { Text(text = "禁漫") },
+        )
+    }
+}
+
+/**
+ * 「只看禁漫」：顶栏筛选点禁漫后只显示这一段，翻页/重试都走禁漫自己的状态。
+ */
+@Composable
+private fun JmOnlyGrid(
+    vm: SourceResearchViewModel,
+    onOpenJm: (Long) -> Unit,
+) {
+    val jm = vm.jm
+    val marks = rememberLocalMarks(
+        buildList {
+            jm.items.forEach { album ->
+                LocalMirror.keyOf(SiteKey.JM, album.albumId.toString())?.let(::add)
+            }
+        },
+    )
+    fun markOf(id: String): LocalMirrorState = LocalMirror.keyOf(SiteKey.JM, id)?.let { marks[it] } ?: LocalMirrorState()
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(gridState, vm) {
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .distinctUntilChanged()
+            .collect { last ->
+                if (last >= 0 && last >= jm.items.size - 6) vm.loadMoreJm()
+            }
+    }
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Fixed(3),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "jm-only-header") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(text = "禁漫", style = MaterialTheme.typography.titleSmall)
+                val hint = when {
+                    jm.error != null -> "失败"
+                    jm.loading -> "搜索中…"
+                    jm.loaded && jm.items.isEmpty() -> "没找到"
+                    else -> "${jm.items.size} 条"
+                }
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (jm.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                if (jm.error != null) {
+                    RetryButton(onClick = { vm.loadJm() }, enabled = !jm.loading)
+                }
+            }
+        }
+        if (jm.items.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "jm-only-empty") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    when {
+                        jm.loading -> CircularProgressIndicator()
+                        jm.error != null -> {
+                            Text(
+                                text = jm.error.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        jm.loaded -> Text(
+                            text = "禁漫里没找到「${vm.query}」",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        items(jm.items, key = { "jm-${it.albumId}" }) { item ->
+            JmResearchCard(item, markOf(item.albumId.toString())) { onOpenJm(item.albumId) }
+        }
+        if (jm.items.isNotEmpty()) {
+            if (jm.loading) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "loading-jm-only") {
+                    Box(Modifier.fillMaxWidth().padding(6.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                    }
+                }
+            } else if (jm.error == null && jm.hasMore && jm.items.size >= AUTO_PAGE_LIMIT) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "more-jm-only") {
+                    Text(
+                        text = "继续加载 禁漫（已 ${jm.items.size} 条）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable { vm.loadMoreJm() }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -446,15 +576,7 @@ private fun AllSourcesGrid(
                     )
                     Spacer(Modifier.weight(1f))
                     if (jm.error != null) {
-                        Text(
-                            text = "重试",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { vm.loadJm() }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
+                        RetryButton(onClick = { vm.loadJm() }, enabled = !jm.loading)
                     }
                 }
             }
@@ -618,15 +740,7 @@ private fun SourceSectionHeader(source: ResearchSource, state: SourceListState, 
         )
         Spacer(Modifier.weight(1f))
         if (failed) {
-            Text(
-                text = "重试",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(onClick = onRetry)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+            RetryButton(onClick = onRetry, enabled = !state.loading)
         }
     }
 }
