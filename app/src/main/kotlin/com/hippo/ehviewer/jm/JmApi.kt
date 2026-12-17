@@ -466,3 +466,16 @@ object JmApi {
         return CommentPage(list, total)
     }
 }
+
+/**
+ * 把详情接口的专辑压成列表卡片。
+ *
+ * 给「全部源」结果里按编号命中禁漫时用：只有一张卡也要有标题、作者和封面 id。
+ * 分类没有出现在详情接口里，留默认值，不编造。
+ */
+fun JmApi.Album.toAlbumItem(): JmApi.AlbumItem = JmApi.AlbumItem(
+    id = id,
+    name = name,
+    author = authorText,
+    image = images.firstOrNull().orEmpty(),
+)

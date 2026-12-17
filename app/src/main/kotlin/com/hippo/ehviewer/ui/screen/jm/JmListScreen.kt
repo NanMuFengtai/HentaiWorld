@@ -21,17 +21,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.twotone.ArrowDropDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +36,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -60,9 +55,10 @@ import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
+import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
 import com.hippo.ehviewer.ui.main.SourceTabStrip
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
-import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
+import com.hippo.ehviewer.ui.screen.jmListSearchPrefill
 import com.hippo.ehviewer.ui.tools.rememberPullRefresh
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -80,8 +76,6 @@ fun AnimatedVisibilityScope.JmListScreen(
     vm: JmListViewModel = viewModel { JmListViewModel(category.ifBlank { JmApi.CATEGORY_ALL }) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
-    val searchFieldState = rememberTextFieldState()
-    var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var orderMenuOpen by remember { mutableStateOf(false) }
 
     // 顶部收不收只看列表滚到哪：离开列表顶部超过一屏的 1/6 就收起，回到顶部附近就露出。
@@ -95,12 +89,11 @@ fun AnimatedVisibilityScope.JmListScreen(
     // PullToRefreshBox 会因此吞掉竖向手势（连上滑都不响应）。
     val pullRefresh = rememberPullRefresh(isLoading = { vm.loading }, onRefresh = { vm.reload() })
 
-    DrawerHandle(!searchBarExpanded)
+    DrawerHandle(true)
     // 搜索页/详情页带进来的关键词与排序：一次生效，别拆两次调用（reload 有 loading 闸门）
     LaunchedEffect(query, order, category) {
         JmAuth.load()
         if (query.isNotBlank() || order.isNotBlank() || category.isNotBlank()) {
-            searchFieldState.edit { replace(0, length, query) }
             vm.applySearch(query, order, category)
         } else {
             vm.ensureLoaded()
@@ -115,32 +108,30 @@ fun AnimatedVisibilityScope.JmListScreen(
     }
 
     SearchBarScreen(
-        onApplySearch = { text ->
-            // 「1233797」「JM1233797」这种直接当 JM 码跳到本子详情，其余按关键词搜
-            val jmId = parseJmCode(text)
-            if (jmId != null) {
-                navigator.navigate(JmDetailScreenDestination(JmDetailArgs(jmId)))
-            } else {
-                // 禁漫也进「全部源」结果页（它那段由 JmSearchState 单独取）
-                navigator.openUnifiedSearch(SiteKey.JM, text)
-            }
-        },
-        expanded = searchBarExpanded,
-        onExpandedChange = { searchBarExpanded = it },
-        title = stringResource(R.string.jm_site),
+        // 顶栏只当入口：点它进独立搜索页（带当前查询/目标禁漫/当前排序），
+        // 不再原地展开旧搜索栏（旧栏会把一套源标签和旧建议样式翻出来，用户 12-17 报的）。
+        onApplySearch = {},
+        expanded = false,
+        onExpandedChange = {},
+        title = vm.query.takeIf { it.isNotBlank() }?.let { "${stringResource(R.string.jm_site)} · $it" }
+            ?: stringResource(R.string.jm_site),
         searchFieldHint = stringResource(R.string.jm_search_hint),
-        searchFieldState = searchFieldState,
         searchBarOffsetY = { if (headerHidden) -600 else 0 },
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
         topStrip = { SourceTabStrip() },
-        // 折叠态不留按钮；刷新挪到展开态。
-        trailingIcon = {},
-        expandedTrailing = {
-            IconButton(onClick = { vm.reload() }) {
-                Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新")
-            }
+        onOpenSearchPage = {
+            val prefill = jmListSearchPrefill(vm.query, vm.order)
+            navigator.navigate(
+                SearchPageScreenDestination(
+                    initialQuery = prefill.query,
+                    initialTarget = prefill.targetSiteKey.orEmpty(),
+                    initialSort = prefill.sort,
+                ),
+            )
         },
+        // 折叠态不留按钮；下拉刷新走列表。
+        trailingIcon = {},
     ) { contentPadding ->
         Column(
             modifier = Modifier
@@ -247,11 +238,6 @@ fun AnimatedVisibilityScope.JmListScreen(
         }
     }
 }
-
-/** 「1233797」「JM1233797」「jm 1233797」都算 JM 码；返回 null 表示不是码，走普通搜索。 */
-private val JM_CODE_REGEX = Regex("(?i)^(?:jm)?\\s*0*(\\d{1,9})$")
-
-internal fun parseJmCode(text: String): Long? = JM_CODE_REGEX.matchEntire(text.trim())?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }
 
 @Composable
 private fun Centered(content: @Composable () -> Unit) {
