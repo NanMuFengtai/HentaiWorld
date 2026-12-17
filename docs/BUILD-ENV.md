@@ -215,7 +215,7 @@ java  -version    # 期望 openjdk 25.0.5
 
 > 17m26s 与 7m57s 的差不在代码：前者是真正意义上的第一次——Gradle 依赖、CMake `FetchContent`（libarchive / libwebp / xz / corrosion）和 Rust 目标全都要现下现编。换机器或新 worktree 排时间时按 **17 分钟上限**算，别按 8 分钟估。
 
-> 路径提醒：主工作树现在叫 `D:\dev\EhViewerPro-main`（本文正文里写的老路径 `D:\dev\EhViewerPro` 按需替换，验证用的临时 worktree 同理）。
+> 路径提醒：主工作树现在叫 `D:\dev\HentaiWorld`（本文正文里写的老路径 `D:\dev\EhViewerPro` 按需替换，验证用的临时 worktree 同理）。
 
 ## 5. 回归 / 验收命令清单
 

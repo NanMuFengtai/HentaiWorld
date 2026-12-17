@@ -15,7 +15,11 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -27,13 +31,26 @@ import okhttp3.Request
 /**
  * 自更新：读 GitHub Release，拿最新 APK，校验后交给系统安装器。
  *
- * 版本比较不看 versionCode：发布 tag 固定是 `build-<本包的 COMMIT_TIME>`，
- * 和 BuildConfig.COMMIT_TIME 比大小即可（相等就是当前版本）。
- * 所以发版脚本必须针对已提交的构建发布，tag 不能手改成别的格式。
+ * 版本比较：tag 能解析成 `vX.Y.Z` 时比版本号；解析不了的老式 `build-<epoch>` tag
+ * 退回和 BuildConfig.COMMIT_TIME 比构建时间（相等就是当前版本）。
+ * 发布仓过渡期：默认新仓 HentaiWorld，同时兼容旧仓 ehviewer-pro-apk。
  */
 object Updater {
     private const val TAG = "Updater"
-    const val DEFAULT_REPO = "NanMuFengtai/ehviewer-pro-apk"
+    const val DEFAULT_REPO = "NanMuFengtai/HentaiWorld"
+    const val LEGACY_REPO = "NanMuFengtai/ehviewer-pro-apk"
+    val TRANSITION_REPOS: List<String> = listOf(DEFAULT_REPO, LEGACY_REPO)
+
+    /**
+     * 设置值决定实际检查的仓库：
+     * 默认/新仓/旧仓值都查双源（新仓优先）；其它自定义 owner/repo 只查自定义源。
+     */
+    internal fun reposForSetting(repo: String): List<String> {
+        val clean = normalizeRepo(repo)
+        return if (clean == DEFAULT_REPO || clean == LEGACY_REPO) TRANSITION_REPOS else listOf(clean)
+    }
+
+    private fun normalizeRepo(repo: String): String = repo.trim().trimEnd('/').removePrefix("https://github.com/")
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -80,6 +97,13 @@ object Updater {
         val size: Long = 0,
     )
 
+    /** 双源检查里单个仓库的结果：成功（可为 null=无发布）或失败。 */
+    internal data class RepoOutcome(
+        val repo: String,
+        val release: Release? = null,
+        val failure: Throwable? = null,
+    )
+
     /** 当前安装包对应的构建时间（秒）。 */
     fun currentBuildTime(): Long = BuildConfig.COMMIT_TIME
 
@@ -91,7 +115,7 @@ object Updater {
      * 返回 null 表示该仓库还没有任何 release。
      */
     suspend fun checkLatest(repo: String): Release? = withContext(Dispatchers.IO) {
-        val clean = repo.trim().trimEnd('/').removePrefix("https://github.com/")
+        val clean = normalizeRepo(repo)
         require(clean.count { it == '/' } == 1) { "更新源格式应为 owner/repo" }
         // 不能走 /releases/latest：GitHub 那个接口会排除所有 pre-release，
         // 而 CI 每晚发的就是 -preview，结果检查更新永远看不见新包、永远说「已是最新」。
@@ -118,6 +142,64 @@ object Updater {
                 sha256 = parseSha256(picked.body),
             )
         }
+    }
+
+    /**
+     * 并发检查多个仓库，返回其中最新的发布。
+     * 单仓失败/404/无 release 不影响其它仓；只有所有仓库都失败才抛错。
+     */
+    suspend fun checkLatestFrom(repos: List<String>): Release? = coroutineScope {
+        val outcomes = repos.distinct().map { repo ->
+            async {
+                try {
+                    RepoOutcome(repo, release = checkLatest(repo))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    RepoOutcome(repo, failure = t)
+                }
+            }
+        }.awaitAll()
+        selectRelease(outcomes)
+    }
+
+    /**
+     * 纯选择逻辑：忽略没有 release 的仓库；候选按版本号比较（tag 解析不了比构建时间），
+     * 版本相同优先 [preferredRepo]；所有仓库都失败才抛错。
+     */
+    internal fun selectRelease(
+        outcomes: List<RepoOutcome>,
+        preferredRepo: String = DEFAULT_REPO,
+    ): Release? {
+        if (outcomes.isEmpty()) return null
+        if (outcomes.all { it.failure != null }) throw outcomes.first().failure!!
+        var bestRepo: String? = null
+        var bestRelease: Release? = null
+        for (outcome in outcomes) {
+            val release = outcome.release ?: continue
+            val current = bestRelease
+            if (current == null) {
+                bestRepo = outcome.repo
+                bestRelease = release
+                continue
+            }
+            val cmp = compareReleaseVersion(release, current)
+            if (cmp > 0 || (cmp == 0 && outcome.repo == preferredRepo && bestRepo != preferredRepo)) {
+                bestRepo = outcome.repo
+                bestRelease = release
+            }
+        }
+        return bestRelease
+    }
+
+    private fun compareReleaseVersion(a: Release, b: Release): Int {
+        val va = parseVersionTag(a.tag)
+        val vb = parseVersionTag(b.tag)
+        if (va != null && vb != null) {
+            for (i in 0 until 3) if (va[i] != vb[i]) return va[i].compareTo(vb[i])
+            return 0
+        }
+        return a.buildTime.compareTo(b.buildTime)
     }
 
     /**

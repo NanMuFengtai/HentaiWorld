@@ -45,12 +45,14 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
  * 检查更新：读 GitHub Release，下载 APK，校验后调系统安装器。
- * 更新源仓库固定在 Settings.updateRepo（默认 NanMuFengtai/ehviewer-pro-apk），界面上不展示。
+ * 默认同时检查新仓 NanMuFengtai/HentaiWorld 与旧仓 NanMuFengtai/ehviewer-pro-apk；
+ * Settings.updateRepo 被设成其它自定义 owner/repo 时只查那个源，界面上不展示。
  */
 @Destination<RootGraph>
 @Composable
@@ -77,20 +79,24 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
         message = null
         release = null
         scope.launch {
-            runCatching { Updater.checkLatest(repoState.value) }
-                .onSuccess { latest ->
-                    checkedAt = SimpleDateFormat("HH:mm:ss", javaLocale).format(Date())
-                    if (latest == null) {
-                        message = "这个仓库还没有发布版本"
-                    } else if (Updater.isNewer(latest)) {
-                        release = latest
-                        message = null
-                    } else {
-                        message = "已是最新版本"
-                    }
+            try {
+                val latest = Updater.checkLatestFrom(Updater.reposForSetting(repoState.value))
+                checkedAt = SimpleDateFormat("HH:mm:ss", javaLocale).format(Date())
+                if (latest == null) {
+                    message = "暂未找到可用的发布版本"
+                } else if (Updater.isNewer(latest)) {
+                    release = latest
+                    message = null
+                } else {
+                    message = "已是最新版本"
                 }
-                .onFailure { message = "检查失败：${it.message ?: "网路错误"}" }
-            checking = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "检查失败：${e.message ?: "网路错误"}"
+            } finally {
+                checking = false
+            }
         }
     }
 

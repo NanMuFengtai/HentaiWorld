@@ -71,8 +71,8 @@ object Settings : DataStorePreferences(null) {
     var favCount by intArrayPref("fav_count", 10).emitTo(_favFlow)
     var favCloudCount by intPref("fav_cloud", 0).emitTo(_favFlow)
 
-    // 自更新：GitHub Release 仓库（owner/repo）
-    val updateRepo = stringPref("update_repo", "NanMuFengtai/ehviewer-pro-apk")
+    // 自更新：GitHub Release 仓库（owner/repo）；键名保留 update_repo，旧默认值仍按双源处理
+    val updateRepo = stringPref("update_repo", "NanMuFengtai/HentaiWorld")
 
     // Eh
     val gallerySite = intPref("gallery_site_2", 0).observed(::updateWhenGallerySiteChanges)

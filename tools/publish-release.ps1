@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
   把 out\HentaiWorld.apk 发布成 GitHub Release，供 App 的「檢查更新」读取。
 
@@ -11,7 +11,7 @@
 #>
 param(
     [string]$Notes = "",
-    [string]$Repo = "NanMuFengtai/ehviewer-pro-apk",
+    [string]$Repo = "NanMuFengtai/HentaiWorld",
     [string]$Apk = "",
     [switch]$Force
 )

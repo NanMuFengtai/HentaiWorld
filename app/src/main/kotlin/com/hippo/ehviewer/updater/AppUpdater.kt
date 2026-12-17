@@ -5,6 +5,7 @@ import com.hippo.ehviewer.EhApplication.Companion.ktorClient
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.executeAndParseAs
 import com.hippo.ehviewer.spider.timeoutBySpeed
+import com.hippo.ehviewer.update.Updater
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.copyTo
 import io.ktor.client.request.HttpRequestBuilder
@@ -15,6 +16,10 @@ import io.ktor.http.ContentType
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okio.Path
 import tachiyomi.data.release.GithubArtifacts
 import tachiyomi.data.release.GithubCommitComparison
@@ -23,7 +28,8 @@ import tachiyomi.data.release.GithubWorkflowRuns
 import tachiyomi.data.release.requirePublicApk
 
 private const val API_URL = "https://api.github.com/repos/${BuildConfig.REPO_NAME}"
-private const val LATEST_RELEASE_URL = "$API_URL/releases/latest"
+
+private fun releasesUrl(repo: String) = "https://api.github.com/repos/$repo/releases?per_page=30"
 
 object AppUpdater {
     suspend fun checkForUpdate(forceCheck: Boolean = false): Release? {
@@ -40,12 +46,33 @@ object AppUpdater {
                     ghStatement("$API_URL/compare/$from...$to").executeAndParseAs<GithubCommitComparison>()
                 }
             } else {
-                val curVersion = BuildConfig.RAW_VERSION_NAME
-                val release = ghStatement(LATEST_RELEASE_URL).executeAndParseAs<GithubRelease>()
-                val latestVersion = release.version.removePrefix("v")
-                val description = release.info.orEmpty()
-                if (isNewerStableRelease(curVersion, latestVersion)) {
-                    return Release(latestVersion, description, release.getDownloadLink(BuildConfig.REPO_NAME))
+                return coroutineScope {
+                    val curVersion = BuildConfig.RAW_VERSION_NAME
+                    val outcomes = Updater.TRANSITION_REPOS.map { repo ->
+                        async {
+                            try {
+                                val releases = ghStatement(releasesUrl(repo)).executeAndParseAs<List<GithubRelease>>()
+                                val picked = pickStableRelease(releases)
+                                if (picked == null) {
+                                    StableRepoOutcome(repo)
+                                } else {
+                                    StableRepoOutcome(repo, picked, picked.getDownloadLink(repo))
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (t: Throwable) {
+                                StableRepoOutcome(repo, failure = t)
+                            }
+                        }
+                    }.awaitAll()
+                    val picked = selectStableUpdate(curVersion, outcomes) ?: return@coroutineScope null
+                    val release = picked.release ?: return@coroutineScope null
+                    val link = picked.downloadLink ?: return@coroutineScope null
+                    Release(
+                        release.version.removePrefix("v"),
+                        release.info.orEmpty(),
+                        link,
+                    )
                 }
             }
         }
@@ -53,7 +80,7 @@ object AppUpdater {
     }
 
     suspend fun downloadUpdate(url: String, path: Path) {
-        requirePublicApk(url, BuildConfig.REPO_NAME)
+        requirePublicApk(url, Updater.TRANSITION_REPOS)
         timeoutBySpeed(
             url,
             {
@@ -83,6 +110,65 @@ internal fun isNewerStableRelease(currentVersion: String, latestVersion: String)
         if (latest[index] != current[index]) return latest[index] > current[index]
     }
     return currentVersion.endsWith("-SNAPSHOT")
+}
+
+private fun stableVersionOf(release: GithubRelease): String? = release.version.removePrefix("v").takeIf { stableVersionPattern.matches(it) }
+
+private fun compareStableVersions(a: String, b: String): Int {
+    val va = a.split('.').map { it.toLong() }
+    val vb = b.split('.').map { it.toLong() }
+    for (i in 0..2) if (va[i] != vb[i]) return va[i].compareTo(vb[i])
+    return 0
+}
+
+/** 一个仓库的稳定通道结果：该仓最新正式版；下载链接在拉取阶段就按该仓校验好。 */
+internal data class StableRepoOutcome(
+    val repo: String,
+    val release: GithubRelease? = null,
+    val downloadLink: String? = null,
+    val failure: Throwable? = null,
+)
+
+/** 单仓候选：跳过草稿/预发布，只认 `vX.Y.Z` 或 `X.Y.Z`，取版本号最高者。 */
+internal fun pickStableRelease(releases: List<GithubRelease>): GithubRelease? {
+    var best: GithubRelease? = null
+    var bestVersion: String? = null
+    for (release in releases) {
+        if (release.draft || release.prerelease) continue
+        val version = stableVersionOf(release) ?: continue
+        if (best == null || compareStableVersions(version, bestVersion!!) > 0) {
+            best = release
+            bestVersion = version
+        }
+    }
+    return best
+}
+
+/**
+ * 双源稳定通道的纯选择：只考虑比当前版本新的候选；版本高者胜，同版本优先
+ * [preferredRepo]（HentaiWorld）；单仓失败/无发布跳过，全部仓库失败才抛错。
+ */
+internal fun selectStableUpdate(
+    currentVersion: String,
+    outcomes: List<StableRepoOutcome>,
+    preferredRepo: String = Updater.DEFAULT_REPO,
+): StableRepoOutcome? {
+    if (outcomes.isNotEmpty() && outcomes.all { it.failure != null }) throw outcomes.first().failure!!
+    var best: StableRepoOutcome? = null
+    var bestVersion: String? = null
+    for (outcome in outcomes) {
+        val release = outcome.release ?: continue
+        if (outcome.downloadLink == null) continue
+        val version = stableVersionOf(release) ?: continue
+        if (!isNewerStableRelease(currentVersion, version)) continue
+        val current = bestVersion
+        val cmp = if (current == null) 1 else compareStableVersions(version, current)
+        if (cmp > 0 || (cmp == 0 && outcome.repo == preferredRepo && best?.repo != preferredRepo)) {
+            best = outcome
+            bestVersion = version
+        }
+    }
+    return best
 }
 
 private suspend inline fun ghStatement(

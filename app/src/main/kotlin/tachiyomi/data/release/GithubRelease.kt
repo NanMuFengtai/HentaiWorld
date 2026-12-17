@@ -14,6 +14,8 @@ data class GithubRelease(
     @SerialName("body") val info: String? = null,
     @SerialName("html_url") val releaseLink: String,
     @SerialName("assets") val assets: List<GitHubAssets>,
+    @SerialName("draft") val draft: Boolean = false,
+    @SerialName("prerelease") val prerelease: Boolean = false,
 ) {
     fun getDownloadLink(repository: String, matches: (String) -> Boolean = AppConfig::matchVariant): String {
         val apks = assets.filter { it.name.endsWith(".apk") && !it.name.contains("marshmallow", true) }
@@ -34,13 +36,22 @@ data class GithubRelease(
 }
 
 fun requirePublicApk(url: String, repository: String) {
-    require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(repository)) { "Invalid repository" }
+    requirePublicApk(url, listOf(repository))
+}
+
+/** 同上，但允许 [repositories] 中任意一个仓库；域名、协议、路径、附件后缀仍严格校验。 */
+fun requirePublicApk(url: String, repositories: Collection<String>) {
+    require(repositories.isNotEmpty()) { "Invalid repository" }
+    require(repositories.all { REPOSITORY_PATTERN.matches(it) }) { "Invalid repository" }
     val uri = URI(url)
     require(
         uri.scheme == "https" && uri.host == "github.com" && uri.userInfo == null && uri.port == -1 && uri.query == null && uri.fragment == null &&
-            uri.path.startsWith("/$repository/releases/download/") && uri.path.endsWith(".apk") && uri.normalize() == uri,
+            uri.path.endsWith(".apk") && uri.normalize() == uri &&
+            repositories.any { uri.path.startsWith("/$it/releases/download/") },
     ) { "Expected a public APK from this GitHub repository" }
 }
+
+private val REPOSITORY_PATTERN = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 /**
  * Assets class containing download url.
