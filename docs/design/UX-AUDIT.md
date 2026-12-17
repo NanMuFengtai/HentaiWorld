@@ -96,3 +96,131 @@
 | 3 | ✅ 已改 | 抽屉顶部 `sadpanda_low_poly` 大图删除 | 真机：抽屉打开不滚动即可看到该源全部 8 个导航项 |
 
 第 4–6 条（账号页重做、E 站导出 Cookie 动作错位、哔咔退出无确认）排明晚。
+
+---
+
+## 六、12-17 晚 UI 审查（UX 审查 #2）
+
+> 2026-12-17 夜，皮匠。审查对象：`main` = `16c6013`（1.0.242 之后，`origin` = `NanMuFengtai/HentaiWorld`），只读代码 + `out/` 下 12-16 / 12-17 真机截图与 UI XML；未上机复跑，以下行号均以当前 main 重新核对。严重度 P2 / P3。晚报的 5 条在此续编为 #18–#22；#18、#19、#20、#21 今晚做（领航已派），#22 需所有者确认、本轮不做。
+
+### 6.1 今晚做（#18–#21）
+
+#### #18 检查更新页 / 关于页更新弹窗：Release 说明的 Markdown 原样直出（晚报第 1 条 · P2 · 今晚做）
+
+- **位置**：`app/src/main/kotlin/com/hippo/ehviewer/ui/screen/UpdateScreen.kt`、`app/src/main/kotlin/com/hippo/ehviewer/ui/settings/AboutScreen.kt`
+- **现象（亲眼看到）**：1.0.236 检查到 1.0.242 后，更新页正文原样显示 `## HentaiWorld 1.0.242 (10242)`、`### 本次改动`、`- **绅士漫画：解析不到图片修复**`、行内反引号（`` `220260731_001.jpg` `` 等），整屏像未经排版的日志；「关于」页的更新弹窗用的是同一份 `changelog` 纯文本。
+- **证据**：
+  - 截图：`out/qa-update-path-1.0.236/08-update-check-result-236.png`（12-17 19:46，正文 19:46:22 之后的结果）；`out/qa-1.0.242/01-about-242.png`（12-17 19:11，关于页现状）。
+  - 代码：`UpdateScreen.kt:212-222` 用 `Text(text = latest.notes.trim(), ...)` 直接铺说明（`:216-222`）；`:224` 的「安装包 …」紧随其后；顶部版本行 `:213`「新版本 HentaiWorld 1.0.242 · 绅士漫画解析/闪退修复 + 禁漫编号搜索（2026-12-17 19:04）」与说明第一行 `## HentaiWorld 1.0.242 (10242)` 重复。`AboutScreen.kt:103-119` 的 `showNewVersion` 弹窗同样 `Text(text = release.changelog)`（`:118`）。
+- **影响**：检查更新是每个版本至少撞一次的高可见动作；满屏 `#` / `**` / 反引号会让用户以为页面没渲染完，也会让本来写得清楚的分节改动（绅士漫画 / 合集本 / 去重 / 禁漫编号）变得难扫读。
+- **建议**：在 `ui/` 展示层抽一个共用的更新说明渲染器，`UpdateScreen` 与 `AboutScreen` 弹窗都用它；不新增依赖、不改发布说明原文：
+  - `##` / `###` → 小节标题（`titleMedium` / `titleSmall`）；`- ` → 圆点列表、悬挂缩进；`**粗体**` → `FontWeight.SemiBold`；行内 `` `code` `` → 等宽字体、去掉反引号；链接若存在保留可点；空行分段。解析不了的标记按普通文字显示，不丢字。
+  - 若 release 说明的首个标题与顶部版本行是同一句（如 `## HentaiWorld 1.0.242 (10242)`），跳过首个 H1，避免版本标题连出两次。
+  - `AboutScreen` 弹窗内保持可滚动；`UpdateScreen` 的「安装包 12.6 MB · 含 SHA256 校验」与「下载并安装」位置不动。
+- **验收判据**（需截图/实测，编译通过不算）：
+  1. 从 1.0.236 点 设置 → 检查更新，拿到 1.0.242 的说明后：正文不再出现行首 `#` / `##` / `###`、成对的 `**`、反引号；「绅士漫画：解析不到图片修复」「合集本」等以加粗小节或列表项呈现。
+  2. 1.0.242 说明首屏完整可读、不横向溢出、不串行；滚到底仍能看到「安装包 12.6 MB · 含 SHA256 校验」和「下载并安装」。
+  3. 「关于」页触发的更新弹窗里，同一份说明同样渲染正确，不出现两套结果。
+  4. 首个标题与顶部版本行去重：整页只出现一处版本标题。
+  5. 回归：检查更新仍能拿到 1.0.242（或更新版），下载 / 校验 / 拉起系统安装流程不变。
+  - 截图：UpdateScreen 顶部、中段各 1 张 + About 更新弹窗 1 张。
+
+#### #19 全部源结果页：筛选 chip 缺「禁漫」、文案还是五源口径、重试点击区过小（晚报第 2 条 · P2 · 今晚做）
+
+- **位置**：`app/src/main/kotlin/com/hippo/ehviewer/ui/screen/research/SourceResearchScreen.kt`（行号以当前 main 为准）
+- **现象（亲眼看到）**：
+  - `out/qa-1.0.242/04-allsearch-1363528.png`（12-17 19:13）里结果共六段：E-Hentai「这个查询它不支持」、nhentai「…」、hitomi「…」、绅士漫画「没找到」、哔咔「…」、禁漫「1 条」；顶部 chip 却只有「全部 / E / N / H / 漫 / 哔」，没有「禁漫」。紧接上一页的搜索页「目标」（`out/qa-1.0.242/03-searchpage-open.png`）用的是全名「全部源 / E-Hentai / nhentai / hitomi / 绅士漫画 / 哔咔 / 禁漫」。
+  - 副标题写「五个源一起搜，按源分段」；单源不支持提示写「上面切到 E / H 再试」。
+- **证据（当前 main）**：
+  - `SourceResearchScreen.kt:159-183` 顶栏（`:165` 标题、`:171` 副标题）；`:233` 不支持提示；`:248-255` 单源错误态「重试」为裸 `Text`，`padding(horizontal = 16.dp, vertical = 8.dp)`（点击区约 32dp 高）；`:299-323` `SourceResearchChips`（`:313` 标签写「全部」、`:315` 只遍历 `ResearchSource.entries`）；`:389-486` `AllSourcesGrid`（禁漫在 `:427-486` 单独成段并显示 6 段）；`:449-457` 禁漫段头「重试」`padding(10.dp, 4.dp)`；`:599-630` 源段头，`:622-629` 失败态「重试」同样 `padding(10.dp, 4.dp)`；`:435` 段头字面量「禁漫」。
+  - `core/common/src/commonMain/kotlin/com/ehviewer/core/source/search/QueryMapping.kt:12-25`：`ResearchSource` 只有 EH / NHENTAI / HITOMI / HTMANGA / PICACG 五项；搜索页的全名目标在 `app/src/main/kotlin/com/hippo/ehviewer/ui/screen/SearchPageScreen.kt:534-543`（`SearchTarget`：全部源 / E-Hentai / nhentai / hitomi / 绅士漫画 / 哔咔 / 禁漫）。
+- **影响**：用户上一页刚看到「禁漫」，到结果页想只看禁漫却没有入口；「五个源」「E / H」与现在六源事实不符；三个位置的「重试」点击区 20–32dp，单手难点、无按钮外观，且可连点重复发请求。
+- **建议 / 定稿**：
+  - chip 文案与顺序对齐搜索页目标：`全部源`、`E-Hentai`、`nhentai`、`hitomi`、`绅士漫画`、`哔咔`、`禁漫`；一屏放不下用横向滚动或两行，不缩成单字。默认选中「全部源」。
+  - 行为：「全部源」= 六段全显；点「禁漫」= 只显示禁漫段及它的卡片 / 加载 / 失败 / 重试（**不要求**把禁漫加进 `ResearchSource` 或 QueryMapping，不要求换源重搜）；点其余五源 = 只显示该源（可保留现有换源单源视图，也可页内筛段，两者皆可，但选中态与可见内容必须只对应那一个源）；再点「全部源」恢复六段，已取结果不丢、不必重拉。
+  - 副标题（`vm.showAll`）：「六个源一起搜，按源分段」；单源维持「换源重搜，结果不混排」。
+  - 不支持提示：「换到支持这条查询的源再试」（不点名 E / H）。
+  - 「重试」：本页所有可点的重试（`:248-255`、`:449-457`、`:622-629`）统一成按钮样式，点击区高 ≥48dp；点一次后立即置加载 / 禁用，直到本次返回，避免连点和重复请求。
+- **验收判据**：
+  1. 搜索页输入 `1363528` 进入全部源结果页：顶部 chip 为上述 7 枚全名，没有 `E / N / H / 漫 / 哔` 单字；360dp 宽屏可滑到或看到「禁漫」。
+  2. 点「禁漫」→ 屏幕上只剩禁漫段及其结果 / 加载 / 失败，其它五源的段头与卡片都不出现；点「全部源」→ 六段恢复，原结果仍在（不重新请求也可以）；点「E-Hentai」→ 只出现 E-Hentai 的内容、选中态正确。
+  3. 全部源视图副标题为「六个源一起搜，按源分段」。
+  4. 单源不支持场景（例如禁漫目标下搜不支持的查询）提示为「换到支持这条查询的源再试」，不再出现「E / H」。
+  5. 断网或造失败让三个重试点都出现：`uiautomator dump` 量每个「重试」的 bounds 高 ≥48dp（1080p、density 2.75 时 ≥132px）；点一次后按钮禁用或变加载，返回前不重复发请求。
+  6. 回归：禁漫编号直达、换源重搜、列表去重（413xxx 类重复 key）仍正常。
+
+#### #20 下载空态：文案像占位符、没有下一步（晚报第 4 条 · P3 · 今晚做）
+
+- **位置**：`app/src/main/kotlin/com/hippo/ehviewer/ui/screen/DownloadsScreen.kt:912-928`；`core/i18n/src/commonMain/moko-resources/<locale>/strings.xml`
+- **现象（亲眼看到）**：空下载页只有一枚大号下载图标和「这里是下载项目」，没有说明、没有下一步。
+- **证据**：
+  - 截图：`out/screenshots-fab186b/186b-entry-下载.png`（12-16 01:06，1.0.186；当前 main 空态代码未变，12-17 未重截）。
+  - 代码：`DownloadsScreen.kt:912-928`（`list.isEmpty()` 分支：`Icon(EhIcons.Big.Default.Download)` + `Text(R.string.no_download_info, style = headlineMedium)`，无第二行、无按钮）。
+  - 文案：`zh-rCN/strings.xml:217`「这里是下载项目」；`base/strings.xml:234`「Download items will be shown here」；`zh-rTW/strings.xml:214`「下載項目將顯示在此」；`zh-rHK/strings.xml:219`「這裏是下載項目」。
+- **影响**：从主页面菜单点进「下载」，这句话像开发占位符，用户分不清是没下过、还是加载失败；也没有直接回到内容页的出口。
+- **定稿文案**（新增 2 个 key，改造 1 个已有 key；行尾标点照抄）：
+
+  | key | base | zh-rCN | zh-rTW | zh-rHK |
+  |---|---|---|---|---|
+  | `no_download_title`（新，标题） | No downloads yet | 还没有下载 | 還沒有下載 | 還沒有下載 |
+  | `no_download_info`（已有，改作正文） | Tap Download on a work's page and its progress will show up here. | 在作品详情页点「下载」，进度会显示在这里。 | 在作品詳情頁點「下載」，進度會顯示在這裡。 | 在作品詳情頁點「下載」，進度會顯示在這裏。 |
+  | `no_download_action_home`（新，按钮） | Go to Home | 去首页 | 回首頁 | 回首頁 |
+
+  - 其余语种（de / es / fr / ja / ko / nb-rNO / th / tr）：现有 `no_download_info` 旧句意思是「下载项会显示在这里」，放在新标题下不矛盾，本轮可不动；两个新 key 缺翻译时按项目机制回退 base 英文，不硬翻。**本轮必须到齐的是上表四个语种**。
+- **版式与动作**：
+  - 图标保留但收到 64dp（`primary`）；标题用 `titleLarge` 或 `titleMedium`（不再 `headlineMedium`）；正文 `bodyMedium`、`onSurfaceVariant`；三段垂直居中排列（不要贴屏幕中线以下也可，靠上约 1/4 屏更稳）；正文与按钮间距 16dp。
+  - 「去首页」为 `TextButton`（或 `OutlinedButton`，整行不高过 48dp + 内距），点击回到六源主页面 `SourcePagerScreen` 并清掉下载空态这一层（返回栈里不叠第二个主页面，`popBackStack` 到 `SourcePagerScreen`，inclusive=false 或等价写法）。再按系统返回不回下载空态。
+- **验收判据**：
+  1. 无下载记录时，从六源主页面右下菜单 → 下载：页面依次显示图标、「还没有下载」、「在作品详情页点「下载」，进度会显示在这里。」、「去首页」；页面与资源里不再出现「这里是下载项目」。
+  2. 点「去首页」→ 回到六源主页面（当前源/栏目/滚动位置不重置），按系统返回不回到下载空态；再次打开下载仍是空态。
+  3. 系统语言切到 English / 繁體中文（台灣）/ 繁體中文（香港）：三段文案与上表一致，无硬编码中文；其它语种不出现中文残留（最差回退英文）。
+  4. 有下载记录时列表样式与操作不变（只改 `list.isEmpty()` 分支）。
+  5. 360×640 与 411×914 两种尺寸下空态不溢出、正文最多两行、按钮可单手点中（高度 ≥48dp）。截图：简中/繁中/繁港/英文各 1 张。
+
+#### #21 首页搜索栏折叠态占位显示「HentaiWorld」（晚报第 5 条 · P3 · 今晚做）
+
+- **位置**：`app/src/main/kotlin/com/hippo/ehviewer/ui/main/SourcePager.kt:199-213`；`app/src/main/kotlin/com/hippo/ehviewer/ui/screen/SearchBarScreen.kt:399-404,425-428`；`SearchPageScreen.kt:399`
+- **现象（亲眼看到）**：首页（六源共用）顶部搜索条是放大镜 +「HentaiWorld」；切到绅士漫画也一样。同一控件在历史页显示「历史」、下载页显示「下载 - 全部」。
+- **证据**：
+  - 截图：`out/qa-update-path-1.0.236/01-236-home.png`、`04-236-quickmenu.png`（12-17 19:45，1.0.236）；`out/qa-1.0.242/02-htmanga-list.png`（12-17 19:12，绅士漫画选中仍显示 HentaiWorld）；`out/screenshots-fab186b/186b-entry-历史.png`（12-16 01:05，显示「历史」）、`186b-entry-下载.png`（显示「下载 - 全部」）。
+  - 代码：`SourcePager.kt:199-213` 给六源共用的 `SearchBarScreen` 传 `expanded = false`（`:205`）、`title = "HentaiWorld"`（`:207`）、`searchFieldHint = "搜索全部源"`（`:208`），点它进 SearchPage（`:212`）；`SearchBarScreen.kt:399-404` 折叠态画 `text = title ?: searchFieldHint`；`:425-428` 展开输入时占位为 `title.takeUnless { expanded || contentActive } ?: searchFieldHint`。`SearchPageScreen.kt:399` 搜索页输入框的提示是「搜索 / 链接 / ID」。
+- **影响**：首页第一屏最醒目的大字是品牌名，又在带放大镜的搜索条里，第一次打开容易以为已经输入了「HentaiWorld」；实际点它去的是搜索页，也不能就地输入，预期和看到的不一致。
+- **定稿**：
+  - 首页折叠态占位 = 「搜索 / 链接 / ID」，与点击后搜索页输入框提示**同一句**。`SourcePager` 不再传 `title = "HentaiWorld"`（传 `null` 或去掉，使折叠态落到 `searchFieldHint`）；`searchFieldHint` 改为这句，不再用「搜索全部源」。建议抽一条共用字符串资源，例如 `search_placeholder`：base `Search / link / ID`、zh-rCN `搜索 / 链接 / ID`、zh-rTW `搜尋 / 連結 / ID`、zh-rHK `搜尋 / 連結 / ID`，`SearchPageScreen.kt:399` 与 `SourcePager.kt:208` 共用，别留两处字面量。
+  - 历史 / 下载页复用不动：折叠态继续显示页名（「历史」「下载 - 全部」）。理由：这是既有「折叠=页标题、展开=搜索提示」的约定，页名不是品牌名，不会像已输入关键词；这两页也没有单独的标题栏。以后若统一改成真正 AppBar 标题 + 独立搜索入口，再一起改。
+- **验收判据**：
+  1. 首页六个源（至少 E-Hentai、绅士漫画、nhentai 各 1 张）折叠态均显示「搜索 / 链接 / ID」，不再出现「HentaiWorld」。
+  2. 点它进入搜索页，输入框占位同为「搜索 / 链接 / ID」，目标默认「全部源」不变。
+  3. 历史页折叠态仍为「历史」、下载页仍为「下载 - 全部」；点开输入后出现各自搜索提示，行为不变。
+  4. 系统语言为英文时首页显示 `Search / link / ID`（走资源，不是硬编码中文）。
+
+### 6.2 需所有者确认（本轮不改）
+
+#### #22 设置页分组 + 两个更新入口统一 + CI 开关收进高级（晚报第 3 条 · P3 · 需所有者确认）
+
+- **位置**：`app/src/main/kotlin/com/hippo/ehviewer/ui/settings/SettingsScreen.kt:56-110`、`AboutScreen.kt:73-119`、`PreferenceWidgets.kt:40-52`
+- **现象（亲眼看到 + 静态）**：
+  - 设置首页 9 条平铺、同色同样式图标、无分组无摘要，下方半屏空白。
+  - 「检查更新」既是设置一级项（`SettingsScreen.kt:98-103` → `UpdateScreen`），又嵌在「关于」页第四行（`AboutScreen.kt:91-97` → `AppUpdater.checkForUpdate` + `showNewVersion` 弹窗 `:103-119`，另一套实现）。同一动作，从设置进是完整更新页，从关于进是旧式弹窗。
+  - 关于页把「更新前备份数据」「使用 CI 快照更新」「自动检查更新」三组开关/下拉与版本号平级（`AboutScreen.kt:73-98`）。
+- **证据**：
+  - 截图 / XML：`out/screenshots-fab186b/186b-entry-设置.png`（12-16 01:06）；`out/qa-update-path-1.0.236/05-236-settings.xml`（12-17 19:45，条目顺序：账号 / 外观 / 下载 / 存储 / 隐私 / 高级 / 日志 / 检查更新 / 关于）；`out/qa-1.0.242/01-about-242.png`（关于页 1.0.242）。
+  - 代码：`SettingsScreen.kt:56-110` 9 个 `PreferenceHeader`，无组头、无 summary；`SettingsScreen.kt:98-103` vs `AboutScreen.kt:91-97`；`AboutScreen.kt:77-84`（备份 / CI 开关）。
+- **影响**：找一个开关要扫全屏同样式的 9 行；「检查更新」两个入口结果长得不一样，用户不知道哪个是真的；偏开发的 CI 开关和日常版本信息混在一页。
+- **推荐方案（供所有者选，本轮不实施）**：
+  1. **分 4 组 8 条**：账号 ｜ 阅读与存储：外观、下载、存储 ｜ 系统：隐私、高级、日志 ｜ 应用：关于。加组标题（`titleSmall` / 13sp、`onSurfaceVariant`，不要卡片化），组内保留现有行高；入口条目右侧给状态摘要（账号「已登录 n 个」、存储占用、版本号）。不新增业务逻辑，摘要只读现有设置/状态。
+  2. **更新只留一个入口**：设置首页删掉「检查更新」；「关于」页保留并改为跳 `UpdateScreen`（现有完整页）。旧 `AppUpdater.checkForUpdate + showNewVersion` 弹窗只留后台自动检查复用，或一并改用同一渲染。设置 → 关于 → 检查更新仍 2 步可达。
+  3. **「使用 CI 快照更新」挪到「高级」**；「更新前备份数据」「自动检查更新」留在关于页（或合并成「更新」小组，二选一请所有者定）。
+- **影响面**：`SettingsScreen.kt`（删 1 条、加 4 个组头与摘要）、`AboutScreen.kt`（`:77-119` 调整；`:91-97` 改跳转；`:103-155` 旧弹窗保留自动检查用或下线）、`PreferenceWidgets.kt`（需加组标题组件）、`core/i18n` 文案；`UpdateScreen` 本身不动。不碰数据库 / 下载 / 同步 / 更新源选择逻辑，不改数据。自动更新调用点（`AboutScreen.kt:93`、后台检查处）需回归。工作量约半天，建议批准后单独做，不与今晚四条混在一起。
+- **验收判据（若批准）**：设置首页 4 组 8 条，一屏内能看到 4 个组标题；各条摘要与实际状态一致；「检查更新」只在关于页出现 1 次，进入即 `UpdateScreen`；CI 开关只在高级出现；关于页不再出现第二个检查更新入口。
+
+### 6.3 今晚四条验收动作（交给质检）
+
+| 条目 | 动作 | 证据 |
+|---|---|---|
+| #18 | 1.0.236 → 设置 → 检查更新 → 拿到 1.0.242 说明；顶部/中段截图；关于页弹窗同验 | 3 张截图 + 文案扫描无 `##` / `**` / 反引号 |
+| #19 | 搜 `1363528` 进全部源结果；点「全部源 / 禁漫 / E-Hentai」各截一张；断网看三个重试点 | 截图 + `uiautomator dump` 量 >=48dp（>=132px）；`git grep` 无「五个源」「E / H」 |
+| #20 | 无下载记录进下载；点「去首页」；切 简中 / 繁中 / 繁港 / 英文 | 4 张截图 + 返回后不回到空态 + `git grep` 无「这里是下载项目」 |
+| #21 | 首页三个源 + 历史 + 下载 + 英文首页各 1 张；点首页搜索条进搜索页 | 6 张截图；首页无「HentaiWorld」占位 |
+
+未验证：以上四条均未上机复跑；截图日期 12-16 / 12-17，代码行号已按当前 main 复核；下载空态最后一张实机截图是 1.0.186（12-16），当前代码未变但需重截。
