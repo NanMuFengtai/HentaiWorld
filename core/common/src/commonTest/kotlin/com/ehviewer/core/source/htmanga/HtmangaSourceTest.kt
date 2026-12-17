@@ -174,6 +174,119 @@ class HtmangaSourceTest {
         assertFailsWith<SourceException.Parse> { source.detail("410084") }
     }
 
+    // ---------- 合集本 / 逐图清单兜底（2026-12-17 实抓 404191、412455） ----------
+
+    private val placeholderGallery = """
+        document.writeln("var imglist = [{ url: fast_img_host+\"/themes/weitu/images/bg/shoucang.jpg\", caption: \"喜歡紳士漫畫的同學請加入收藏哦！\"}];");
+    """.trimIndent()
+
+    private val collectionDetail = """
+        <div id="bodywrap" class="userwrap">
+          <h2>[AI-jison] 合集样本</h2>
+          <div class="asTBcell uwconn">
+            <label>分類：單行本／漢化／合集</label><label>章節：2 話</label><label>編號：wnacg404191</label>
+            <div class="addtags">
+              <a class="tagshow" data-chid="371871" href="/photos-slide-aid-371871-sid-404191.html" title="第1話《A》 2P">第1話 A</a>
+              <a class="tagshow" data-chid="363142" href="/photos-slide-aid-363142-sid-404191.html" title="第2話《B》 2P">第2話 B</a>
+            </div>
+          </div>
+        </div>
+    """.trimIndent()
+
+    private fun itemScript(vararg paths: String): String = paths.joinToString(
+        prefix = """$(document).ready(function(){ mReader.initData({"page_url":[""",
+        separator = ",",
+        postfix = """]});});""",
+    ) { "\"http://img5.qy0.ru/$it\"" }
+
+    @Test
+    fun detailFlattensCollectionChaptersThroughItemScripts() = runHtmangaTest {
+        val chapter1 = itemScript(
+            "data/3718/71/001.webp?verify=1-a",
+            "data/3718/71/002_00000002.webp?verify=1-b",
+        )
+        val chapter2 = itemScript(
+            "data/3631/42/image_000.jpg?verify=2-a",
+            "data/3631/42/image_001.jpg?verify=2-b",
+        )
+        val source = source { url ->
+            when {
+                url.endsWith("/photos-gallery-aid-404191.html") -> htmlResponse(placeholderGallery)
+                url.endsWith("/photos-item-aid-371871.html") -> htmlResponse(chapter1)
+                url.endsWith("/photos-item-aid-363142.html") -> htmlResponse(chapter2)
+                else -> htmlResponse(collectionDetail)
+            }
+        }
+        val detail = source.detail("404191")
+        assertEquals(
+            listOf(
+                "$BASE/photos-index-page-1-aid-404191.html",
+                "$BASE/photos-gallery-aid-404191.html",
+                "$BASE/photos-item-aid-371871.html",
+                "$BASE/photos-item-aid-363142.html",
+            ),
+            http.urls,
+        )
+        assertEquals(
+            listOf(
+                "https://img5.qy0.ru/data/3718/71/001.webp?verify=1-a",
+                "https://img5.qy0.ru/data/3718/71/002_00000002.webp?verify=1-b",
+                "https://img5.qy0.ru/data/3631/42/image_000.jpg?verify=2-a",
+                "https://img5.qy0.ru/data/3631/42/image_001.jpg?verify=2-b",
+            ),
+            detail.pages.map { it.primaryUrl },
+        )
+        // 合集页数按全部章节图片数；不新增章节模型，阅读顺序就是一册连续页
+        assertEquals(4, detail.gallery.pageCount)
+        assertEquals("404191", detail.gallery.id)
+    }
+
+    @Test
+    fun detailFallsBackToItemScriptForSingleBook() = runHtmangaTest {
+        val item = itemScript(
+            "data/4100/84/220260731_001.jpg?verify=3-a",
+            "data/4100/84/220260731_002.jpg?verify=3-b",
+        )
+        val source = source { url ->
+            when {
+                url.endsWith("/photos-gallery-aid-410084.html") -> htmlResponse(placeholderGallery)
+                url.endsWith("/photos-item-aid-410084.html") -> htmlResponse(item)
+                else -> htmlResponse(DETAIL_HTML)
+            }
+        }
+        val detail = source.detail("410084")
+        assertEquals(
+            listOf(
+                "$BASE/photos-index-page-1-aid-410084.html",
+                "$BASE/photos-gallery-aid-410084.html",
+                "$BASE/photos-item-aid-410084.html",
+            ),
+            http.urls,
+        )
+        assertEquals(
+            listOf(
+                "https://img5.qy0.ru/data/4100/84/220260731_001.jpg?verify=3-a",
+                "https://img5.qy0.ru/data/4100/84/220260731_002.jpg?verify=3-b",
+            ),
+            detail.pages.map { it.primaryUrl },
+        )
+        assertEquals(2, detail.gallery.pageCount)
+    }
+
+    @Test
+    fun collectionChapterWithoutImagesRaisesParse() = runHtmangaTest {
+        val source = source { url ->
+            when {
+                url.endsWith("/photos-gallery-aid-404191.html") -> htmlResponse(placeholderGallery)
+                url.endsWith("/photos-item-aid-371871.html") -> htmlResponse(itemScript("data/3718/71/001.webp?verify=1-a"))
+                url.endsWith("/photos-item-aid-363142.html") -> htmlResponse("""mReader.initData({"page_url":[]});""")
+                else -> htmlResponse(collectionDetail)
+            }
+        }
+        val error = assertFailsWith<SourceException.Parse> { source.detail("404191") }
+        assertTrue(error.message.orEmpty().contains("363142"))
+    }
+
     // ---------- 失败路径 ----------
 
     @Test
