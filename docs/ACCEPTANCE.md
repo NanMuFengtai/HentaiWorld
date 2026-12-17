@@ -3,7 +3,7 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-17 00:12（线上 **1.0.228**；**1.0.232 候选已验「可发」、未发布**：分类页内容区横滑切源修复）
+> 最后更新: 2026-12-17 08:05 收口（线上 **1.0.228**；**1.0.232 候选已验「可发」、未发布**；08:00 全量单测 1090 条 0 失败；模拟器/daemon 已关）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
 > 发行：GitHub **`v1.0.228`** 为 Latest、非草稿非预览（12-16 23:21 CST 发布，https://github.com/NanMuFengtai/ehviewer-pro-apk/releases/tag/v1.0.228 ），唯一附件 `HentaiWorld-1.0.228-10228.apk`（13,197,708 字节，GitHub digest 与下载回读 sha256 `d93ef41c3c4faa2260d4a0ff5f9fdfb7006b1f13625bc00a681ec60464808fdb` 一致，说明正文 `BUILD_TIME: 1797419163` / `COMMIT: 0abb19e`）。上一版为 `build-1797355333`（1.0.219 内容，`default.apk`）；上一正式 tag `v1.0.176`。发布方式：`gh release create v1.0.228 out\HentaiWorld-1.0.228-10228.apk --notes-file out\release-notes-1.0.228.md --target main --latest`。
@@ -23,6 +23,8 @@
 | 竖滑/点按/详情返回 | ✅ | 标签上竖滑 `(838,566)→(838,160)` 只滚动不切源；点 tab 禁漫 `(987,263)`→禁漫、E-Hentai `(129,263)`→回 E 原位；E 站「黄前久美子」→ `f_search=character%3A"kumiko+oumae"` 首条 `(C103) [Renkyuu Ake (Sae)] Aisuru Kimochi no Tsutaekata … 23P` → 详情（Japanese / 80.84 MiB / 29 页）→ 返回结果 → 返回分类页原位；nhentai「blowjob」→ 首条 `番犬堕とし 73P` → 详情 `#706239`（40 页）→ 返回结果 → 返回分类页 md5 `c543bc…` 原位；分类页返回 1 次回内容页 |
 | 不改首页源/返回栈 | ✅ | 分类页滑到禁漫后返回 1 次：内容页仍是 E-Hentai 胶囊 + 主页栏目，列表与进入前一致、`topResumedActivity=MainActivity`；再按返回 1 次退出到桌面（`NexusLauncherActivity`）；hitomi 空态页左右双向滑均能切相邻源 |
 | 崩溃/未验 | ✅/⚠️ | 全程无 FATAL/OOM/ANR；**质检侧无拦截项，可发（暂不发布）**。未验：arm64 真机、哔咔/nhentai 登录态、深色主题下横滑（本轮浅色）、厂商告警复核。证据 `out/qa232/`（`SUMMARY-232.md`、`232-*.png`、`ui-*.txt`） |
+
+> 08:00 收口（12-17）：全量单测 app **572** + core:common **303** + core:data **215** = **1090 条 0 失败**，`spotlessCheck` 绿；1.0.232 候选包留在 `out\`（未发布，等用户/砖家拍板）；5554/5560 模拟器已关、Gradle/Kotlin daemon 已停、无残留 java/qemu/emulator 进程；今晚分支 `feat/category-page@dfbb0dc`、`feat/category-data@85ed99e` 已合入 main（当前 `8d564e1`）。
 
 ## 1.0.219 上线与验证记录（12-16）
 
