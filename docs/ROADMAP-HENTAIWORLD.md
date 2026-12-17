@@ -2,20 +2,20 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-17 08:05 收口 · 线上 1.0.228 已发布；1.0.232 候选已验可发未发布）
+## 0. 现状基线（12-17 09:12 · 线上 **1.0.232** 已发布为 Latest；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.228**：GitHub Latest `v1.0.228`（12-16 23:21 CST 发布，附件 `HentaiWorld-1.0.228-10228.apk` 13,197,708 字节，sha256 `d93ef41c3c4faa2260d4a0ff5f9fdfb7006b1f13625bc00a681ec60464808fdb`，`BUILD_TIME: 1797419163`、`COMMIT: 0abb19e`；GitHub digest/下载回读一致）。上一版 `build-1797355333`（1.0.219 内容，`default.apk`，sha256 `f954ae08…e7c2`） |
+| 线上版 | **1.0.232**：GitHub Latest `v1.0.232`（12-17 09:11 CST 发布，附件 `HentaiWorld-1.0.232-10232.apk` 13,197,704 字节，sha256 `e8cf9ced677520256e6e6035cd6326f2aab3b98e5d328e93410dd46c1c54fa0e`，`BUILD_TIME: 1797436022`、`COMMIT: 6552d66`；GitHub digest/下载回读一致，说明正文含三条机器可读行，notes `out/release-notes-1.0.232.md`）。上一版 `v1.0.228`（附件 `HentaiWorld-1.0.228-10228.apk` 13,197,708 字节，sha256 `d93ef41c…4fdb`，`BUILD_TIME: 1797419163`、`COMMIT: 0abb19e`）；更早 `build-1797355333`（1.0.219 内容，`default.apk`，sha256 `f954ae08…e7c2`） |
 | 代码 | `main` = `6552d66`（已推）+ docs 提交；1.0.232 构建对应 `6552d66`（`BuildConfig.COMMIT_SHA`，USER 反馈横滑修复）；1.0.228 构建对应 `0abb19e`；分类页 UI/菜单 `d531284`/`932b4ce`/`0abb19e`、渔夫数据层 `dfbb0dc`、仓库 `feat/category-data@85ed99e` |
 | 测试 | app **572** + core:common **303** + core:data **215** = **1090 条 0 失败**（12-16 19:0x）；发布记录 | 
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
-| 1.0.232 候选（12-17 凌晨，未发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、**质检结论可发（暂不发布）**：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败 |
-| 08:00 收口（12-17） | 全量单测 app 572 + core:common 303 + core:data 215 = **1090 条 0 失败**、`spotlessCheck` 绿；1.0.232 正式签名候选在 `out\`（通用包 13,197,704 字节 sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）未发布，**等用户/砖家决定是否发布**；线上仍 v1.0.228（23:21 CST 发布，附件 HentaiWorld-1.0.228-10228.apk sha256 `d93ef41c…4fdb`）；5554/5560 模拟器已关、Gradle/Kotlin daemon 已停；今晚无未合分支（`feat/category-page`、`feat/category-data` 已合 main `8d564e1`；远端未合仅历史旧支 chore/doc-source-subtabs、docs/ios-gap-20261215、feat/hitomi-source、feat/reader-pager-check、feat/search-all-sources） |
+| 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
+| 08:00 收口（12-17） | 全量单测 app 572 + core:common 303 + core:data 215 = **1090 条 0 失败**、`spotlessCheck` 绿；1.0.232 正式签名候选在 `out\`（通用包 13,197,704 字节 sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`），发布前未动；5554/5560 模拟器已关、Gradle/Kotlin daemon 已停；今晚分支 `feat/category-page`、`feat/category-data` 已合 main `8d564e1`；远端未合仅历史旧支 chore/doc-source-subtabs、docs/ios-gap-20261215、feat/hitomi-source、feat/reader-pager-check、feat/search-all-sources。**09:11 用户指示「发布，以后做好就发」后已发布为 v1.0.232 Latest**（见上）；**新约定：验证通过即发布，不再逐次等确认** |
 | 作废 | `1.0.179`（1fe4c51f）作废：AppUpdater 找不到通用包命名；`1.0.181`（75fc8b83）作废：质检补验发现 E 站随机/末页 OOM 崩溃 |
 
-### 12-16 晚 · 分类页（用户 10:11 新需求；1.0.228 已发布；1.0.232 横滑修复候选）
+### 12-16 晚 · 分类页（用户 10:11 新需求；1.0.228 已发布；1.0.232 横滑修复已发布）
 
 - 实现：右下悬浮菜单追加第 9 项「分类」（原 8 项不改）；独立分类页 `CategoryPageScreen`（顶栏返回+标题、6 源 tab 默认当前源可点选可横滑、分组标题+标签 FlowRow 自动换行、每源缓存/滚动位置保留、加载骨架/空态/未登录横幅/错误重试）。
 - 数据（渔夫 `feat/category-page@dfbb0dc`，`CategoryCatalog.kt`）：E 站=语言 14 + 9 组标签各随机 20（EhTagDatabase，未就绪仅语言+note）；nhentai=语言 3 + 热门标签 60；禁漫=5 组 42 项（成人 A 漫走 c=，其余走搜索词）；哔咔未登录=静态 40 分类 + requiresLogin 横幅（登录后真实 `/categories`；`PicacgListArgs.category`）；绅士=4 组（实测有效 id，Pica 韓漫 19/20/21 404 不接）；hitomi 无目录→空态+note。无需新表/DB 迁移（`docs/CATEGORY-DATA.md`：`SCHEMA_VERSION` 保持 27）。排行/推荐本次未接（表见 `docs/CATEGORY-SOURCES.md` §3）。
@@ -25,6 +25,7 @@
 - **已发布（12-16 23:21 CST）**：用户 23:19 指示「你来发布」；码匠建 GitHub Release `v1.0.228` 并设 Latest（唯一附件通用包 `HentaiWorld-1.0.228-10228.apk`，digest 与本地/下载回读一致；正文含 `SHA256`/`BUILD_TIME`/`COMMIT` 自更新校验行；notes 存 `out/release-notes-1.0.228.md`）。发布命令：`gh release create v1.0.228 out\HentaiWorld-1.0.228-10228.apk --repo NanMuFengtai/ehviewer-pro-apk --title 'HentaiWorld 1.0.228 · 分类页（右下菜单第 9 项）' --notes-file out\release-notes-1.0.228.md --target main --latest`（代理 `127.0.0.1:7890`）。
 - 已知边界：`SourceResearchScreen` 从详情返回结果页会再请求一次（既有 `LaunchedEffect(Unit)` 行为，分类页自身/列表不重请求）；E 站冷门或改名标签可能 0 命中，页面显示 `Nothing here yet`+重试（如实空态）；哔咔未登录静态 40 分类，登录后真实分类及 E 站标签库首次未下载分支未验。
 - **12-16 23:39 用户反馈「标签页不能左右滑动切换」→ 1.0.232（`6552d66`）**：`1.0.228` 内容区单页不响应横滑（质检 5554 失败对照：标签上/空白处左右滑均不切源，md5 不变、无新请求）；改为 `HorizontalPager`（E-Hentai→nhentai→hitomi→绅士漫画→哔咔→禁漫），顶栏固定、选中 tab 同步并滚到可见，每源独立 LazyColumn + VM 保位/不重请求，不改 `Settings.contentSource`、不压返回栈。质检 5554 复测 B–F 全绿：标签起手左滑 `(838,566)→(130,566)`→nhentai，空白右滑回 E 且 md5/ bounds 一致；2 轮各 5 左+5 右逐源 md5 一致，顶栏 bounds 恒 `(126,96)-(244,178)`；禁漫/哔咔选中 tab 在 tab 条可见；E 站/nhentai 滚到中段切走再回 md5/bounds 完全一致且无新请求；竖滑只滚动不切源；点 tab、E/nhentai 标签→结果→详情→返回分类原位；滑到禁漫返回后首页仍是 E-Hentai 主页，再返回退出；hitomi 空态页双向可滑。文档 `docs/ACCEPTANCE.md` 1.0.232 节；证据 `out/qa228fail/`、`out/qa232/`；规范 `docs/design/CATEGORY-PAGE.md` 已修订（原「内容区不横滑」作废）。
+- **1.0.232 已发布（12-17 09:11 CST）**：用户 09:07 指示「发布，以后做好就发」；码匠核对候选包 sha256/内嵌 `BUILD_TIME: 1797436022`/`COMMIT: 6552d66` 后执行 `gh release create v1.0.232 out\HentaiWorld-1.0.232-10232.apk --repo NanMuFengtai/ehviewer-pro-apk --title 'HentaiWorld 1.0.232 · 分类页横滑切源' --notes-file out\release-notes-1.0.232.md --target main --latest`；回读 Latest、非草稿非预览、唯一附件 13,197,704 字节、digest 与下载回读 sha256 `e8cf9ced…fa0e` 一致、说明正文三条机器可读行齐。**以后凡是质检可发即发布**（不逐次等确认，仍须哈希核对、回读校验、更新文档）。
 - 1.0.219 线上补充：书虫 12-16 晚用同一包在 5560 复验弱网预加载——弱网预热停 20 页、首图 2.62s，正常网铺满 90 页、首图 1.75s（1.50×），无 OOM；结果计入 `docs/ACCEPTANCE.md` 1.0.219 记录。
 
 ### 12-16 凌晨 OOM 拦截与修复
