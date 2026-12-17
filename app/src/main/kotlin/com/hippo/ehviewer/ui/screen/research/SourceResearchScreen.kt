@@ -177,7 +177,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                         )
                         Text(
                             text = when {
-                                vm.showAll -> "${ResearchSource.entries.size + 1} 个源一起搜，按源分段"
+                                vm.showAll -> "六个源一起搜，按源分段"
                                 vm.showJmOnly -> "只看禁漫，结果不混排"
                                 else -> "换源重搜，结果不混排"
                             },

@@ -397,9 +397,9 @@ fun SearchBarScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    // 折叠态是搜索入口的提示语：用明确的「搜索全部源 / 搜索 <源名>」，
-                    // 不把页面标题（如 HentaiWorld）塞进来让人误以为已经填了词。
-                    text = searchFieldHint.ifBlank { title.orEmpty() },
+                    // 有页面标题（禁漫列表的「禁漫 · 查询词」）就显示标题；首页明确传 null，
+                    // 落到共用占位「搜索 / 链接 / ID」，不再把品牌名塞进搜索条。
+                    text = title?.takeIf { it.isNotBlank() } ?: searchFieldHint,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                     color = MaterialTheme.colorScheme.onSurface,

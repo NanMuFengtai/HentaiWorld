@@ -46,10 +46,17 @@ sealed interface MarkdownBlock {
  * 解析是纯函数，页面只负责把 [MarkdownBlock] 画出来。
  */
 object ReleaseNotesMarkdown {
-    private val HeadingRegex = Regex("^(#{1,6})\\s*(.+?)\\s*#*$")
+    // ATX 标题的 `#` 后必须有空白；行尾闭合 `#` 只有前面有空白才剥（`### 支持 C#` 保留 C#）。
+    private val HeadingRegex = Regex("^(#{1,6})[ \\t]+(.+?)(?:[ \\t]+#+)?[ \\t]*$")
     private val UnorderedRegex = Regex("^([ \\t]*)[-*+]\\s+(.+)$")
     private val OrderedRegex = Regex("^([ \\t]*)(\\d+)[.)]\\s+(.+)$")
-    private val VersionHeadingRegex = Regex("(?i)^(?:hentaiworld\\s*)?v?\\d+\\.\\d+")
+
+    // 只认确实像发布标题的首标题：HentaiWorld X.Y.Z（可带构建号）或 x.y.z（可带 (构建号)）。
+    private val VersionHeadingRegex = Regex(
+        "(?i)^(?:hentaiworld\\s+v?\\d+\\.\\d+(?:\\.\\d+)?\\b" +
+            "|v?\\d+\\.\\d+\\.\\d+\\s*[（(]\\d+[)）]\\s*$" +
+            "|v?\\d+\\.\\d+\\.\\d+\\s*$)",
+    )
 
     fun parse(source: String): List<MarkdownBlock> {
         val lines = source.replace("\r\n", "\n").replace('\r', '\n').split('\n')
@@ -126,7 +133,7 @@ object ReleaseNotesMarkdown {
 
     /**
      * 更新页 / 更新弹窗上方已经有一行版本号：说明的首个标题就是版本标题时跳过它，
-     * 避免版本标题连出两次；以小节标题（如 `### 本次改动`）开头时不动。
+     * 避免版本标题连出两次；以小节标题（如 `### 本次改动`、`### 1.2 修复`）开头时不动。
      */
     fun visibleBlocks(blocks: List<MarkdownBlock>): List<MarkdownBlock> {
         val first = blocks.firstOrNull() as? MarkdownBlock.Heading ?: return blocks
