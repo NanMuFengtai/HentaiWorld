@@ -397,7 +397,9 @@ fun SearchBarScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = title ?: searchFieldHint,
+                    // 有页面标题（禁漫列表的「禁漫 · 查询词」）就显示标题；首页明确传 null，
+                    // 落到共用占位「搜索 / 链接 / ID」，不再把品牌名塞进搜索条。
+                    text = title?.takeIf { it.isNotBlank() } ?: searchFieldHint,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                     color = MaterialTheme.colorScheme.onSurface,

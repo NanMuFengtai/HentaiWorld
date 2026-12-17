@@ -138,6 +138,10 @@ class SourceResearchViewModel(
     /** 「全部源」聚合视图：一次把五家都拉一遍，结果按源分段显示。 */
     var showAll by mutableStateOf(false)
         private set
+
+    /** 顶栏点了「禁漫」：只看禁漫这一段，和 [showAll] / 单源互斥。 */
+    var showJmOnly by mutableStateOf(false)
+        private set
     private val jobs = mutableMapOf<ResearchSource, Job>()
 
     /** 禁漫那一段（见 [JmSearchState]）。 */
@@ -186,16 +190,19 @@ class SourceResearchViewModel(
     /** 只搜当前这一个源（搜索页目标选单源时走这条）。 */
     fun loadOnly() {
         showAll = false
+        showJmOnly = false
         load(current, reset = true)
     }
 
     /** 点「全部」：五家一起拉，各自一页；切回单源只隐藏聚合视图，不丢已取的结果。 */
     fun loadAll() {
         showAll = true
+        showJmOnly = false
         ResearchSource.entries.forEach { source ->
             if (stateOf(source).mapping == null) load(source, reset = true)
         }
-        loadJm()
+        // 已取过禁漫结果就保留，点回「全部源」不重拉；没取过才拉。
+        if (!jm.loaded && !jm.loading) loadJm()
     }
 
     /** 禁漫第一页（重置）。 */
@@ -282,8 +289,17 @@ class SourceResearchViewModel(
 
     fun showSingle(source: ResearchSource = current) {
         showAll = false
+        showJmOnly = false
         if (source == current) return
         switchTo(source)
+    }
+
+    /** 顶栏点「禁漫」：只看禁漫，已有结果就直接展示，没有才拉。 */
+    fun switchToJm() {
+        if (showJmOnly) return
+        showAll = false
+        showJmOnly = true
+        if (!jm.loaded && !jm.loading) loadJm()
     }
 
     /** 聚合视图里某个源失败，单独重拉这一家。 */
@@ -291,6 +307,7 @@ class SourceResearchViewModel(
 
     fun switchTo(source: ResearchSource) {
         showAll = false
+        showJmOnly = false
         if (source == current) return
         val now = System.currentTimeMillis()
         if (now - lastSwitchAt < SWITCH_DEBOUNCE_MS) return
@@ -302,15 +319,20 @@ class SourceResearchViewModel(
     }
 
     fun retry() {
+        if (showJmOnly) {
+            if (!jm.loading) loadJm()
+            return
+        }
         if (!showAll) {
+            if (stateOf(current).loading) return
             load(current, reset = true)
             return
         }
         ResearchSource.entries.forEach { source ->
             val st = stateOf(source)
-            if (st.error != null || !st.loaded) load(source, reset = true)
+            if (!st.loading && (st.error != null || !st.loaded)) load(source, reset = true)
         }
-        if (jm.error != null || !jm.loaded) loadJm()
+        if (!jm.loading && (jm.error != null || !jm.loaded)) loadJm()
     }
 
     fun loadMore() = loadMore(current)

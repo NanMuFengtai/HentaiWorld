@@ -204,8 +204,8 @@ fun SourcePager(
             },
             expanded = false,
             onExpandedChange = {},
-            title = "HentaiWorld",
-            searchFieldHint = "搜索全部源",
+            title = null,
+            searchFieldHint = stringResource(R.string.search_placeholder),
             // 左上角不再放汉堡：用户 12-12 下午明确说「别放左上角」，抽屉改走左边缘
             showMenuButton = false,
             // 顶栏这条只当入口：点它进独立搜索页（目标/排序/历史），照 PicaComic 的结构

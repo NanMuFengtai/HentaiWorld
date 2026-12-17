@@ -216,7 +216,9 @@
 
     <!-- Download -->
     <string name="scene_download_title">下載 - %s</string>
-    <string name="no_download_info">這裏是下載項目</string>
+    <string name="no_download_title">還沒有下載</string>
+    <string name="no_download_info">在作品詳情頁點「下載」，進度會顯示在這裏。</string>
+    <string name="no_download_action_home">回首頁</string>
     <string name="download_state_none">未啟動</string>
     <string name="download_state_wait">等待中</string>
     <string name="download_state_downloading">下載中</string>
@@ -388,6 +390,7 @@
     <string name="cloud_favorites">雲端收藏</string>
     <string name="local_favorites">本地收藏</string>
     <string name="search_bar_hint">搜索 %s</string>
+    <string name="search_placeholder">搜尋 / 連結 / ID</string>
     <string name="favorites_title">%s</string>
     <string name="favorites_title_2">%1$s - %2$s</string>
     <string name="delete_favorites_dialog_title">刪除收藏</string>
