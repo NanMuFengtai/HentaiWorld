@@ -3,10 +3,25 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-17 09:12（线上 **1.0.232** 已发布为 GitHub Latest；用户当日指示「以后做好就发」；08:00 全量单测 1090 条 0 失败；模拟器/daemon 已关）
+> 最后更新: 2026-12-17 19:05（线上 **1.0.236** 双仓同步发布为 Latest：新仓 `NanMuFengtai/HentaiWorld` 主发布 + 旧仓 `NanMuFengtai/ehviewer-pro-apk` 过渡同步；迁移过渡版双源检查；588 单测 / spotless 强制重跑通过、质检 `qa-20261206` 装机验收可发）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
-> 发行：GitHub **`v1.0.232`** 为 Latest、非草稿非预览（12-17 09:11 CST 发布，https://github.com/NanMuFengtai/ehviewer-pro-apk/releases/tag/v1.0.232 ），唯一附件 `HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，GitHub digest 与下载回读 sha256 `e8cf9ced677520256e6e6035cd6326f2aab3b98e5d328e93410dd46c1c54fa0e` 一致，说明正文 `BUILD_TIME: 1797436022` / `COMMIT: 6552d66`）。上一版 `v1.0.228`（唯一附件 `HentaiWorld-1.0.228-10228.apk`，13,197,708 字节，sha256 `d93ef41c3c4faa2260d4a0ff5f9fdfb7006b1f13625bc00a681ec60464808fdb`）；更早为 `build-1797355333`（1.0.219 内容，`default.apk`）与 `v1.0.176`。发布方式：`gh release create v1.0.232 out\HentaiWorld-1.0.232-10232.apk --notes-file out\release-notes-1.0.232.md --target main --latest`。
+> 发行：**`v1.0.236`**（12-17 18:51 CST）同时发布到新仓 `NanMuFengtai/HentaiWorld` 与旧仓 `NanMuFengtai/ehviewer-pro-apk`，两仓均为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.236-10236.apk`（13,197,708 字节，sha256 `8175d915ad91ca40f8d1763e64f64e9e2b454a99fb3e0fa8a9ae3007eaf3436d`，GitHub digest / 下载回读重算与本地三处一致，说明正文 `BUILD_TIME: 1797494980` / `COMMIT: 8499b8f`）。上一版 `v1.0.232`（旧仓，附件 `HentaiWorld-1.0.232-10232.apk`，13,197,704 字节，sha256 `e8cf9ced677520256e6e6035cd6326f2aab3b98e5d328e93410dd46c1c54fa0e`）；更早 `v1.0.228`（sha256 `d93ef41c…4fdb`）与 `build-1797355333`（1.0.219 内容，`default.apk`）。发布方式：`gh release create v1.0.236 out\HentaiWorld-1.0.236-10236.apk --repo <repo> --notes-file out\release-notes-1.0.236.md --target main --latest`（两个 repo 各发一次；旧仓冻结在 1.0.236，后续只发 HentaiWorld）。
+
+## 1.0.236 验收与发布记录（12-17 晚 · 仓库迁移过渡版：更新检查双源优先 HentaiWorld）
+
+> 触发：用户 12-17 15:39 指示把项目目录改名 HentaiWorld、新建仓库 `NanMuFengtai/HentaiWorld` 并逐步迁移更新检查与发布（过渡版同时查新旧两仓、新仓优先）。实现 `8499b8f`（分支 `feat/hentaiworld-repo-migration`，合入 main 后 main 即该提交；9 文件 +526/−68，含新增 `DualRepoUpdateTest` 16 条）。迁移决策见 `docs/DECISIONS.md`。
+
+| 项 | 状态 | 实测 |
+|---|---|---|
+| 仓库与目录迁移 | ✅ | 新仓 `NanMuFengtai/HentaiWorld` 公开，镜像旧仓 121 分支 + 32 标签，默认 main；本地 `D:\dev\EhViewerPro-main` 改名 `D:\dev\HentaiWorld` 并修复 worktree；origin=新仓、legacy=旧仓；两仓 main 推至 `8499b8f`；旧路径 junction 在成员 work_dir 改新路径后已撤 |
+| 双源检查（`8499b8f`） | ✅ | `Updater.reposForSetting`：默认/新仓/旧仓值→双源，自定义→单源；`selectRelease`/`selectStableUpdate` 按版本号（旧式 tag 退构建时间）、同版本优先新仓、单仓失败/404 跳过、两仓全失败才抛错；`AppUpdater` 稳定通道同规则；下载白名单 `requirePublicApk(url, Collection)` 仅允许两仓；`update_repo` 键名保留；CI 快照通道未改 |
+| 测试（强制重跑，质检） | ✅ | `:app:testDebugUnitTest --rerun-tasks` 85 suites / 588 tests / 0 failures / 0 errors / 0 skipped（DualRepoUpdateTest 16/0、GithubReleaseTest 4/0、StableUpdateTest 5/0、UpdaterPickTest 5/0、UpdaterSecurityTest 9/0）；`spotlessCheck --rerun-tasks` 通过（20 tasks executed） |
+| 审查（巡检） | ✅ | 无阻断、可合并；新仓无签名 secret，推 main 只触发 CI/预览产物、不会自动发 Release；既有遗留另记：设置页下载路径未走白名单、`releases.yml` 正式发布正文缺三行、`publish-release.ps1` 旧式流程 |
+| 候选包 | ✅ 已发布 | `out/HentaiWorld-1.0.236-10236.apk`：13,197,708 字节，sha256 `8175d915ad91ca40f8d1763e64f64e9e2b454a99fb3e0fa8a9ae3007eaf3436d`；version 1.0.236 / 10236；证书 `a35077ad51bfde9184dce2a3af5722f3d254d313cfca515a9ee7a9cf9675a7de`（同 1.0.232）；BuildConfig `REPO_NAME=NanMuFengtai/HentaiWorld`、`COMMIT_SHA=8499b8f`、`COMMIT_TIME=1797494980`、`SNAPSHOT=false`；arm64 件记录 `out/HentaiWorld-1.0.236-10236-arm64-v8a.apk`（10,567,098 字节，sha256 `ce69d64b66e12c8fbc13ffb47839ef6bf10ba1a54e472a38c8719145a6e9fb86`，不发布） |
+| 装机验收（质检 `qa-20261206` x86_64 模拟器 / Android 14） | ✅ 可发 | 官方 1.0.232 重装基线后 `install -r` 升级 1.0.236 成功；`progress.json` 5 条 MD5 `95d3dc80…` 快照 A/B/C 一致；`eh.db` v27、integrity ok、94 行、逻辑 dump MD5 `96b23db2…` 一致（文件 MD5 变化仅 WAL checkpoint 32992→0）；冷启动 1873ms，首页→详情→返回→退出正常，全量 logcat FATAL/ANR 0；设置→检查更新显示「已是最新版本」「上次检查 18:07:20」（当时新仓 0 release，回退旧仓 v1.0.232 命中）；证据 `out/qa-upgrade-1.0.236/` |
+| 双仓发布与回读 | ✅ | 12-17 18:51 CST 发 `v1.0.236` 到两仓（`--target main --latest`）；回读两仓 tag=`8499b8f`、Latest=`v1.0.236`、非草稿非预览、附件 13,197,708 字节、digest 与本地一致、正文含三行；两仓附件经代理下载重算 sha256 均一致；notes `out/release-notes-1.0.236.md`，回读件 `out/verify-1.0.236/` |
+| 未验 | ⚠️ | arm64 真机；真实「新仓版本更高/新仓优先」路径（本版即最新，待下一版发布后实测）；限流/403/超时；更新下载安装全链路；启动/关于页自动检查通道；全量回归与阅读器深度场景 |
 
 ## 1.0.232 验收与发布记录（12-17 凌晨验 · 09:11 CST 已发布为 Latest · 分类页内容区横滑切源修复）
 

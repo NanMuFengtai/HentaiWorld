@@ -2,18 +2,23 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-17 09:12 · 线上 **1.0.232** 已发布为 Latest；用户指示「以后做好就发」）
+## 0. 现状基线（12-17 19:05 · 线上 **1.0.236** 双仓同步发布为 Latest；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.232**：GitHub Latest `v1.0.232`（12-17 09:11 CST 发布，附件 `HentaiWorld-1.0.232-10232.apk` 13,197,704 字节，sha256 `e8cf9ced677520256e6e6035cd6326f2aab3b98e5d328e93410dd46c1c54fa0e`，`BUILD_TIME: 1797436022`、`COMMIT: 6552d66`；GitHub digest/下载回读一致，说明正文含三条机器可读行，notes `out/release-notes-1.0.232.md`）。上一版 `v1.0.228`（附件 `HentaiWorld-1.0.228-10228.apk` 13,197,708 字节，sha256 `d93ef41c…4fdb`，`BUILD_TIME: 1797419163`、`COMMIT: 0abb19e`）；更早 `build-1797355333`（1.0.219 内容，`default.apk`，sha256 `f954ae08…e7c2`） |
-| 代码 | `main` = `6552d66`（已推）+ docs 提交；1.0.232 构建对应 `6552d66`（`BuildConfig.COMMIT_SHA`，USER 反馈横滑修复）；1.0.228 构建对应 `0abb19e`；分类页 UI/菜单 `d531284`/`932b4ce`/`0abb19e`、渔夫数据层 `dfbb0dc`、仓库 `feat/category-data@85ed99e` |
-| 测试 | app **572** + core:common **303** + core:data **215** = **1090 条 0 失败**（12-16 19:0x）；发布记录 | 
+| 线上版 | **1.0.236**（仓库迁移过渡版）：新仓 `NanMuFengtai/HentaiWorld` 与旧仓 `NanMuFengtai/ehviewer-pro-apk` 双仓 Latest `v1.0.236`（12-17 18:51 CST 发布，附件 `HentaiWorld-1.0.236-10236.apk` 13,197,708 字节，sha256 `8175d915ad91ca40f8d1763e64f64e9e2b454a99fb3e0fa8a9ae3007eaf3436d`，`BUILD_TIME: 1797494980`、`COMMIT: 8499b8f`；digest/下载重算一致，notes `out/release-notes-1.0.236.md`）。上一版 `v1.0.232`（旧仓，sha256 `e8cf9ced…fa0e`）。旧仓冻结在 1.0.236，后续只发 HentaiWorld |
+| 代码 | `main` = `8499b8f`（已推两仓）+ docs；1.0.236 构建对应 `8499b8f`（`BuildConfig.COMMIT_SHA`，仓库迁移过渡）；1.0.232 对应 `6552d66`；旧群修复分支 `feat/hentaiworld-htmanga-legacy`（c7e1e98+0c930f0）、`feat/hentaiworld-jm-search`（2727ca8）待合入 |
+| 测试 | app **588** 条单测 + `spotlessCheck` 强制重跑通过（迁移-03，12-17 16:14）；旧群修复分支自测 htmanga 591 / search 674（待合入后全量）；历史全量 1090（12-17 08:00）；发布记录 |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
 | 08:00 收口（12-17） | 全量单测 app 572 + core:common 303 + core:data 215 = **1090 条 0 失败**、`spotlessCheck` 绿；1.0.232 正式签名候选在 `out\`（通用包 13,197,704 字节 sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`），发布前未动；5554/5560 模拟器已关、Gradle/Kotlin daemon 已停；今晚分支 `feat/category-page`、`feat/category-data` 已合 main `8d564e1`；远端未合仅历史旧支 chore/doc-source-subtabs、docs/ios-gap-20261215、feat/hitomi-source、feat/reader-pager-check、feat/search-all-sources。**09:11 用户指示「发布，以后做好就发」后已发布为 v1.0.232 Latest**（见上）；**新约定：验证通过即发布，不再逐次等确认** |
 | 作废 | `1.0.179`（1fe4c51f）作废：AppUpdater 找不到通用包命名；`1.0.181`（75fc8b83）作废：质检补验发现 E 站随机/末页 OOM 崩溃 |
+
+### 12-17 晚 · 仓库迁移过渡与旧群遗留
+
+- **1.0.236 迁移过渡版已双仓发布（18:51 CST，两仓 Latest）**：用户 15:39 指示目录改名、新建 `NanMuFengtai/HentaiWorld` 并迁移发布/更新检查；`8499b8f` 实现双源检查（默认/新仓/旧仓值→两源并发，版本高者胜、同版本优先新仓，单仓失败回退，全失败才报错；自定义源只查自定义；下载白名单仅限两仓）。巡检无阻断；质检强制重跑 588/588 单测 + spotless 通过；`qa-20261206` 升级 1.0.232→1.0.236 数据完全一致（`progress.json` MD5 不变、`eh.db` 逻辑 dump 一致）、冷启动/详情冒烟正常、logcat 无 FATAL/ANR、设置→检查更新回退旧仓显示「已是最新版本」，结论可发。`v1.0.236` 已同步发新仓与旧仓，回读 Latest/digest/下载重算一致（sha256 `8175d915…f3436d`）。旧仓冻结在 1.0.236，后续只发新仓。证据 `out/qa-upgrade-1.0.236/`、`out/verify-1.0.236/`、`docs/ACCEPTANCE.md` 1.0.236 节、`docs/DECISIONS.md`。
+- **旧群遗留（t_45758837，用户 16:44 要求并入今晚）**：① 绅士漫画部分本子「没有解析到图片」（实抓根因：图片文件名正则过窄 + 合集本 gallery 仅占位图、真图在逐话 `photos-item-aid-<章节>.html`）；② 12-17 00:54:45 闪退（根因：`HtmangaListViewModel` 分页追加未按 id 去重，offset 分页期间新投稿导致重复 gid=414077 撞 LazyVerticalGrid key）；③ 禁漫编号搜索三连（编号在全源走关键词搜索、单源禁漫未走编号直达、搜索页提交后未出栈且再进不回填状态）。铁匠分支 `feat/hentaiworld-htmanga-legacy`（c7e1e98 + 0c930f0），码匠分支 `feat/hentaiworld-jm-search`（2727ca8）；巡检审查两分支均可合并（无阻断/高/中，低风险与既有 `HtmangaListViewModel.reload` 竞态另记）。待合入、出下一版候选包并质检真机/模拟器复验后发布（初版只发新仓，正好实测「新仓版本更高」路径）。
 
 ### 12-16 晚 · 分类页（用户 10:11 新需求；1.0.228 已发布；1.0.232 横滑修复已发布）
 
