@@ -76,9 +76,12 @@ class HtmangaSource(
         throwIfCaptcha(detailHtml, meta.title.isBlank() && meta.pageCount == 0)
 
         val galleryHtml = fetchText(HtmangaEndpoints.gallery(baseUrl, id))
-        val images = HtmangaParser.parseGalleryImages(galleryHtml)
+        var images = HtmangaParser.parseGalleryImages(galleryHtml)
         if (images.isEmpty()) {
             throwIfCaptcha(galleryHtml, true)
+            images = fetchFallbackImages(detailHtml, id)
+        }
+        if (images.isEmpty()) {
             throw SourceException.Parse("没有解析到图片，wnacg 可能改版了")
         }
         SourceGalleryDetail(
@@ -96,6 +99,33 @@ class HtmangaSource(
             uploader = meta.uploader,
             relatedIds = HtmangaParser.parseRelatedIds(detailHtml),
         )
+    }
+
+    /**
+     * 阅读页（gallery）解析不到图片时的补充路径（2026-12-17 实抓 404191/412455 等样本）：
+     * - 合集本：详情页有章节列表，阅读页只有占位图；逐章读 `photos-item-aid-<章节>.html`
+     *   的 `page_url`，按第 1 话..第 N 话顺序拼成一本（页面无章节 UI，阅读顺序与页数守恒）；
+     * - 单本：直接读 `photos-item-aid-<id>.html`，部分页面结构下只有这份清单带图。
+     */
+    private suspend fun fetchFallbackImages(detailHtml: String, id: String): List<String> {
+        val chapterIds = HtmangaParser.parseChapterIds(detailHtml)
+        if (chapterIds.isEmpty()) {
+            val itemHtml = fetchText(HtmangaEndpoints.item(baseUrl, id))
+            val images = HtmangaParser.parseGalleryImages(itemHtml)
+            if (images.isEmpty()) throwIfCaptcha(itemHtml, true)
+            return images
+        }
+        val collected = ArrayList<String>()
+        for (chapterId in chapterIds) {
+            val itemHtml = fetchText(HtmangaEndpoints.item(baseUrl, chapterId))
+            val chapterImages = HtmangaParser.parseGalleryImages(itemHtml)
+            if (chapterImages.isEmpty()) {
+                throwIfCaptcha(itemHtml, true)
+                throw SourceException.Parse("合集章节 $chapterId 没有解析到图片，wnacg 可能改版了")
+            }
+            collected.addAll(chapterImages)
+        }
+        return collected
     }
 
     private suspend fun fetchText(url: String): String {

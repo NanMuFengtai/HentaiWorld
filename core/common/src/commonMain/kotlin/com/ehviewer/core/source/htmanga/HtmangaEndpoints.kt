@@ -68,6 +68,9 @@ object HtmangaEndpoints {
 
     fun gallery(baseUrl: String, id: String): String = "${base(baseUrl)}/photos-gallery-aid-$id.html"
 
+    /** 阅读页的逐图清单脚本（`mReader.initData({"page_url": [...]})`）：单本传 aid，合集传章节 aid。 */
+    fun item(baseUrl: String, id: String): String = "${base(baseUrl)}/photos-item-aid-$id.html"
+
     private fun base(baseUrl: String): String = baseUrl.trim().trimEnd('/').ifBlank { DEFAULT_BASE_URL }
 
     /** commonMain 没有 java.net.URLEncoder，按 RFC 3986 手写一份（空格用 %20，不写 +）。 */

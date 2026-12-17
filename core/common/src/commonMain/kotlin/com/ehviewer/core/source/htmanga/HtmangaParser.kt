@@ -18,10 +18,16 @@ object HtmangaParser {
     private val whitespaceRegex = Regex("""[\s\u00A0]+""")
     private val digitRegex = Regex("""(\d+)""")
 
-    /** 阅读页图片：`//img5.qy0.ru/data/4100/84/001.webp?verify=...`（可能被转义成 `\"`）。 */
+    /**
+     * 阅读页图片：`//img5.qy0.ru/data/4100/84/001.webp?verify=...`（可能被转义成 `\"`）。
+     * 文件名不全是纯数字：实抓见过 `220260731_001.jpg`、`01_1.webp`、`001_00000001.webp`、
+     * `image_000.jpg`、`h001.jpg`，所以路径后只限定目录为纯数字，文件名放宽到 `[A-Za-z0-9_.-]+`。
+     * 仍只认 `/data/<数字>/<数字>/`，不会把 `/themes/.../shoucang.jpg` 占位图混进来。
+     */
     private val galleryImageRegex = Regex(
-        """//[A-Za-z0-9.\-]+/data/\d+/\d+/\d+\.(?:webp|jpg|jpeg|png|gif)(?:\?verify=[^"'\\\s]*)?""",
+        """//[A-Za-z0-9.\-]+/data/\d+/\d+/[A-Za-z0-9_.-]+\.(?:webp|jpg|jpeg|png|gif)(?:\?verify=[^"'\\\s]*)?""",
     )
+    private val chapterHrefRegex = Regex("""/photos-slide-aid-(\d+)-sid-\d+\.html""")
 
     fun parseList(html: String, baseUrl: String = DEFAULT_BASE_URL): HtmangaListPage {
         val doc = HtmlNode.parse(html)
@@ -99,6 +105,25 @@ object HtmangaParser {
             seen.add("https:" + match.value)
         }
         return seen.toList()
+    }
+
+    /**
+     * 合集本（详情页「章節：N 話」）的章节 aid，按页面上的章节顺序返回；单本没有章节链接时返回空列表。
+     *
+     * 每个章节是一个 `a.tagshow[data-chid][href=/photos-slide-aid-<章节>-sid-<合集>.html]`，
+     * 真正图片表要再请求 `photos-item-aid-<章节>.html`（见 HtmangaSource）。
+     */
+    fun parseChapterIds(html: String): List<String> {
+        val doc = HtmlNode.parse(html)
+        val ids = LinkedHashSet<String>()
+        for (node in doc.descendants()) {
+            if (node.tag != "a") continue
+            val chid = node.attr("data-chid")?.trim()?.toLongOrNull() ?: continue
+            val href = node.attr("href") ?: continue
+            val linked = chapterHrefRegex.find(href)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+            if (linked == chid) ids += chid.toString()
+        }
+        return ids.toList()
     }
 
     /**

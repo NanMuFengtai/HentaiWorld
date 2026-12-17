@@ -101,6 +101,62 @@ class HtmangaParserTest {
         assertTrue(HtmangaParser.parseGalleryImages("").isEmpty())
     }
 
+    @Test
+    fun galleryAcceptsRealWorldFileNamesWithPrefixesAndUnderscores() {
+        // 2026-12-17 实抓 412138/412032/414440 等页面里的文件名形态；
+        // 旧正则只认纯数字文件名，会把这些整本解析成 0 张或 1 张。
+        val html = """
+            var imglist = [{ url: fast_img_host+\"//img5.qy0.ru/data/4121/38/220260731_001.jpg?verify=1797487200-aaa\", caption: \"[001]\"},
+            { url: fast_img_host+\"//img5.qy0.ru/data/4120/32/01_1.webp?verify=1797487200-bbb\", caption: \"[002]\"},
+            { url: fast_img_host+\"//img5.qy0.ru/data/4144/40/001_00000001.webp?verify=1797487200-ccc\", caption: \"[003]\"},
+            { url: fast_img_host+\"//img5.qy0.ru/data/3631/42/image_000.jpg?verify=1797487200-ddd\", caption: \"[004]\"},
+            { url: fast_img_host+\"//img5.qy0.ru/data/3541/16/h001.jpg?verify=1797487200-eee\", caption: \"[005]\"},
+            { url: fast_img_host+\"//img5.qy0.ru/themes/weitu/images/bg/shoucang.jpg\", caption: \"[广告]\"}];
+        """.trimIndent()
+        val images = HtmangaParser.parseGalleryImages(html)
+        assertEquals(
+            listOf(
+                "https://img5.qy0.ru/data/4121/38/220260731_001.jpg?verify=1797487200-aaa",
+                "https://img5.qy0.ru/data/4120/32/01_1.webp?verify=1797487200-bbb",
+                "https://img5.qy0.ru/data/4144/40/001_00000001.webp?verify=1797487200-ccc",
+                "https://img5.qy0.ru/data/3631/42/image_000.jpg?verify=1797487200-ddd",
+                "https://img5.qy0.ru/data/3541/16/h001.jpg?verify=1797487200-eee",
+            ),
+            images,
+        )
+    }
+
+    @Test
+    fun galleryPlaceholderIsNotAnImage() {
+        val placeholder = """
+            var imglist = [{ url: fast_img_host+\"/themes/weitu/images/bg/shoucang.jpg\", caption: \"喜歡紳士漫畫的同學請加入收藏哦！\"}];
+        """.trimIndent()
+        assertTrue(HtmangaParser.parseGalleryImages(placeholder).isEmpty())
+    }
+
+    // ---------- 合集章节 ----------
+
+    @Test
+    fun detailParsesCollectionChapterIdsInOrder() {
+        val html = """
+            <div class="addtags">
+              <a class="tagshow" data-chid="371871" href="/photos-slide-aid-371871-sid-404191.html" title="第1話《A》 239P">第1話 A</a>
+              <a class="tagshow" data-chid="363142" href="/photos-slide-aid-363142-sid-404191.html" title="第2話《B》 81P">第2話 B</a>
+              <a class="tagshow" data-chid="371871" href="/photos-slide-aid-371871-sid-404191.html" title="dup">dup</a>
+              <a id="reader-btn" href="/photos-slide-aid-371871-sid-404191.html">開始閱讀</a>
+              <a class="tagshow" data-chid="111111" href="/photos-slide-aid-999999-sid-404191.html">href 不匹配的不认</a>
+              <a data-chid="362259" href="/photos-index-aid-362259.html">非 slide 链接不认</a>
+            </div>
+        """.trimIndent()
+        assertEquals(listOf("371871", "363142"), HtmangaParser.parseChapterIds(html))
+    }
+
+    @Test
+    fun singleBookDetailHasNoCollectionChapters() {
+        assertTrue(HtmangaParser.parseChapterIds(DETAIL_HTML).isEmpty())
+        assertTrue(HtmangaParser.parseChapterIds("").isEmpty())
+    }
+
     // ---------- 地址归一化 ----------
 
     @Test

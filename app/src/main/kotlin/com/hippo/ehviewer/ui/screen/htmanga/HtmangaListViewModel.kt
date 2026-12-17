@@ -19,6 +19,17 @@ import kotlinx.coroutines.launch
 private const val TAG = "HtmangaList"
 
 /**
+ * 列表分页合并：按作品 id 去重（保留首次出现的位置）。
+ * wnacg 翻页是 offset 分页，两次请求之间若站点有新投稿，上一页末尾会重复出现在下一页开头；
+ * 未去重会让 LazyVerticalGrid 的 key = { it.id } 冲突直接崩（12-17 00:54:45，key 414077）。
+ */
+internal fun mergeHtmangaPage(
+    current: List<SourceGallery>,
+    incoming: List<SourceGallery>,
+    reset: Boolean,
+): List<SourceGallery> = (if (reset) incoming else current + incoming).distinctBy { it.id }
+
+/**
  * 绅士漫画列表页：最新 / 分类 / 搜索共用。
  *
  * 分类是站点固定的几项（同人誌·漢化 之类），直接摆在列表顶部当 chips，不用进设置。
@@ -87,7 +98,7 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
         job = viewModelScope.launch {
             try {
                 val result = HtmangaRepository.list(buildQuery(next))
-                items = if (next == 0) result.galleries else items + result.galleries
+                items = mergeHtmangaPage(items, result.galleries, reset = next == 0)
                 page = next
                 hasMore = result.hasMore
                 error = null
