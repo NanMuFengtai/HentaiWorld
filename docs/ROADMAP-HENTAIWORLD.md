@@ -2,13 +2,13 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-17 19:05 · 线上 **1.0.236** 双仓同步发布为 Latest；用户指示「以后做好就发」）
+## 0. 现状基线（12-17 19:52 · 线上 **1.0.242** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.236**（仓库迁移过渡版）：新仓 `NanMuFengtai/HentaiWorld` 与旧仓 `NanMuFengtai/ehviewer-pro-apk` 双仓 Latest `v1.0.236`（12-17 18:51 CST 发布，附件 `HentaiWorld-1.0.236-10236.apk` 13,197,708 字节，sha256 `8175d915ad91ca40f8d1763e64f64e9e2b454a99fb3e0fa8a9ae3007eaf3436d`，`BUILD_TIME: 1797494980`、`COMMIT: 8499b8f`；digest/下载重算一致，notes `out/release-notes-1.0.236.md`）。上一版 `v1.0.232`（旧仓，sha256 `e8cf9ced…fa0e`）。旧仓冻结在 1.0.236，后续只发 HentaiWorld |
-| 代码 | `main` = `8499b8f`（已推两仓）+ docs；1.0.236 构建对应 `8499b8f`（`BuildConfig.COMMIT_SHA`，仓库迁移过渡）；1.0.232 对应 `6552d66`；旧群修复分支 `feat/hentaiworld-htmanga-legacy`（c7e1e98+0c930f0）、`feat/hentaiworld-jm-search`（2727ca8）待合入 |
-| 测试 | app **588** 条单测 + `spotlessCheck` 强制重跑通过（迁移-03，12-17 16:14）；旧群修复分支自测 htmanga 591 / search 674（待合入后全量）；历史全量 1090（12-17 08:00）；发布记录 |
+| 线上版 | **1.0.242**（旧群遗留修复）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.242`（12-17 19:41 CST 发布，附件 `HentaiWorld-1.0.242-10242.apk` 13,214,088 字节，sha256 `046e21fac463f1d54a3e57bd7c226381b4006f7d9d5533dff0b1b7fed6a5b2b5`，`BUILD_TIME: 1797505486`、`COMMIT: c885581`；digest/下载重算一致，notes `out/release-notes-1.0.242.md`）。上一版 `v1.0.236`（双仓同步，旧仓冻结在它，sha256 `8175d915…f3436d`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 无 v1.0.242 |
+| 代码 | `main` = `c885581`（已推新仓）+ 本次 docs；1.0.242 构建对应 `c885581`（合并 c7e1e98+0c930f0+2727ca8）；1.0.236 对应 `8499b8f`；旧群修复分支已合入（`feat/hentaiworld-htmanga-legacy`、`feat/hentaiworld-jm-search`） |
+| 测试 | 合并后全量：app **604** 条 + core:common **310** 条 单测 0 失败（12-17 19:40）；1.0.236 时 588/588 + spotless 强制重跑通过；历史全量 1090（12-17 08:00）；发布记录 |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
@@ -19,6 +19,7 @@
 
 - **1.0.236 迁移过渡版已双仓发布（18:51 CST，两仓 Latest）**：用户 15:39 指示目录改名、新建 `NanMuFengtai/HentaiWorld` 并迁移发布/更新检查；`8499b8f` 实现双源检查（默认/新仓/旧仓值→两源并发，版本高者胜、同版本优先新仓，单仓失败回退，全失败才报错；自定义源只查自定义；下载白名单仅限两仓）。巡检无阻断；质检强制重跑 588/588 单测 + spotless 通过；`qa-20261206` 升级 1.0.232→1.0.236 数据完全一致（`progress.json` MD5 不变、`eh.db` 逻辑 dump 一致）、冷启动/详情冒烟正常、logcat 无 FATAL/ANR、设置→检查更新回退旧仓显示「已是最新版本」，结论可发。`v1.0.236` 已同步发新仓与旧仓，回读 Latest/digest/下载重算一致（sha256 `8175d915…f3436d`）。旧仓冻结在 1.0.236，后续只发新仓。证据 `out/qa-upgrade-1.0.236/`、`out/verify-1.0.236/`、`docs/ACCEPTANCE.md` 1.0.236 节、`docs/DECISIONS.md`。
 - **旧群遗留（t_45758837，用户 16:44 要求并入今晚）**：① 绅士漫画部分本子「没有解析到图片」（实抓根因：图片文件名正则过窄 + 合集本 gallery 仅占位图、真图在逐话 `photos-item-aid-<章节>.html`）；② 12-17 00:54:45 闪退（根因：`HtmangaListViewModel` 分页追加未按 id 去重，offset 分页期间新投稿导致重复 gid=414077 撞 LazyVerticalGrid key）；③ 禁漫编号搜索三连（编号在全源走关键词搜索、单源禁漫未走编号直达、搜索页提交后未出栈且再进不回填状态）。铁匠分支 `feat/hentaiworld-htmanga-legacy`（c7e1e98 + 0c930f0），码匠分支 `feat/hentaiworld-jm-search`（2727ca8）；巡检审查两分支均可合并（无阻断/高/中，低风险与既有 `HtmangaListViewModel.reload` 竞态另记）。待合入、出下一版候选包并质检真机/模拟器复验后发布（初版只发新仓，正好实测「新仓版本更高」路径）。
+- **旧群遗留修复已上线 1.0.242（19:41 CST，只发新仓 Latest；旧仓保持 1.0.236 冻结）**：两分支合入 main `c885581`；合并后全量 app 604 + core:common 310 单测 0 失败；质检 `qa-1.0.242`（emulator-5554 x86_64/Android 14）升级保数据 + 三项修复真网 + 回归全 PASS、结论可发；发布回读新仓 Latest/tag→c885581/digest 与代理下载重算一致，旧仓确认无 v1.0.242。质检 `qa-update-path-1.0.236` 实测：降级装 1.0.236 → 设置→检查更新看到新仓 1.0.242（新仓版本更高优先命中）→ 下载缓存包 sha256 `046e21fa…b2b5` 一致 → 系统安装器 → 1.0.242 启动，数据不变、无 FATAL/ANR。已知观察与遗留见 `docs/ACCEPTANCE.md` 1.0.242 节（合集卡片显 0P、合集串行慢、既有 reload 竞态、SearchPage 双弹低风险、hitomi/picacg 列表同类去重风险等）。
 
 ### 12-16 晚 · 分类页（用户 10:11 新需求；1.0.228 已发布；1.0.232 横滑修复已发布）
 

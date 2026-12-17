@@ -3,10 +3,28 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-17 19:05（线上 **1.0.236** 双仓同步发布为 Latest：新仓 `NanMuFengtai/HentaiWorld` 主发布 + 旧仓 `NanMuFengtai/ehviewer-pro-apk` 过渡同步；迁移过渡版双源检查；588 单测 / spotless 强制重跑通过、质检 `qa-20261206` 装机验收可发）
+> 最后更新: 2026-12-17 19:52（线上 **1.0.242** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；旧群遗留三项修复已上线，1.0.236→1.0.242 检查更新/下载/安装全链路实测通过；合并后 app 604 + core:common 310 单测 0 失败）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
-> 发行：**`v1.0.236`**（12-17 18:51 CST）同时发布到新仓 `NanMuFengtai/HentaiWorld` 与旧仓 `NanMuFengtai/ehviewer-pro-apk`，两仓均为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.236-10236.apk`（13,197,708 字节，sha256 `8175d915ad91ca40f8d1763e64f64e9e2b454a99fb3e0fa8a9ae3007eaf3436d`，GitHub digest / 下载回读重算与本地三处一致，说明正文 `BUILD_TIME: 1797494980` / `COMMIT: 8499b8f`）。上一版 `v1.0.232`（旧仓，附件 `HentaiWorld-1.0.232-10232.apk`，13,197,704 字节，sha256 `e8cf9ced677520256e6e6035cd6326f2aab3b98e5d328e93410dd46c1c54fa0e`）；更早 `v1.0.228`（sha256 `d93ef41c…4fdb`）与 `build-1797355333`（1.0.219 内容，`default.apk`）。发布方式：`gh release create v1.0.236 out\HentaiWorld-1.0.236-10236.apk --repo <repo> --notes-file out\release-notes-1.0.236.md --target main --latest`（两个 repo 各发一次；旧仓冻结在 1.0.236，后续只发 HentaiWorld）。
+> 发行：**`v1.0.242`**（12-17 19:41 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.242-10242.apk`（13,214,088 字节，sha256 `046e21fac463f1d54a3e57bd7c226381b4006f7d9d5533dff0b1b7fed6a5b2b5`，digest / 代理下载重算与本地一致，正文 `BUILD_TIME: 1797505486` / `COMMIT: c885581`）。上一版 `v1.0.236`（12-17 18:51 CST 同步发新旧两仓为 Latest，附件 `HentaiWorld-1.0.236-10236.apk` 13,197,708 字节，sha256 `8175d915ad91ca40f8d1763e64f64e9e2b454a99fb3e0fa8a9ae3007eaf3436d`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`、无 `v1.0.242`。
+
+## 1.0.242 验收与发布记录（12-17 晚 · 旧群遗留修复；新仓发布并实测新仓优先更新）
+
+> 触发：用户 16:44 要求把旧群遗留并入今晚。main `c885581` = 1.0.236 + 铁匠 htmanga 修复（c7e1e98 + 0c930f0）+ 码匠 JM 搜索修复（2727ca8），合入用两个 merge commit（459d33c、c885581）；巡检审查两分支均「可合并」。
+
+| 项 | 状态 | 实测 |
+|---|---|---|
+| 绅士漫画解析（`c7e1e98`） | ✅ | 图片文件名放宽（`220260731_001.jpg`/`01_1.webp`/`001_00000001.webp` 等），仍只认 `/data/<数字>/<数字>/`，占位图不混入；合集本按详情页章节顺序取各话 `photos-item-aid-<章节>.html`，404191 实抓 6 话 239+81+96+84+222+118=840 与详情 P 数合计一致。质检真网：详情「840P · 合集」→ 阅读器首图正常、1/840→4/840 翻页正常，退出写 `progress.json htmanga:404191 page:3 total:840`；单本 412032 详情 50P、1/50→2/50、写 `page:1 total:50` |
+| 列表重复 key 闪退（`0c930f0`） | ✅ | `mergeHtmangaPage` 分页追加按 id 去重（保留首次出现，reload 整页替换）；质检列表连续下滑 28 次加载到 page 12（68 个不同标题）无重复 key / FATAL |
+| 禁漫编号搜索三连（`2727ca8`） | ✅ | 质检真网：全源 `1363528` 禁漫分段出卡「眼中青梅，忽已亭亭」→ 详情 JM1363528（319 页 14 话）；目标禁漫提交 `1363528` 直达详情；`jm1363528` 在禁漫与 E-Hentai 目标下均直达 JM1363528；搜后点搜索栏回填关键词/目标/排序；从结果返回不落空白旧选源页；禁漫列表顶栏搜索条带出当前查询/目标/排序；E 站 `love`、nhentai `love`、禁漫 `NTR` 单源搜索正常 |
+| 单测（合并后 main） | ✅ | `:app:testDebugUnitTest` 88 suites / 604 tests / 0 failures；`:core:common:testAndroidHostTest` 32 suites / 310 tests / 0 failures（12-17 19:40 合并后全量重跑，日志 `out/test-1.0.242.log`） |
+| 候选包 | ✅ 已发布 | `out/HentaiWorld-1.0.242-10242.apk`：13,214,088 字节，sha256 `046e21fac463f1d54a3e57bd7c226381b4006f7d9d5533dff0b1b7fed6a5b2b5`；version 1.0.242 / 10242；证书 `a35077ad51bfde9184dce2a3af5722f3d254d313cfca515a9ee7a9cf9675a7de` 同前；`REPO_NAME=NanMuFengtai/HentaiWorld`、`COMMIT_SHA=c885581`、`COMMIT_TIME=1797505486`、`SNAPSHOT=false`；arm64 记录 `out/HentaiWorld-1.0.242-10242-arm64-v8a.apk`（10,583,478 字节，sha256 `4ff96ca169cbfdea71c2c1fee5d38e0c3389f99a6647d9a736d917e8cd0a45a9`，不发布） |
+| 装机升级（质检 emulator-5554 x86_64 / Android 14） | ✅ 可发 | 1.0.236 → 1.0.242 `install -r` 成功；`progress.json` MD5 `95d3dc80…` 不变；`eh.db` 三文件 MD5 全同（v27、integrity ok、17 表、iterdump 一致）；冷启动 2825ms、关于页 `1.0.242 (c885581)`、logcat FATAL/ANR 0；证据 `out/qa-1.0.242/` |
+| 发布与回读（只发新仓） | ✅ | 12-17 19:41 CST `gh release create v1.0.242 … --repo NanMuFengtai/HentaiWorld --target main --latest`；回读新仓 Latest=`v1.0.242`、tag→`c885581`、digest 与代理下载重算一致、正文三行齐；旧仓 Latest 仍 `v1.0.236`、无 `v1.0.242`；notes `out/release-notes-1.0.242.md`，回读件 `out/verify-1.0.242/` |
+| 过渡路径实测（质检：1.0.236 → 检查更新 → 下载安装 1.0.242） | ✅ | 降级装官方 1.0.236（数据不变）→ 设置→检查更新 19:46:22 显示「新版本 HentaiWorld 1.0.242…」+ 完整更新说明（新仓 1.0.242 高于旧仓 1.0.236，新仓优先真实命中）→ 点下载并安装：`cache/update/update.apk` 13,214,088 字节 sha256 `046e21fa…b2b5` 一致 → FileProvider 拉起系统安装器「要更新此应用吗？」→ 安装成功「已安装应用。」→ 1.0.242 (c885581) 启动；安装前后 `progress.json` MD5 `68b79c64…`、`eh.db` v27/97 行/dump MD5 `f55b0a45…` 不变，logcat FATAL/ANR 0；证据 `out/qa-update-path-1.0.236/` |
+| 已知观察/未验 | ⚠️ | 低：绅士漫画搜索列表里合集卡片显示 `0P`（点进详情正常 840P）；合集缺任一章节整本报错、逐话串行请求首开慢；未验：arm64 真机、合集跨章节/末页翻页与合集下载、412138 单独测、全源下 E 站分段成功路径与 hitomi 单源、哔咔登录态、限流 403/500、更新校验失败/断连/未知来源授权页 UI 等异常路径 |
+
+> 巡检审查两分支记录的低风险/既有事项（另行排期）：`HtmangaListViewModel.reload()` 在 `loading=true` 时调 `fetch(0)` 被提前 return，首屏加载中切分类 chip 可能留下空列表且无重试（既有，中）；`SearchPageScreen` 写库协程里先 `popBackStack()` 再 `navigate` 的极低概率双弹；`SourceResearchViewModel` 专辑接口失败回退关键词且 0 条时 `retry()` 不再重拉；`0001363528`（10 字符）全源不走编号查询；`SearchPageMemory` 进程重启丢失；`HitomiListViewModel`/`PicacgListViewModel` 列表也是 `items + result.galleries` 未去重（同类重复 key 潜在风险）。
 
 ## 1.0.236 验收与发布记录（12-17 晚 · 仓库迁移过渡版：更新检查双源优先 HentaiWorld）
 
