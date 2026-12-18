@@ -992,4 +992,13 @@
     <string name="black_dark_theme_summary">Only applies in dark mode</string>
     <string name="skin_card_desc">Theme style: %1$s</string>
     <string name="skin_card_desc_selected">Theme style: %1$s, selected</string>
+    <string name="unit_pages">p</string>
+    <string name="unit_chapters">ch</string>
+    <string name="download_chip_all">All</string>
+    <string name="download_chip_downloading">Downloading</string>
+    <string name="download_chip_waiting">Queued</string>
+    <string name="download_chip_paused">Paused</string>
+    <string name="download_chip_failed">Failed</string>
+    <string name="download_chip_finished">Completed</string>
+    <string name="download_chip_count">%1$s %2$d</string>
 </resources>

@@ -211,8 +211,8 @@ class HtmangaCollectionPagesTest {
     fun cardMetaNeverShowsZeroP() {
         assertNull(htmangaCardMeta(0, null))
         assertEquals("6 话", htmangaCardMeta(0, 6))
-        assertEquals("6 话 · 840P", htmangaCardMeta(840, 6))
-        assertEquals("62P", htmangaCardMeta(62, null))
-        assertEquals("62P", htmangaCardMeta(62, 0))
+        assertEquals("6 话 · 840 页", htmangaCardMeta(840, 6))
+        assertEquals("62 页", htmangaCardMeta(62, null))
+        assertEquals("62 页", htmangaCardMeta(62, 0))
     }
 }

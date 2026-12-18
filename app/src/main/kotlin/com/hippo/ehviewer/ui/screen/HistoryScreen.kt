@@ -164,7 +164,7 @@ fun AnimatedVisibilityScope.HistoryScreen(navigator: DestinationsNavigator) = Sc
                             info = info,
                             showPages = showPages,
                             showProgress = showProgress,
-                            modifier = Modifier.height(cardHeight).padding(horizontal = marginH),
+                            modifier = Modifier.padding(horizontal = marginH),
                         )
                     }
                 } else {

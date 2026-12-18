@@ -65,6 +65,8 @@ import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.joinMeta
+import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -235,6 +237,12 @@ private fun Centered(content: @Composable () -> Unit) {
 
 @Composable
 private fun HitomiCard(item: SourceGallery, onClick: () -> Unit) {
+    val pagesUnit = stringResource(R.string.unit_pages)
+    val chaptersUnit = stringResource(R.string.unit_chapters)
+    val metaText = joinMeta(
+        pagesMetaText(item.pageCount, item.chapterCount, pagesUnit, chaptersUnit),
+        item.language,
+    )
     Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
         HitomiCover(
             image = item.cover,
@@ -250,21 +258,15 @@ private fun HitomiCard(item: SourceGallery, onClick: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = buildString {
-                append(item.pageCount)
-                append('P')
-                val language = item.language
-                if (!language.isNullOrBlank()) {
-                    append(" · ")
-                    append(language)
-                }
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (metaText != null) {
+            Text(
+                text = metaText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

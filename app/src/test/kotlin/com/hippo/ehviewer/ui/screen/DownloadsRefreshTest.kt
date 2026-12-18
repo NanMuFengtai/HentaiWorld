@@ -51,12 +51,12 @@ class DownloadsRefreshTest {
 
         val filter = DownloadsFilterState(DownloadsFilterMode.CUSTOM, "")
         // 删除前（或快照没刷新时）：有 1 本但可见 0 条会被判成筛选无结果
-        assertEquals(DownloadsEmptyKind.FilterMiss, filter.emptyKind(totalCount = 1, visibleCount = 0))
+        assertEquals(DownloadsEmptyKind.FilterMiss, filter.emptyKind(libraryTotal = 1, keywordMatchCount = 1, visibleCount = 0))
         // 刷新后全库 0 本：必须回到「还没有下载」，且搜索词还在也优先报全空
-        assertEquals(DownloadsEmptyKind.NoDownloads, filter.emptyKind(totalCount = 0, visibleCount = 0))
+        assertEquals(DownloadsEmptyKind.NoDownloads, filter.emptyKind(libraryTotal = 0, keywordMatchCount = 0, visibleCount = 0))
         assertEquals(
             DownloadsEmptyKind.NoDownloads,
-            filter.copy(keyword = "不存在").emptyKind(totalCount = 0, visibleCount = 0),
+            filter.copy(keyword = "不存在").emptyKind(libraryTotal = 0, keywordMatchCount = 0, visibleCount = 0),
         )
     }
 

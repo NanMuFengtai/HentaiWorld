@@ -70,7 +70,6 @@ import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorContext
 import com.hippo.ehviewer.error.ErrorKind
 import com.hippo.ehviewer.error.ErrorMapper
-import com.hippo.ehviewer.htmanga.htmangaCardMeta
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.search.GalleryKey
@@ -80,7 +79,9 @@ import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.joinMeta
 import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
+import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -97,7 +98,6 @@ import com.hippo.ehviewer.ui.screen.asDst
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiCover
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiDetailArgs
 import com.hippo.ehviewer.ui.screen.htmanga.HtmangaDetailArgs
-import com.hippo.ehviewer.ui.screen.htmanga.htmangaCardText
 import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
 import com.hippo.ehviewer.ui.screen.nhentai.NhentaiDetailArgs
 import com.hippo.ehviewer.ui.screen.picacg.PicacgImage
@@ -1226,13 +1226,14 @@ private fun ResearchCard(item: ResearchItem, mark: LocalMirrorState, onClick: ()
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val metaText = htmangaCardText(
-            meta = if (item.source == ResearchSource.HTMANGA) {
-                htmangaCardMeta(item.pages, item.chapterCount)
-            } else {
-                "${item.pages}P"
-            },
-            suffix = item.language,
+        val metaText = joinMeta(
+            pagesMetaText(
+                pages = item.pages,
+                chapters = if (item.source == ResearchSource.HTMANGA) item.chapterCount else null,
+                pagesUnit = stringResource(R.string.unit_pages),
+                chaptersUnit = stringResource(R.string.unit_chapters),
+            ),
+            item.language,
         )
         if (metaText != null) {
             Text(

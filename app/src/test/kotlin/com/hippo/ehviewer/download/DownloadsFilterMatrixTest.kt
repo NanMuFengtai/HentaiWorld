@@ -3,6 +3,7 @@ package com.hippo.ehviewer.download
 import com.ehviewer.core.database.model.DownloadArtist
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.database.model.GalleryEntity
+import com.hippo.ehviewer.ui.screen.DownloadStatusFilter
 import com.hippo.ehviewer.ui.screen.DownloadsFilterState
 import com.hippo.ehviewer.ui.screen.take
 import org.junit.Assert.assertEquals
@@ -71,21 +72,35 @@ class DownloadsFilterMatrixTest {
         assertEquals(all, DownloadsFilterState(DownloadsFilterMode.ARTIST, "").takeAll(all))
     }
 
-    /** state = -1 是全部；指定某状态时只留同状态（下载中/失败/已完成各自成组）。 */
+    /** 状态筛选：全部 / 下载中 / 等待中 / 已暂停 / 失败 / 已完成各自成组。 */
     @Test
     fun stateFilter() {
+        val paused = download(23, "默认", state = DownloadInfo.STATE_NONE)
+        val waiting = download(24, "默认", state = DownloadInfo.STATE_WAIT)
         val finished = download(20, "默认", state = DownloadInfo.STATE_FINISH)
         val running = download(21, "默认", state = DownloadInfo.STATE_DOWNLOAD)
         val failed = download(22, "默认", state = DownloadInfo.STATE_FAILED)
-        val all = listOf(finished, running, failed)
-        assertEquals(all, DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", state = -1).takeAll(all))
+        val all = listOf(finished, running, failed, paused, waiting)
+        assertEquals(all, DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", status = DownloadStatusFilter.ALL).takeAll(all))
         assertEquals(
             listOf(finished),
-            DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", state = DownloadInfo.STATE_FINISH).takeAll(all),
+            DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", status = DownloadStatusFilter.FINISHED).takeAll(all),
         )
         assertEquals(
             listOf(running),
-            DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", state = DownloadInfo.STATE_DOWNLOAD).takeAll(all),
+            DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", status = DownloadStatusFilter.DOWNLOADING).takeAll(all),
+        )
+        assertEquals(
+            listOf(waiting),
+            DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", status = DownloadStatusFilter.WAITING).takeAll(all),
+        )
+        assertEquals(
+            listOf(paused),
+            DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", status = DownloadStatusFilter.PAUSED).takeAll(all),
+        )
+        assertEquals(
+            listOf(failed),
+            DownloadsFilterState(DownloadsFilterMode.CUSTOM, "", status = DownloadStatusFilter.FAILED).takeAll(all),
         )
     }
 
@@ -113,7 +128,12 @@ class DownloadsFilterMatrixTest {
         val wrongState = download(42, "标签A", state = DownloadInfo.STATE_FAILED, title = "目标本")
         val wrongKeyword = download(43, "标签A", state = DownloadInfo.STATE_FINISH, title = "别的本")
         val all = listOf(hit, wrongLabel, wrongState, wrongKeyword)
-        val state = DownloadsFilterState(DownloadsFilterMode.CUSTOM, "标签A", DownloadInfo.STATE_FINISH, "目标")
+        val state = DownloadsFilterState(
+            DownloadsFilterMode.CUSTOM,
+            "标签A",
+            DownloadStatusFilter.FINISHED,
+            "目标",
+        )
         assertEquals(listOf(hit), state.takeAll(all))
     }
 

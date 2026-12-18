@@ -277,7 +277,6 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
                         info = info,
                         showPages = showPages,
                         showProgress = showProgress,
-                        modifier = Modifier.height(height),
                         isInFavScene = true,
                         interactionSource = interactionSource,
                     )

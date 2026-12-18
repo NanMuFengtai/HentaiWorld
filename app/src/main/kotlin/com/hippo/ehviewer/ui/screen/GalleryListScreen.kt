@@ -580,7 +580,6 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                     info = info,
                     showPages = showPages,
                     showProgress = showProgress,
-                    modifier = Modifier.height(height),
                 )
             },
             thumbListState = gridState,

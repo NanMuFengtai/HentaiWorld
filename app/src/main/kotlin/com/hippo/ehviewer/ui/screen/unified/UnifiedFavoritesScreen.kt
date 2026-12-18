@@ -46,6 +46,7 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.SourceFilterChips
+import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -253,10 +254,12 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(entries, key = { "${it.site}:${it.gid}" }) { entity ->
                             val site = Sites.indexOf(entity.site)
+                            val pagesUnit = stringResource(com.ehviewer.core.i18n.R.string.unit_pages)
+                            val chaptersUnit = stringResource(com.ehviewer.core.i18n.R.string.unit_chapters)
                             UnifiedRow(
                                 site = site,
                                 title = entity.title ?: "(无标题)",
-                                subtitle = if (entity.pages > 0) "${entity.pages}P" else "已收藏",
+                                subtitle = pagesMetaText(entity.pages, null, pagesUnit, chaptersUnit) ?: "已收藏",
                                 coverUrl = when (Sites.indexOf(entity.site)) {
                                     Sites.NHENTAI -> entity.thumbKey?.takeIf { it.isNotBlank() }?.let(NhentaiCdn::thumb)
                                     Sites.EH -> entity.thumbKey?.takeIf { it.isNotBlank() }?.let(::keyToUrl)
