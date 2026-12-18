@@ -4,6 +4,7 @@ import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorContext
 import com.hippo.ehviewer.error.ErrorKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -129,5 +130,47 @@ class LocalizedErrorTest {
             listOf(ErrorAction.RETRY_CURRENT_PAGE, ErrorAction.NEXT_PAGE),
             image.classification.actions,
         )
+    }
+
+    @Test
+    fun `hitomi 不支持的语言与哔咔登录提示保留原句`() {
+        val hitomiLanguage = localizedErrorNoticeMessage("hitomi 不支持的语言代码「chine」")
+        assertEquals(ErrorKind.UNKNOWN, hitomiLanguage.classification.kind)
+        assertEquals("hitomi 不支持的语言代码「chine」", hitomiLanguage.titleText)
+
+        val picacgLogin = localizedErrorNoticeMessage("哔咔需要登录后才能浏览，先去设置里登录账号")
+        assertEquals(ErrorKind.AUTH_EXPIRED, picacgLogin.classification.kind)
+        assertEquals("哔咔需要登录后才能浏览，先去设置里登录账号", picacgLogin.titleText)
+
+        val picacgPassword = localizedErrorNoticeMessage("哔咔账号或密码不正确")
+        assertEquals(ErrorKind.AUTH_EXPIRED, picacgPassword.classification.kind)
+        assertEquals("哔咔账号或密码不正确", picacgPassword.titleText)
+    }
+
+    @Test
+    fun `绅士漫画无图与验证码提示保留可操作原句`() {
+        val noImage = localizedErrorNoticeMessage("没有解析到图片，wnacg 可能改版了")
+        assertEquals(ErrorKind.PARSE_FAILED, noImage.classification.kind)
+        assertEquals("没有解析到图片，wnacg 可能改版了", noImage.titleText)
+
+        val collectionNoImage = localizedErrorNoticeMessage("合集章节 3 没有解析到图片，wnacg 可能改版了")
+        assertEquals(ErrorKind.PARSE_FAILED, collectionNoImage.classification.kind)
+        assertEquals("合集章节 3 没有解析到图片，wnacg 可能改版了", collectionNoImage.titleText)
+
+        val captcha = localizedErrorNoticeMessage("wnacg 要求输入验证码，请用浏览器打开站点过一次验证")
+        assertEquals(ErrorKind.UNKNOWN, captcha.classification.kind)
+        assertEquals("wnacg 要求输入验证码，请用浏览器打开站点过一次验证", captcha.titleText)
+    }
+
+    @Test
+    fun `本地化主文案已自带说明时不再叠加映射原因`() {
+        val auth = localizedErrorNoticeMessage("需要登录（hitomi 没有账号体系）")
+        assertNotNull(auth.titleText)
+        assertNull(errorNoticeReasonRes(auth.classification, auth.titleText))
+
+        val network = localizedErrorNoticeMessage("连不上哔咔，检查网络或代理")
+        assertNotNull(errorNoticeReasonRes(network.classification, null))
+        assertNotNull(errorNoticeReasonRes(network.classification, "   "))
+        assertNull(errorNoticeReasonRes(network.classification, network.titleText))
     }
 }

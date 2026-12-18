@@ -33,7 +33,10 @@ internal fun matchLocalizedError(raw: String): LocalizedErrorMessageMatch? {
         text == "内容不存在或已删除" -> LocalizedErrorMessageMatch(ErrorKind.NOT_FOUND)
         text == "请求太频繁，稍后重试" || text == "请求太频繁，等一会儿再试" ->
             LocalizedErrorMessageMatch(ErrorKind.RATE_LIMITED)
-        text == "需要登录" || text.startsWith("需要登录（hitomi") || text.contains("登录已失效") ->
+        text == "需要登录" ||
+            text.startsWith("需要登录（hitomi") ||
+            text.startsWith("哔咔需要登录") ||
+            text.contains("登录已失效") ->
             LocalizedErrorMessageMatch(ErrorKind.AUTH_EXPIRED)
         text.startsWith("网络连接失败，hitomi") ||
             text.startsWith("网络连接失败，wnacg") ||
@@ -46,6 +49,8 @@ internal fun matchLocalizedError(raw: String): LocalizedErrorMessageMatch? {
         text.startsWith("解析失败，hitomi") ||
             text.startsWith("解析失败，wnacg") ||
             text.startsWith("解析失败") ||
+            text.contains("没有解析到图片") ||
+            text.startsWith("合集章节") ||
             text.startsWith("哔咔数据解析失败") ||
             text == "禁漫接口返回空数据" ||
             text == "图片解码失败" ->
@@ -56,11 +61,13 @@ internal fun matchLocalizedError(raw: String): LocalizedErrorMessageMatch? {
             LocalizedErrorMessageMatch(httpStatusKind(localizedHttpStatus.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()))
         text.startsWith("设备时间与哔咔服务器差太多") -> LocalizedErrorMessageMatch(null)
         text == "hitomi 不支持这个操作" ||
+            text.startsWith("hitomi 不支持") ||
             text == "绅士漫画不支持这个操作" ||
             text.startsWith("不支持") ||
+            text.startsWith("wnacg 要求输入验证码") ||
             text == "禁漫接口不可用" ->
             LocalizedErrorMessageMatch(null)
-        text == "账号或密码错误" || text == "登录失败" ->
+        text == "账号或密码错误" || text == "登录失败" || text == "哔咔账号或密码不正确" ->
             LocalizedErrorMessageMatch(ErrorKind.AUTH_EXPIRED)
         localizedTimeout.matches(text) -> LocalizedErrorMessageMatch(ErrorKind.TIMEOUT)
         text.endsWith("搜索失败") -> LocalizedErrorMessageMatch(null)

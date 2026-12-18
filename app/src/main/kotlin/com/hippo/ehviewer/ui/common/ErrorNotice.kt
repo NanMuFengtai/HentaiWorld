@@ -51,6 +51,12 @@ fun errorNoticeActionsWith(actions: List<ErrorAction>, extra: List<ErrorAction>)
 fun shouldShowErrorDetails(technicalDetail: String?): Boolean = !technicalDetail.isNullOrBlank()
 
 /**
+ * 本地化人话已经作为主文案时，不再叠加映射出来的通用原因：
+ * 例如「需要登录（hitomi 没有账号体系）」后面再跟「重新登录后可继续使用该来源」会互相打架。
+ */
+fun errorNoticeReasonRes(classification: ErrorClassification, titleText: String?): Int? = classification.reasonRes.takeIf { titleText.isNullOrBlank() }
+
+/**
  * 统一错误提示（#30 / #21）。
  *
  * - 主文案与原因只来自 [ErrorClassification]（i18n 资源），绝不把异常原文放在主文；
@@ -91,6 +97,8 @@ fun ErrorNotice(
     val actionColor = if (darkBackground) Color.White else MaterialTheme.colorScheme.primary
     val textAlign = if (compact) TextAlign.Start else TextAlign.Center
     val horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally
+    val customTitle = titleText?.takeIf { it.isNotBlank() }
+    val reasonRes = errorNoticeReasonRes(classification, customTitle)
 
     Column(
         modifier = modifier,
@@ -106,12 +114,12 @@ fun ErrorNotice(
             Spacer(Modifier.height(8.dp))
         }
         Text(
-            text = titleText ?: stringResource(classification.titleRes),
+            text = customTitle ?: stringResource(classification.titleRes),
             style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
             color = titleColor,
             textAlign = textAlign,
         )
-        classification.reasonRes?.let { reasonRes ->
+        reasonRes?.let { reasonRes ->
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(reasonRes),
