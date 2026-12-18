@@ -100,6 +100,12 @@ data class SourceGallery(
     val tags: List<SourceTag> = emptyList(),
     val kind: String? = null,
     val hasVideo: Boolean = false,
+    /**
+     * 合集本的总话数（列表只给「N 話」时也能知道规模）；单本或源不提供时为 null。
+     *
+     * 话数不等于页数；拿不到总页数时 [pageCount] 保持 0，UI 应展示话数或隐藏页数，别显示 0P。
+     */
+    val chapterCount: Int? = null,
 )
 
 /** 详情 = 卡片 + 全部页地址 + 分类信息。 */

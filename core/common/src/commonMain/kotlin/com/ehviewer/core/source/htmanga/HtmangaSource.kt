@@ -92,6 +92,7 @@ class HtmangaSource(
                 cover = meta.coverUrl?.let { SourceImage(urls = listOf(it)) },
                 // 页数以图片表为准；页面上的「62P」只做展示兜底
                 pageCount = images.size,
+                chapterCount = meta.chapterCount.takeIf { it > 0 },
                 kind = meta.category,
                 tags = meta.tags.map { SourceTag("tag", it) },
             ),
@@ -99,6 +100,15 @@ class HtmangaSource(
             uploader = meta.uploader,
             relatedIds = HtmangaParser.parseRelatedIds(detailHtml),
         )
+    }
+
+    /**
+     * 合集本总页数（列表/搜索卡片用）：只请求一次详情页，汇总各话标题里标出的页数。
+     * 非合集、章节不齐或任一话缺页数时返回 null，调用方应回退显示话数而不是猜页数。
+     */
+    suspend fun collectionTotalPages(id: String): Int? = guard {
+        val html = fetchText(HtmangaEndpoints.detail(baseUrl, id))
+        HtmangaParser.parseChapterTotalPages(html)
     }
 
     /**
@@ -155,6 +165,7 @@ class HtmangaSource(
         title = title,
         cover = coverUrl?.let { SourceImage(urls = listOf(it)) },
         pageCount = pages,
+        chapterCount = chapterCount,
         publishedAt = parseDate(postedAt),
     )
 

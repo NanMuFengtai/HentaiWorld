@@ -377,7 +377,9 @@ private object HtmangaSearchHandler : SourceSearchHandler {
         val result = HtmangaRepository.list(
             SourceQuery(mode = QueryMode.SEARCH, text = mapping.text, page = page, pageSize = SEARCH_PAGE_SIZE),
         )
-        val items = result.galleries.map { gallery ->
+        // 合集列表只给「N 话」，这里限时补一次总页数；没补到就留 pages=0 + chapterCount，UI 显示话数
+        val galleries = HtmangaRepository.enrichCollectionPages(result.galleries)
+        val items = galleries.map { gallery ->
             ResearchItem(
                 source = ResearchSource.HTMANGA,
                 id = gallery.id,
@@ -385,6 +387,7 @@ private object HtmangaSearchHandler : SourceSearchHandler {
                 pages = gallery.pageCount,
                 language = gallery.language,
                 payload = gallery,
+                chapterCount = gallery.chapterCount,
             )
         }
         return SourceSearchPage(
