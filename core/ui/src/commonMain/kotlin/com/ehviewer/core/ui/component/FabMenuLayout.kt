@@ -110,33 +110,66 @@ fun fabLabelPlacements(
     val ordered = visible.sortedWith(
         compareBy<Int>({ it % rowsPerColumn }, { -(it / rowsPerColumn) }),
     )
-    var first = true
-    var cursorBottom = 0f
-    for (index in ordered) {
+    val railLabels = ordered.mapNotNull { index ->
         val icon = iconRects[index]
-        val size = labelSizes[index] ?: continue
+        val size = labelSizes[index] ?: return@mapNotNull null
         val width = min(size.width, railMaxWidth)
         val height = size.height.coerceAtMost(availableHeightDp)
-        if (width <= 0f || height <= 0f) continue
-        val desiredTop = icon.top + (icon.height - height) / 2f
-        var top = if (first) desiredTop else max(desiredTop, cursorBottom + RAIL_LABEL_GAP_DP)
-        first = false
-        top = top.coerceIn(0f, max(0f, availableHeightDp - height))
-        result[index] = FabLabelPlacement(railRight - width, top, width, height, FabLabelMode.Rail)
-        cursorBottom = top + height
+        if (width <= 0f || height <= 0f) {
+            null
+        } else {
+            RailLabel(
+                index = index,
+                desiredTop = icon.top + (icon.height - height) / 2f,
+                width = width,
+                height = height,
+            )
+        }
     }
+    if (railLabels.isEmpty()) return result
 
-    // 标签整体偏下时，把整条标签栏上移回屏内，保持标签之间的相对间距。
-    val lowest = result.filterNotNull().maxOfOrNull { it.top + it.height } ?: 0f
-    if (lowest > availableHeightDp) {
-        val overflow = lowest - availableHeightDp
-        for (index in result.indices) {
-            val placement = result[index] ?: continue
-            result[index] = placement.copy(top = max(0f, placement.top - overflow))
+    // 先按整条 rail 的实际总高决定起点，再顺序排；不能逐条 coerceIn 到底边，
+    // 否则溢出时后面几条会全部压到同一个 y 上。4dp 间隔排不下时先压缩间隔；
+    // 压缩到 0 仍放不下（超大字体/极矮窗口）就只保留能完整放下的前几条，绝不重叠。
+    val heights = railLabels.fold(0f) { sum, label -> sum + label.height }
+    val preferredTotal = heights + RAIL_LABEL_GAP_DP * (railLabels.size - 1)
+    if (preferredTotal <= availableHeightDp) {
+        var top = min(railLabels.first().desiredTop, availableHeightDp - preferredTotal).coerceAtLeast(0f)
+        for (label in railLabels) {
+            result[label.index] = FabLabelPlacement(railRight - label.width, top, label.width, label.height, FabLabelMode.Rail)
+            top += label.height + RAIL_LABEL_GAP_DP
+        }
+    } else {
+        val compressedGap = if (railLabels.size > 1) {
+            ((availableHeightDp - heights) / (railLabels.size - 1)).coerceIn(0f, RAIL_LABEL_GAP_DP)
+        } else {
+            0f
+        }
+        val usedHeight = heights + compressedGap * (railLabels.size - 1)
+        if (usedHeight <= availableHeightDp + 0.001f) {
+            var top = min(railLabels.first().desiredTop, availableHeightDp - usedHeight).coerceAtLeast(0f)
+            for (label in railLabels) {
+                result[label.index] = FabLabelPlacement(railRight - label.width, top, label.width, label.height, FabLabelMode.Rail)
+                top += label.height + compressedGap
+            }
+        } else {
+            var top = 0f
+            for (label in railLabels) {
+                if (top + label.height > availableHeightDp + 0.001f) break
+                result[label.index] = FabLabelPlacement(railRight - label.width, top, label.width, label.height, FabLabelMode.Rail)
+                top += label.height
+            }
         }
     }
     return result
 }
+
+private data class RailLabel(
+    val index: Int,
+    val desiredTop: Float,
+    val width: Float,
+    val height: Float,
+)
 
 private fun overlapsAny(rect: FabIconRect, icons: List<FabIconRect>): Boolean = icons.any { icon ->
     rect.left < icon.right && rect.right > icon.left && rect.top < icon.bottom && rect.bottom > icon.top

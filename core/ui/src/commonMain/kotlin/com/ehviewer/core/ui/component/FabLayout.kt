@@ -412,13 +412,13 @@ fun FabLayout(
                     val columnFromRight = index / rowsPerColumn
                     val row = index % rowsPerColumn
                     val targetY = FabInterval * (rowsPerColumn - row) + FabPadding - spacing.extraVerticalDp.dp
-                    val touchLeft = availableWidth - 64.dp - columnGap * columnFromRight - spacing.extraHorizontalDp.dp
+                    val targetX = columnGap * columnFromRight + spacing.extraHorizontalDp.dp
                     QuickFabButton(
                         modifier = Modifier
                             .offset {
                                 val p = progress.value
                                 IntOffset(
-                                    touchLeft.roundToPx(),
+                                    (availableWidth - 64.dp - targetX * p).roundToPx(),
                                     (availableHeight - 64.dp - targetY * p).roundToPx(),
                                 )
                             }
@@ -444,7 +444,7 @@ fun FabLayout(
                         modifier = Modifier
                             .offset { IntOffset(placement.left.dp.roundToPx(), placement.top.dp.roundToPx()) }
                             .size(placement.width.dp, placement.height.dp)
-                            .graphicsLayer { alpha = if (progress.value > 0.85f) 1f else 0f },
+                            .graphicsLayer { alpha = if (progress.value > 0.5f) 1f else 0f },
                     ) {
                         FabLabelPill(
                             text = text,

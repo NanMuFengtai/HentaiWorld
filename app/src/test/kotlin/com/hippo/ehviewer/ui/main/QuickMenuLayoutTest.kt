@@ -162,4 +162,59 @@ class QuickMenuLayoutTest {
         ).filterNotNull()
         assertTrue(rail.all { it.width <= 88f && it.left + it.width <= 110f + 0.001f })
     }
+
+    @Test
+    fun `九条 30dp 标签在 262dp 高度内不重叠不出屏`() {
+        val icons = buildList {
+            for (columnFromRight in 0..2) {
+                for (row in 0..2) {
+                    add(FabIconRect(214f - 48f * columnFromRight, 79f + 56f * row))
+                }
+            }
+        }
+        val placements = fabLabelPlacements(
+            iconRects = icons,
+            labelSizes = List(9) { FabLabelSize(44f, 30f) },
+            shownIndices = (0 until 9).toSet(),
+            rowsPerColumn = 3,
+            availableWidthDp = 274f,
+            availableHeightDp = 262f,
+        )
+
+        val placed = placements.filterNotNull()
+        // 总高 270dp > 262dp，放不下的那条不画，而不是压到同一条底边上。
+        assertEquals(8, placed.size)
+        assertTrue(placed.all { it.top >= 0f && it.top + it.height <= 262f + 0.001f })
+        val sorted = placed.sortedBy { it.top }
+        sorted.zipWithNext().forEach { (above, below) ->
+            assertTrue(above.top + above.height <= below.top + 0.001f)
+        }
+    }
+
+    @Test
+    fun `九条 28dp 标签压缩间隔后全部放下且不重叠`() {
+        val icons = buildList {
+            for (columnFromRight in 0..2) {
+                for (row in 0..2) {
+                    add(FabIconRect(214f - 48f * columnFromRight, 79f + 56f * row))
+                }
+            }
+        }
+        val placements = fabLabelPlacements(
+            iconRects = icons,
+            labelSizes = List(9) { FabLabelSize(44f, 28f) },
+            shownIndices = (0 until 9).toSet(),
+            rowsPerColumn = 3,
+            availableWidthDp = 274f,
+            availableHeightDp = 262f,
+        )
+
+        val placed = placements.filterNotNull()
+        assertEquals(9, placed.size)
+        assertTrue(placed.all { it.top >= 0f && it.top + it.height <= 262f + 0.001f })
+        val sorted = placed.sortedBy { it.top }
+        sorted.zipWithNext().forEach { (above, below) ->
+            assertTrue(above.top + above.height <= below.top + 0.001f)
+        }
+    }
 }

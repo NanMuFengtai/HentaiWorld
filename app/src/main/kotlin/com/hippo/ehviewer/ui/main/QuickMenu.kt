@@ -110,7 +110,9 @@ internal fun quickMenuSpacing(
 internal const val QUICK_MENU_GROUP_GAP_DP = 8
 private const val QUICK_MENU_PREFS = "quick_menu_local"
 private const val QUICK_MENU_LABELS_SEEN = "labels_seen_v1"
-private const val QUICK_MENU_LABEL_HINT_MILLIS = 2_000L
+
+// 标签在 300ms 展开动画过半后才显示；补出约 150ms，让标签实际可见时长约为 2 秒。
+private const val QUICK_MENU_LABEL_HINT_MILLIS = 2_150L
 
 /**
  * 右下角功能菜单：点击粉色主按钮后，向上弹出独立的小粉色图标（用户 12-15 指定的 172 样式）。
