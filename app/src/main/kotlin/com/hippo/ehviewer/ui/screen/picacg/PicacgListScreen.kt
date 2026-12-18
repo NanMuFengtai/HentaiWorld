@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -50,6 +49,9 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGallery
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.sourceGridCells
+import com.hippo.ehviewer.ui.common.sourceGridContentPadding
+import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.destinations.PicacgAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
@@ -212,11 +214,11 @@ fun AnimatedVisibilityScope.PicacgListScreen(
                 }
                 vm.items.isEmpty() -> Centered { Text(text = "没有结果") }
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = sourceGridCells(),
                     state = gridState,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = sourceGridContentPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(sourceGridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(sourceGridSpacing),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(vm.items, key = { it.id }) { item ->

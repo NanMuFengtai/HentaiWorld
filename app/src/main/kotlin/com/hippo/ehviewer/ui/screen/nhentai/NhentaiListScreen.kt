@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -83,6 +82,9 @@ import com.hippo.ehviewer.nhentai.NhentaiHistory
 import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.sourceGridCells
+import com.hippo.ehviewer.ui.common.sourceGridContentPadding
+import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
@@ -311,11 +313,11 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                     vm.items.isEmpty() -> Centered { Text(text = stringResource(R.string.nhentai_empty)) }
                     else -> with(nhentaiListThumbs) {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
+                            columns = sourceGridCells(),
                             state = gridState,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = sourceGridContentPadding(),
+                            horizontalArrangement = Arrangement.spacedBy(sourceGridSpacing),
+                            verticalArrangement = Arrangement.spacedBy(sourceGridSpacing),
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             items(vm.items, key = { it.id }) { item ->

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -75,6 +74,9 @@ import com.hippo.ehviewer.search.LocalMirror
 import com.hippo.ehviewer.search.LocalMirrorState
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.sourceGridCells
+import com.hippo.ehviewer.ui.common.sourceGridContentPadding
+import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.HtmangaDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
@@ -354,11 +356,11 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                     }
                 }
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = sourceGridCells(),
                     state = gridState,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = sourceGridContentPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(sourceGridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(sourceGridSpacing),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(state.items, key = { it.key }) { item ->
@@ -479,10 +481,10 @@ private fun JmOnlyGrid(
         jm.items.isEmpty() -> Centered { CircularProgressIndicator() }
         else -> LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(3),
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            columns = sourceGridCells(),
+            contentPadding = sourceGridContentPadding(),
+            horizontalArrangement = Arrangement.spacedBy(sourceGridSpacing),
+            verticalArrangement = Arrangement.spacedBy(sourceGridSpacing),
             modifier = Modifier.fillMaxSize(),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "jm-only-header") {
@@ -711,10 +713,10 @@ private fun AllSourcesGrid(
 
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(3),
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            columns = sourceGridCells(),
+            contentPadding = sourceGridContentPadding(),
+            horizontalArrangement = Arrangement.spacedBy(sourceGridSpacing),
+            verticalArrangement = Arrangement.spacedBy(sourceGridSpacing),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (totalResults > 0) {
