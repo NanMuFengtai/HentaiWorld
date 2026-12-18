@@ -64,6 +64,21 @@ import com.hippo.ehviewer.download.source.DownloadChapterSummary
 import com.hippo.ehviewer.download.source.DownloadChapters
 import com.hippo.ehviewer.util.FileUtils
 
+/** 卡片右侧主操作：按下载状态决定，已完成绝不能再走「开始下载」。 */
+enum class DownloadCardAction {
+    Pause,
+    Start,
+    Read,
+    None,
+}
+
+fun downloadCardAction(state: Int): DownloadCardAction = when (state) {
+    DownloadInfo.STATE_DOWNLOAD, DownloadInfo.STATE_WAIT -> DownloadCardAction.Pause
+    DownloadInfo.STATE_FINISH -> DownloadCardAction.Read
+    DownloadInfo.STATE_FAILED, DownloadInfo.STATE_NONE -> DownloadCardAction.Start
+    else -> DownloadCardAction.None
+}
+
 @Composable
 context(_: SharedTransitionScope, _: TransitionsVisibilityScope)
 fun DownloadCard(
@@ -222,18 +237,29 @@ fun DownloadCard(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                val running = downloadState == DownloadInfo.STATE_WAIT || downloadState == DownloadInfo.STATE_DOWNLOAD
-                val icon = when (downloadState) {
-                    DownloadInfo.STATE_WAIT, DownloadInfo.STATE_DOWNLOAD -> Icons.Default.Pause
-                    DownloadInfo.STATE_FINISH -> Icons.Default.DownloadDone
-                    else -> Icons.Default.PlayArrow
+                val action = downloadCardAction(downloadState)
+                val icon = when (action) {
+                    DownloadCardAction.Pause -> Icons.Default.Pause
+                    DownloadCardAction.Read -> Icons.Default.DownloadDone
+                    DownloadCardAction.Start -> Icons.Default.PlayArrow
+                    DownloadCardAction.None -> Icons.Default.DownloadDone
+                }
+                val onActionClick = when (action) {
+                    DownloadCardAction.Pause -> onStop
+                    DownloadCardAction.Start -> onStart
+                    DownloadCardAction.Read -> onClick
+                    DownloadCardAction.None -> ({})
                 }
                 if (selectMode) {
                     Box(modifier = Modifier.offset(4.dp).minimumInteractiveComponentSize()) {
                         Icon(imageVector = icon, contentDescription = null)
                     }
                 } else {
-                    IconButton(onClick = if (running) onStop else onStart, modifier = Modifier.offset(4.dp)) {
+                    IconButton(
+                        onClick = onActionClick,
+                        enabled = action != DownloadCardAction.None,
+                        modifier = Modifier.offset(4.dp),
+                    ) {
                         Icon(imageVector = icon, contentDescription = null)
                     }
                 }

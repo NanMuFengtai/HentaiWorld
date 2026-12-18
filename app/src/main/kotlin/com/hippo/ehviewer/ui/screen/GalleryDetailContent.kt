@@ -134,6 +134,7 @@ import com.hippo.ehviewer.ui.main.GalleryDetailHeaderCard
 import com.hippo.ehviewer.ui.main.GalleryTags
 import com.hippo.ehviewer.ui.main.TorrentList
 import com.hippo.ehviewer.ui.modifyFavorites
+import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.navToReader
 import com.hippo.ehviewer.ui.openBrowser
 import com.hippo.ehviewer.ui.screen.related.EhRelatedLoader
@@ -149,6 +150,7 @@ import com.hippo.ehviewer.ui.tools.foldToLoadResult
 import com.hippo.ehviewer.ui.tools.getClippedRefreshKey
 import com.hippo.ehviewer.ui.tools.getLimit
 import com.hippo.ehviewer.ui.tools.getOffset
+import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.hippo.ehviewer.ui.tools.showNoButton
@@ -191,7 +193,7 @@ fun GalleryDetailContent(
     // 优先读统一进度表；读不到退回 E 站原来的 Room 记录（老用户进度不能丢）
     val unified = rememberProgressEntry(SiteKey.EH, galleryInfo.gid.toString())
     val resumePage: Int? = unified?.page ?: savedPage.takeIf { it > 0 }
-    val startPage = resumePage ?: 0
+    val startPage = readerEntryPage(resumePage, galleryInfo.pages)
     val readButtonText = resumeLabel(resumePage, galleryInfo.pages)
     val downloadState by DownloadManager.collectDownloadState(galleryInfo.site, galleryInfo.gid)
     val downloadInfo = DownloadManager.getDownloadInfo(galleryInfo.site, galleryInfo.gid)
@@ -341,7 +343,7 @@ fun GalleryDetailContent(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "related",
                 ) {
-                    EhRelatedRow(items = related.value.orEmpty(), onOpen = { navigate(it.asDst()) })
+                    EhRelatedRow(items = related.value.orEmpty(), onOpen = { navToDetail(it) })
                 }
             }
         }
@@ -421,7 +423,7 @@ fun GalleryDetailContent(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "related",
                 ) {
-                    EhRelatedRow(items = related.value.orEmpty(), onOpen = { navigate(it.asDst()) })
+                    EhRelatedRow(items = related.value.orEmpty(), onOpen = { navToDetail(it) })
                 }
             }
         }

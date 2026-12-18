@@ -234,6 +234,11 @@
     <string name="no_download_title">No downloads yet</string>
     <string name="no_download_info">Tap Download on a work's page and its progress will show up here.</string>
     <string name="no_download_action_home">Go to Home</string>
+    <string name="downloads_loading">Organizing downloads…</string>
+    <string name="downloads_empty_search_title">No matching downloads</string>
+    <string name="downloads_empty_search_clear">Clear search</string>
+    <string name="downloads_empty_filter_title">No downloads under these filters</string>
+    <string name="downloads_empty_filter_clear">Clear filters</string>
     <string name="download_state_none">Idle</string>
     <string name="download_state_paused">Paused</string>
     <string name="download_state_wait">Waiting</string>

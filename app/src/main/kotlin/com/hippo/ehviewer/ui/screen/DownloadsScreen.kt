@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -309,9 +310,9 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         reconciled = true
     }
 
-    // 选中项只记 gid，取 DownloadInfo 永远以当前列表为准：过滤条件一变，
+    // 选中项只记 site:gid 复合键，取 DownloadInfo 永远以当前列表为准：过滤条件一变，
     // 就不会剩下一堆「已选 3、只看得见 1 本」的幽灵选中（批量删除会删到看不见的书）
-    fun selectedInfos(): List<DownloadInfo> = list.filter { selection.contains(it.gid) }
+    fun selectedInfos(): List<DownloadInfo> = list.filter { selection.contains(it.selectionKey) }
 
     /**
      * 多选态的可观测性：每次进入/退出/变更都打一行 `DownloadSelection:`。
@@ -326,20 +327,22 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         }
         selection = selection.exit()
     }
-    fun selectItem(gid: Long, how: String, mode: String) {
+    fun selectItem(info: DownloadInfo, how: String, mode: String) {
         val before = selection.count
-        selection = selection.select(gid)
+        val key = info.selectionKey
+        selection = selection.select(key)
         com.hippo.ehviewer.util.AppLog.i(
             "DownloadSelection",
-            "select gid=$gid how=$how mode=$mode count=$before->${selection.count} active=${selection.active}",
+            "select key=$key how=$how mode=$mode count=$before->${selection.count} active=${selection.active}",
         )
     }
-    fun toggleItem(gid: Long, how: String, mode: String) {
+    fun toggleItem(info: DownloadInfo, how: String, mode: String) {
         val before = selection.count
-        selection = selection.toggle(gid)
+        val key = info.selectionKey
+        selection = selection.toggle(key)
         com.hippo.ehviewer.util.AppLog.i(
             "DownloadSelection",
-            "toggle gid=$gid how=$how mode=$mode count=$before->${selection.count} active=${selection.active}",
+            "toggle key=$key how=$how mode=$mode count=$before->${selection.count} active=${selection.active}",
         )
     }
     // 状态每次变化都留痕：如果日志里出现 1->0，就说明确实进了又被打掉，reason 会告诉你被谁打掉
@@ -350,7 +353,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         if (list.isEmpty()) {
             exitSelection("listEmpty")
         } else {
-            val kept = selection.retain(list.map { it.gid })
+            val kept = selection.retain(list.map { it.selectionKey })
             if (kept.count != selection.count) {
                 com.hippo.ehviewer.util.AppLog.i("DownloadSelection", "retain 丢掉看不见的选中项 ${selection.count}->${kept.count}")
             }
@@ -673,14 +676,15 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             switchLabel(label)
         }
     }
+    fun setSearchBarExpanded(expanded: Boolean) {
+        searchBarExpanded = expanded
+        fabHidden = expanded
+        if (expanded) exitSelection("searchBarExpand")
+    }
     SearchBarScreen(
         onApplySearch = { filterState = filterState.copy(keyword = it) },
         expanded = searchBarExpanded,
-        onExpandedChange = {
-            searchBarExpanded = it
-            fabHidden = it
-            if (it) exitSelection("searchBarExpand")
-        },
+        onExpandedChange = { setSearchBarExpanded(it) },
         // 多选态顶栏直接写「已选 N」，不再显示「下载 · 全部」——否则用户不知道自己在选什么
         title = if (selectMode) "已选 ${selection.count}" else title,
         searchFieldHint = hint,
@@ -703,7 +707,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 // 不依赖 FAB 展开列（小屏上展开列会和小横条手势打架）
                 IconButton(
                     onClick = {
-                        selection = selection.selectAll(list.map { it.gid })
+                        selection = selection.selectAll(list.map { it.selectionKey })
                     },
                 ) {
                     Icon(imageVector = Icons.Default.DoneAll, contentDescription = "全选")
@@ -776,8 +780,8 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                     text = { Text(text = stringResource(id = R.string.download_start_all_reversed)) },
                     onClick = {
                         expanded = false
-                        val gidList = list.filter { it.state != DownloadInfo.STATE_FINISH }.asReversed().mapToLongArray(DownloadInfo::gid)
-                        DownloadService.startRangeDownload(gidList)
+                        val infoList = list.filter { it.state != DownloadInfo.STATE_FINISH }.asReversed()
+                        DownloadService.startRangeDownload(infoList)
                     },
                 )
             }
@@ -818,30 +822,30 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                     verticalItemSpacing = gridInterval,
                     horizontalArrangement = Arrangement.spacedBy(gridInterval),
                 ) {
-                    items(list, key = { it.gid }) { info ->
+                    items(list, key = { it.selectionKey }) { info ->
                         // 网格视图原来长按直接进详情，批量操作在这套布局下完全没有入口。
                         // 现在长按 = 进选择态（和列表视图一致），选中态有勾选遮罩
                         Box(modifier = Modifier.thenIf(animateItems) { animateItem() }) {
                             GalleryInfoGridItem(
                                 onClick = {
                                     if (selectMode) {
-                                        toggleItem(info.gid, "tap", "grid")
+                                        toggleItem(info, "tap", "grid")
                                     } else {
                                         onItemClick(info)
                                     }
                                 },
                                 onLongClick = {
                                     if (selectMode) {
-                                        toggleItem(info.gid, "longPress", "grid")
+                                        toggleItem(info, "longPress", "grid")
                                     } else {
-                                        selectItem(info.gid, "longPress", "grid")
+                                        selectItem(info, "longPress", "grid")
                                     }
                                 },
                                 info = info,
                                 showLanguage = false,
                                 showProgress = showProgress,
                             )
-                            if (selection.contains(info.gid)) {
+                            if (selection.contains(info.selectionKey)) {
                                 Box(
                                     modifier = Modifier
                                         .matchParentSize()
@@ -863,8 +867,8 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                     contentPadding = realPadding,
                     verticalArrangement = Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
                 ) {
-                    items(list, key = { it.gid }) { info ->
-                        val checked = selection.contains(info.gid)
+                    items(list, key = { it.selectionKey }) { info ->
+                        val checked = selection.contains(info.selectionKey)
                         CheckableItem(
                             checked = checked,
                             modifier = Modifier.thenIf(animateItems) { animateItem() },
@@ -872,7 +876,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                             DownloadCard(
                                 onClick = {
                                     if (selectMode) {
-                                        toggleItem(info.gid, "tap", "list")
+                                        toggleItem(info, "tap", "list")
                                     } else {
                                         onItemClick(info)
                                     }
@@ -880,7 +884,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                                 onThumbClick = {
                                     // 选择态里点缩略图也是切换选中：否则「点了没反应」会被当成又一个死入口
                                     if (selectMode) {
-                                        toggleItem(info.gid, "thumb", "list")
+                                        toggleItem(info, "thumb", "list")
                                     } else {
                                         navToDetail(info.galleryInfo)
                                     }
@@ -888,15 +892,15 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                                 onLongClick = {
                                     // 选择态里长按等价于点一下：不能出现「长按明明按在卡上却什么都不变」
                                     if (selectMode) {
-                                        toggleItem(info.gid, "longPress", "list")
+                                        toggleItem(info, "longPress", "list")
                                     } else {
-                                        selectItem(info.gid, "longPress", "list")
+                                        selectItem(info, "longPress", "list")
                                     }
                                 },
                                 onStart = {
                                     DownloadService.startDownload(info.galleryInfo)
                                 },
-                                onStop = { launchIO { DownloadManager.stopDownload(info.gid) } },
+                                onStop = { launchIO { DownloadManager.stopDownload(info.site, info.gid) } },
                                 info = info,
                                 selectMode = selectMode,
                                 showProgress = showProgress,
@@ -916,9 +920,18 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
 
         if (isLoading) {
             Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-                CircularWavyProgressIndicator()
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularWavyProgressIndicator()
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(id = R.string.downloads_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         } else if (list.isEmpty()) {
+            val emptyKind = filterState.emptyKind(totalCount, list.size)
             Column(
                 modifier = Modifier
                     .padding(realPadding)
@@ -934,28 +947,66 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                     modifier = Modifier.padding(16.dp).size(64.dp),
                     tint = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    text = stringResource(id = R.string.no_download_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(id = R.string.no_download_info),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(16.dp))
-                TextButton(
-                    onClick = {
-                        navigator.navigate(SourcePagerScreenDestination) {
-                            popUpTo(DownloadsScreenDestination) { inclusive = true }
-                            launchSingleTop = true
+                when (emptyKind) {
+                    DownloadsEmptyKind.NoDownloads -> {
+                        Text(
+                            text = stringResource(id = R.string.no_download_title),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(id = R.string.no_download_info),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        TextButton(
+                            onClick = {
+                                navigator.navigate(SourcePagerScreenDestination) {
+                                    popUpTo(DownloadsScreenDestination) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(text = stringResource(id = R.string.no_download_action_home))
                         }
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(text = stringResource(id = R.string.no_download_action_home))
+                    }
+                    DownloadsEmptyKind.SearchMiss -> {
+                        Text(
+                            text = stringResource(id = R.string.downloads_empty_search_title),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        TextButton(
+                            onClick = {
+                                searchFieldState.clearText()
+                                setSearchBarExpanded(false)
+                                filterState = filterState.copy(keyword = "")
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(text = stringResource(id = R.string.downloads_empty_search_clear))
+                        }
+                    }
+                    DownloadsEmptyKind.FilterMiss -> {
+                        Text(
+                            text = stringResource(id = R.string.downloads_empty_filter_title),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        TextButton(
+                            onClick = {
+                                Settings.recentDownloadLabel.value = ""
+                                filterState = filterState.copy(label = "", state = -1)
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(text = stringResource(id = R.string.downloads_empty_filter_clear))
+                        }
+                    }
+                    DownloadsEmptyKind.None -> Unit
                 }
             }
         }
@@ -1014,7 +1065,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             }
         } else {
             onClick(Icons.Default.DoneAll, autoClose = false) {
-                selection = selection.selectAll(list.map { it.gid })
+                selection = selection.selectAll(list.map { it.selectionKey })
             }
             onClick(Icons.Default.PlayArrow) {
                 // 传条目而不是 gid：老的 gidList 重载只对 E 站成立，

@@ -76,6 +76,7 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
@@ -375,6 +376,12 @@ private fun JmDetailContent(
             val unifiedChapter = unified?.chapter?.toLongOrNull()?.takeIf { cid -> cid > 0 && chapters.any { it.chapterId == cid } }
             val resumeChapter = unifiedChapter ?: target?.chapterId
             val resumePage = unified?.page ?: target?.lastPage
+            // 「重读」要真的从头：统一表有 total 时按和文案相同的判据算起始页
+            val resumeStartPage = if (unified != null) {
+                readerEntryPage(unified.page, unified.total)
+            } else {
+                (resumePage ?: 0).coerceAtLeast(0)
+            }
             val unifiedLabel = if (unified != null) resumeLabel(unified.page, unified.total) else null
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -408,7 +415,7 @@ private fun JmDetailContent(
                 }
                 Button(
                     onClick = {
-                        if (resumeChapter != null) onRead(resumeChapter, resumePage ?: 0) else onRead(chapters.first().chapterId, 0)
+                        if (resumeChapter != null) onRead(resumeChapter, resumeStartPage) else onRead(chapters.first().chapterId, 0)
                     },
                     modifier = Modifier.weight(1.2f),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),

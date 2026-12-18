@@ -65,6 +65,7 @@ import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.startDownload
+import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
@@ -379,7 +380,7 @@ private fun PicacgDetailContent(
                 Button(
                     onClick = {
                         when {
-                            unified != null && unifiedChapter != null -> onRead(unifiedChapter, unifiedPage ?: 0)
+                            unified != null && unifiedChapter != null -> onRead(unifiedChapter, readerEntryPage(unifiedPage, unified.total))
                             resume != null -> onRead(resume.chapterId, resume.page)
                             else -> {
                                 val chapter = firstChapter?.id ?: "1"

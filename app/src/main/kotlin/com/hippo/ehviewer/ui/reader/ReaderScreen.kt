@@ -147,6 +147,7 @@ import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
+import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.screen.asDst
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiDetailArgs
 import com.hippo.ehviewer.ui.screen.htmanga.HtmangaDetailArgs
@@ -1249,7 +1250,8 @@ context(_: Context, _: DialogState, nav: DestinationsNavigator)
 suspend inline fun <T> usePageLoader(args: ReaderScreenArgs, crossinline block: suspend (PageLoader) -> T) = when (args) {
     is ReaderScreenArgs.Gallery -> {
         val info = args.info
-        val page = args.page.takeUnless { it == -1 } ?: EhDB.getReadProgress(info.site, info.gid)
+        // page < 0 = 按记录续读；0 = 从第一页开始（「重读」传 0，不能落回旧进度）
+        val page = if (args.page >= 0) args.page else EhDB.getReadProgress(info.site, info.gid)
         val archive = DownloadManager.getDownloadInfo(info.site, info.gid)?.archiveFile
         if (archive != null) {
             useArchivePageLoader(archive, info, page, info.hasAds, { error("Managed Archive have password???") }, block)
@@ -1272,22 +1274,29 @@ suspend inline fun <T> usePageLoader(args: ReaderScreenArgs, crossinline block: 
         block = block,
     )
     is ReaderScreenArgs.Nhentai -> useNhentaiPageLoader(args.id, args.page, block)
-    // hitomi / 绅士漫画：入口给的是 0（“开始阅读”）时，从统一进度表续读。
-    // 这两个站以前不带进度进阅读器，退出再进永远第 1 页（砖家 12-13 的硬指标）。
+    // hitomi / 绅士漫画：page < 0 才从统一进度表续读；0 明确表示「从头」（重读/开始阅读）。
     is ReaderScreenArgs.Hitomi -> useHitomiPageLoader(
         args.id,
-        args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
-            com.ehviewer.core.model.SiteKey.HITOMI,
-            args.id,
-        ) ?: 0,
+        if (args.page >= 0) {
+            args.page
+        } else {
+            com.hippo.ehviewer.progress.ProgressStore.pageOf(
+                com.ehviewer.core.model.SiteKey.HITOMI,
+                args.id,
+            ) ?: 0
+        },
         block,
     )
     is ReaderScreenArgs.Htmanga -> useHtmangaPageLoader(
         args.id,
-        args.page.takeIf { it > 0 } ?: com.hippo.ehviewer.progress.ProgressStore.pageOf(
-            com.ehviewer.core.model.SiteKey.HTMANGA,
-            args.id,
-        ) ?: 0,
+        if (args.page >= 0) {
+            args.page
+        } else {
+            com.hippo.ehviewer.progress.ProgressStore.pageOf(
+                com.ehviewer.core.model.SiteKey.HTMANGA,
+                args.id,
+            ) ?: 0
+        },
         block,
     )
     is ReaderScreenArgs.Picacg -> usePicacgPageLoader(
@@ -1456,7 +1465,7 @@ internal fun readerSourceKeyOf(args: ReaderScreenArgs): String? = when (args) {
  * 快捷条上的「详情」就置灰，而不是点了没反应。
  */
 internal fun readerDetailNav(args: ReaderScreenArgs, navigator: DestinationsNavigator): (() -> Unit)? = when (args) {
-    is ReaderScreenArgs.Gallery -> ({ navigator.navigate(args.info.asDst()) })
+    is ReaderScreenArgs.Gallery -> ({ with(navigator) { navToDetail(args.info) } })
     is ReaderScreenArgs.Nhentai -> ({ navigator.navigate(NhentaiDetailScreenDestination(NhentaiDetailArgs(args.id))) })
     is ReaderScreenArgs.Jm -> ({ navigator.navigate(JmDetailScreenDestination(JmDetailArgs(args.albumId))) })
     is ReaderScreenArgs.Hitomi -> ({ navigator.navigate(HitomiDetailScreenDestination(HitomiDetailArgs(args.id))) })

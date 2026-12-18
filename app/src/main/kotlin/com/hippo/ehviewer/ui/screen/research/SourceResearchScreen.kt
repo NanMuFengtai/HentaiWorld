@@ -70,6 +70,7 @@ import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.main.requestOf
+import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.screen.asDst
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiCover
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiDetailArgs
@@ -754,7 +755,7 @@ private fun open(navigator: DestinationsNavigator, item: ResearchItem) {
     when (item.source) {
         ResearchSource.EH -> {
             val info = item.payload as? BaseGalleryInfo ?: return
-            navigator.navigate(info.asDst())
+            with(navigator) { navToDetail(info) }
         }
         ResearchSource.NHENTAI -> navigator.navigate(NhentaiDetailScreenDestination(NhentaiDetailArgs(item.id.toLongOrNull() ?: return)))
         ResearchSource.HITOMI -> navigator.navigate(HitomiDetailScreenDestination(HitomiDetailArgs(item.id)))
