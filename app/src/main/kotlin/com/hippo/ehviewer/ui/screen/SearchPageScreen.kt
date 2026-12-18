@@ -54,8 +54,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +81,7 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.tarsin.navigate
 
 /**
  * 搜索页（照 PicaComic 的结构）：搜索框 → 目标（选源）→ 该源的排序/筛选 → 历史搜索 → 右下角提交。
@@ -98,6 +101,19 @@ fun AnimatedVisibilityScope.SearchPageScreen(
     initialTarget: String = "",
     /** 进来时预选的排序（各源自己的值；空串＝默认）。列表页带当前排序进来，避免状态「回落」。 */
     initialSort: String = "",
+    initialLanguage: String = "",
+    /** 逗号分隔的 E 站分类 key。 */
+    initialCategories: String = "",
+    initialMinStars: Int = 0,
+    initialPagesFrom: String = "",
+    initialPagesTo: String = "",
+    initialIncludeDeleted: Boolean = false,
+    /** 从结果页点标题进来改词：关键词没变直接返回，不改写旧结果返回栈。 */
+    editingResult: Boolean = false,
+    /** 编辑前结果页的 origin，用于「全部源」提交后保持同一个默认源。 */
+    editOrigin: String = "",
+    /** 编辑前处于「只看禁漫」视图。 */
+    editJmOnly: Boolean = false,
 ) = Screen(navigator) {
     // 导航必须在主线程：写库那步自己 withContext(IO)
     val scope = rememberCoroutineScope()
@@ -106,9 +122,31 @@ fun AnimatedVisibilityScope.SearchPageScreen(
     val focusRequester = remember { FocusRequester() }
 
     val remembered = remember {
-        initialSearchPageState(initialQuery, initialTarget, initialSort, SearchPageMemory.last)
+        initialSearchPageState(
+            initialQuery = initialQuery,
+            initialTarget = initialTarget,
+            initialSort = initialSort,
+            last = SearchPageMemory.last,
+            initialLanguage = initialLanguage,
+            initialCategories = initialCategories.split(',').filter { it.isNotBlank() }.toSet(),
+            initialMinStars = initialMinStars,
+            initialPagesFrom = initialPagesFrom,
+            initialPagesTo = initialPagesTo,
+            initialIncludeDeleted = initialIncludeDeleted,
+        )
     }
-    var query by remember { mutableStateOf(remembered.query) }
+    var queryValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = remembered.query,
+                selection = if (editingResult) {
+                    TextRange(0, remembered.query.length)
+                } else {
+                    TextRange(remembered.query.length)
+                },
+            ),
+        )
+    }
     var target by remember { mutableStateOf(SearchTarget.fromSiteKey(remembered.targetSiteKey)) }
     var sort by remember { mutableStateOf(remembered.sort) }
     var language by remember { mutableStateOf(remembered.language) }
@@ -127,7 +165,12 @@ fun AnimatedVisibilityScope.SearchPageScreen(
 
     LaunchedEffect(Unit) {
         reloadHistory()
-        if (initialQuery.isBlank()) runCatching { focusRequester.requestFocus() }
+        if (editingResult || initialQuery.isBlank()) {
+            if (editingResult) {
+                queryValue = queryValue.copy(selection = TextRange(0, queryValue.text.length))
+            }
+            runCatching { focusRequester.requestFocus() }
+        }
     }
 
     // 换目标就把这个源的筛选复位，免得把 E 站的分类带到禁漫那边
@@ -143,9 +186,14 @@ fun AnimatedVisibilityScope.SearchPageScreen(
         includeDeleted = false
     }
 
-    fun submit(text: String = query) {
+    fun submit(text: String = queryValue.text) {
         val q = text.trim()
         if (q.isEmpty() || submitting) return
+        if (editingResult && isUnchangedEditedQuery(initialQuery, q)) {
+            // 关键词没变：直接回原结果页，不发请求、不动旧结果的来源/筛选/滚动位置
+            navigator.popBackStack()
+            return
+        }
         val site = target.siteKey
         val route = resolveSearchSubmit(q, site, sort.ifBlank { "" }) ?: return
         val state = SearchPageMemoryState(
@@ -166,7 +214,7 @@ fun AnimatedVisibilityScope.SearchPageScreen(
         val pagesFromValue = pagesFrom.toIntOrNull() ?: 0
         val pagesToValue = pagesTo.toIntOrNull() ?: 0
         val includeDeletedValue = includeDeleted
-        query = q
+        queryValue = TextFieldValue(q, TextRange(q.length))
         focusManager.clearFocus()
         submitting = true
         scope.launch {
@@ -178,26 +226,45 @@ fun AnimatedVisibilityScope.SearchPageScreen(
                     }
                 }
                 SearchPageMemory.last = state
-                // 搜索页退出返回栈：从结果/详情返回时直接回主页或列表页，不再落回旧的选源页；
-                // 下次点搜索栏时由 SearchPageMemory 回填这份搜索状态。
-                navigator.popBackStack()
-                when (route) {
-                    is SearchSubmitRoute.JmDetail -> navigator.navigate(
-                        JmDetailScreenDestination(JmDetailArgs(route.albumId)),
-                    )
-                    is SearchSubmitRoute.AllSources -> navigator.openUnifiedSearch(
-                        Sites.keyOf(Settings.contentSource.value),
-                        route.query,
-                    )
-                    is SearchSubmitRoute.JmList -> {
-                        // 禁漫不在 ResearchSource 枚举里（那个枚举在 core，动它会牵 iOS），
-                        // 单源关键词搜索直接进它自己的列表页，查询词和排序都带过去。
-                        navigator.navigate(
-                            JmListScreenDestination(query = route.query, order = route.order),
-                        )
-                    }
-                    is SearchSubmitRoute.SingleSource -> {
-                        navigator.navigate(
+                val originKey = editOrigin.ifBlank { Sites.keyOf(Settings.contentSource.value) }
+                if (editingResult) {
+                    // 编辑旧结果后提交：替换栈里的旧结果页，旧结果不留成第二层结果页
+                    when (route) {
+                        is SearchSubmitRoute.JmDetail -> navigator.navigate(
+                            JmDetailScreenDestination(JmDetailArgs(route.albumId)),
+                        ) {
+                            popUpTo(SourceResearchScreenDestination) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                        is SearchSubmitRoute.AllSources -> navigator.navigate(
+                            SourceResearchScreenDestination(source = originKey, query = route.query),
+                        ) {
+                            popUpTo(SourceResearchScreenDestination) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                        is SearchSubmitRoute.JmList -> {
+                            if (editJmOnly && site == SiteKey.JM) {
+                                navigator.navigate(
+                                    SourceResearchScreenDestination(
+                                        source = originKey,
+                                        query = route.query,
+                                        jmOnly = true,
+                                        sort = sortValue,
+                                    ),
+                                ) {
+                                    popUpTo(SourceResearchScreenDestination) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                navigator.navigate(
+                                    JmListScreenDestination(query = route.query, order = route.order),
+                                ) {
+                                    popUpTo(SourceResearchScreenDestination) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                        is SearchSubmitRoute.SingleSource -> navigator.navigate(
                             SourceResearchScreenDestination(
                                 source = site.orEmpty(),
                                 query = route.query,
@@ -210,7 +277,46 @@ fun AnimatedVisibilityScope.SearchPageScreen(
                                 pagesTo = pagesToValue,
                                 includeDeleted = includeDeletedValue,
                             ),
+                        ) {
+                            popUpTo(SourceResearchScreenDestination) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                } else {
+                    // 普通搜索页退出返回栈：从结果/详情返回时直接回主页或列表页，不再落回旧的选源页；
+                    // 下次点搜索栏时由 SearchPageMemory 回填这份搜索状态。
+                    navigator.popBackStack()
+                    when (route) {
+                        is SearchSubmitRoute.JmDetail -> navigator.navigate(
+                            JmDetailScreenDestination(JmDetailArgs(route.albumId)),
                         )
+                        is SearchSubmitRoute.AllSources -> navigator.openUnifiedSearch(
+                            Sites.keyOf(Settings.contentSource.value),
+                            route.query,
+                        )
+                        is SearchSubmitRoute.JmList -> {
+                            // 禁漫不在 ResearchSource 枚举里（那个枚举在 core，动它会牵 iOS），
+                            // 单源关键词搜索直接进它自己的列表页，查询词和排序都带过去。
+                            navigator.navigate(
+                                JmListScreenDestination(query = route.query, order = route.order),
+                            )
+                        }
+                        is SearchSubmitRoute.SingleSource -> {
+                            navigator.navigate(
+                                SourceResearchScreenDestination(
+                                    source = site.orEmpty(),
+                                    query = route.query,
+                                    only = true,
+                                    sort = sortValue,
+                                    categories = categoriesValue,
+                                    language = languageValue,
+                                    minStars = minStarsValue,
+                                    pagesFrom = pagesFromValue,
+                                    pagesTo = pagesToValue,
+                                    includeDeleted = includeDeletedValue,
+                                ),
+                            )
+                        }
                     }
                 }
             } finally {
@@ -234,8 +340,8 @@ fun AnimatedVisibilityScope.SearchPageScreen(
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 SearchField(
-                    query = query,
-                    onQueryChange = { query = it },
+                    query = queryValue,
+                    onQueryChange = { queryValue = it },
                     onSubmit = { submit() },
                     onBack = { navigator.popBackStack() },
                     focusRequester = focusRequester,
@@ -377,8 +483,8 @@ fun AnimatedVisibilityScope.SearchPageScreen(
 
 @Composable
 private fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
+    query: TextFieldValue,
+    onQueryChange: (TextFieldValue) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
     focusRequester: FocusRequester,
@@ -396,7 +502,7 @@ private fun SearchField(
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
         }
         Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
+            if (query.text.isEmpty()) {
                 Text(
                     text = stringResource(R.string.search_placeholder),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

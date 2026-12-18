@@ -64,6 +64,9 @@ data class SearchPageMemoryState(
     val includeDeleted: Boolean = false,
 )
 
+/** 结果页点标题进编辑态：关键词没改就返回原结果，不发请求。 */
+fun isUnchangedEditedQuery(originalQuery: String, editedQuery: String): Boolean = originalQuery.trim() == editedQuery.trim()
+
 /**
  * 提交过的搜索状态（进程内）。
  *
@@ -84,13 +87,27 @@ fun initialSearchPageState(
     initialTarget: String,
     initialSort: String,
     last: SearchPageMemoryState?,
+    initialLanguage: String = "",
+    initialCategories: Set<String> = emptySet(),
+    initialMinStars: Int = 0,
+    initialPagesFrom: String = "",
+    initialPagesTo: String = "",
+    initialIncludeDeleted: Boolean = false,
 ): SearchPageMemoryState {
-    val explicit = initialQuery.isNotBlank() || initialTarget.isNotBlank() || initialSort.isNotBlank()
+    val explicit = initialQuery.isNotBlank() || initialTarget.isNotBlank() || initialSort.isNotBlank() ||
+        initialLanguage.isNotBlank() || initialCategories.isNotEmpty() || initialMinStars > 0 ||
+        initialPagesFrom.isNotBlank() || initialPagesTo.isNotBlank() || initialIncludeDeleted
     if (explicit) {
         return SearchPageMemoryState(
             query = initialQuery,
             targetSiteKey = initialTarget.ifBlank { null },
             sort = initialSort,
+            language = initialLanguage,
+            categories = initialCategories,
+            minStars = initialMinStars,
+            pagesFrom = initialPagesFrom,
+            pagesTo = initialPagesTo,
+            includeDeleted = initialIncludeDeleted,
         )
     }
     return last ?: SearchPageMemoryState()
