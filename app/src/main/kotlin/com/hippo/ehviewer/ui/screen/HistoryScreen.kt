@@ -106,6 +106,7 @@ fun AnimatedVisibilityScope.HistoryScreen(navigator: DestinationsNavigator) = Sc
         onExpandedChange = { searchBarExpanded = it },
         title = title,
         searchFieldHint = hint,
+        collapseResetKey = keyword,
         searchBarOffsetY = { searchBarOffsetY },
         trailingIcon = {
             IconButton(

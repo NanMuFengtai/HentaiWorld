@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +55,7 @@ fun SourceTabStrip(
 ) {
     // 连页模式下以 pager 当前页为准；没有 pager（非连页的页面）才退回设置里的源
     val pager = LocalSourcePager.current
+    val scrollToTop = LocalSourcePagerScrollToTop.current
     val site by Settings.contentSource.collectAsState()
     val active = current ?: pager?.currentSite ?: site
     // 顺序必须跟 pager 的页序一致：标签上从左到右就是手指滑动的顺序。
@@ -68,7 +70,7 @@ fun SourceTabStrip(
     }
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().height(44.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -87,6 +89,9 @@ fun SourceTabStrip(
                             onSelect != null -> onSelect(key)
                             else -> switchContentSource(key)
                         }
+                    } else {
+                        // 点当前已选中的源：当前列表回顶，不重载
+                        scrollToTop?.request()
                     }
                 },
             )
@@ -116,33 +121,39 @@ private fun SourceTab(
         animationSpec = tween(140),
         label = "sourceTabBorder",
     )
-    Row(
+    Box(
         modifier = Modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(container)
-            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
+            .height(44.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
-            )
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Spacer(
+        Row(
             modifier = Modifier
-                .size(if (selected) 7.dp else 5.dp)
-                .background(accent, CircleShape),
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            maxLines = 1,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = contentColor,
-        )
+                .height(32.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(container)
+                .border(1.dp, borderColor, RoundedCornerShape(999.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(
+                modifier = Modifier
+                    .size(if (selected) 7.dp else 5.dp)
+                    .background(accent, CircleShape),
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                maxLines = 1,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = contentColor,
+            )
+        }
     }
 }
 

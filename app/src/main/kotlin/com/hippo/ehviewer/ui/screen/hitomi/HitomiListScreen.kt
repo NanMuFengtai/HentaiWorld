@@ -83,20 +83,24 @@ fun AnimatedVisibilityScope.HitomiListScreen(
     vm: HitomiListViewModel = viewModel(key = com.hippo.ehviewer.ui.main.LocalSectionKey.current) { HitomiListViewModel(args) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
+    val headerReset = com.hippo.ehviewer.ui.main.rememberHeaderRefreshReset()
+    com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { gridState.scrollToItem(0) }
     val searchFieldState = rememberTextFieldState(args.initialQuery)
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var domainDialog by remember { mutableStateOf(false) }
 
-    // 顶部收不收只看列表滚到哪：离开列表顶部超过一屏的 1/6 就收起，回到顶部附近就露出。
-    // 方向判据在快速甩动时会被回弹带偏（冒烟 S11 反复红），位置判据是确定的。
-    val headerHidden by remember {
-        derivedStateOf {
-            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 300
-        }
-    }
     // 转圈只跟「用户拉过」走，且带超时上限（不超过 8 秒）：绑 vm.loading 时源一卡住就会一直转，
     // PullToRefreshBox 会因此吞掉竖向手势（连上滑都不响应）。
-    val pullRefresh = rememberPullRefresh(isLoading = { vm.loading }, onRefresh = { vm.reload() })
+    val pullRefresh = rememberPullRefresh(
+        isLoading = { vm.loading },
+        onRefresh = {
+            headerReset.request()
+            vm.reload()
+        },
+    )
+    LaunchedEffect(vm.loading, vm.items.isEmpty()) {
+        if (vm.loading && vm.items.isEmpty()) headerReset.request()
+    }
 
     DrawerHandle(!searchBarExpanded)
 
@@ -133,14 +137,19 @@ fun AnimatedVisibilityScope.HitomiListScreen(
         },
         searchFieldHint = "搜标签，如 female:big breasts",
         searchFieldState = searchFieldState,
-        searchBarOffsetY = { if (headerHidden) -600 else 0 },
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
+        collapseResetKey = headerReset.token,
         topStrip = { SourceTabStrip() },
         // 折叠态不留按钮；刷新和域名设置挪到展开态。
         trailingIcon = {},
         expandedTrailing = {
-            IconButton(onClick = { vm.reload() }) {
+            IconButton(
+                onClick = {
+                    headerReset.request()
+                    vm.reload()
+                },
+            ) {
                 Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新")
             }
             IconButton(onClick = { domainDialog = true }) {
@@ -162,7 +171,10 @@ fun AnimatedVisibilityScope.HitomiListScreen(
                     items(HITOMI_PERIODS) { period ->
                         FilterChip(
                             selected = vm.period == period,
-                            onClick = { vm.choosePeriod(period) },
+                            onClick = {
+                                headerReset.request()
+                                vm.choosePeriod(period)
+                            },
                             label = { Text(text = hitomiPeriodLabel(period)) },
                         )
                     }
@@ -183,7 +195,10 @@ fun AnimatedVisibilityScope.HitomiListScreen(
                             text = "重试",
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { vm.reload() }
+                                .clickable {
+                                    headerReset.request()
+                                    vm.reload()
+                                }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             color = MaterialTheme.colorScheme.primary,
                         )

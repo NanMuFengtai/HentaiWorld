@@ -2,6 +2,7 @@ package com.hippo.ehviewer.ui.main
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,12 +60,13 @@ fun SourceSubTabStrip(
     modifier: Modifier = Modifier,
 ) {
     if (tabs.size < 2) return
+    val scrollToTop = LocalSourcePagerScrollToTop.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(44.dp)
             .horizontalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -72,28 +74,40 @@ fun SourceSubTabStrip(
             val active = entry.key == selectedKey
             val colors = MaterialTheme.colorScheme
             val foreground = if (active) colors.primary else colors.onSurfaceVariant
-            Row(
+            Box(
                 modifier = Modifier
-                    .height(32.dp)
-                    .drawBehind {
+                    .height(44.dp)
+                    .selectable(active, role = Role.Tab) {
                         if (active) {
-                            drawRect(
-                                foreground,
-                                topLeft = androidx.compose.ui.geometry.Offset(12.dp.toPx(), size.height - 2.dp.toPx()),
-                                size = androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 2.dp.toPx()),
-                            )
+                            scrollToTop?.request()
+                        } else {
+                            onSelect(entry.key)
                         }
-                    }
-                    .selectable(active, role = Role.Tab) { onSelect(entry.key) }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = stringResource(id = entry.label),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = foreground,
-                )
+                Row(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .drawBehind {
+                            if (active) {
+                                drawRect(
+                                    foreground,
+                                    topLeft = androidx.compose.ui.geometry.Offset(12.dp.toPx(), size.height - 2.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(size.width - 24.dp.toPx(), 2.dp.toPx()),
+                                )
+                            }
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(id = entry.label),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = foreground,
+                    )
+                }
             }
         }
     }

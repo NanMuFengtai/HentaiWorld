@@ -78,18 +78,24 @@ fun AnimatedVisibilityScope.JmListScreen(
     vm: JmListViewModel = viewModel { JmListViewModel(category.ifBlank { JmApi.CATEGORY_ALL }) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
+    val headerReset = com.hippo.ehviewer.ui.main.rememberHeaderRefreshReset()
+    com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { gridState.scrollToItem(0) }
     var orderMenuOpen by remember { mutableStateOf(false) }
 
     // 顶部收不收只看列表滚到哪：离开列表顶部超过一屏的 1/6 就收起，回到顶部附近就露出。
     // 方向判据在快速甩动时会被回弹带偏（冒烟 S11 反复红），位置判据是确定的。
-    val headerHidden by remember {
-        derivedStateOf {
-            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 300
-        }
-    }
     // 转圈只跟「用户拉过」走，且带超时上限（不超过 8 秒）：绑 vm.loading 时源一卡住就会一直转，
     // PullToRefreshBox 会因此吞掉竖向手势（连上滑都不响应）。
-    val pullRefresh = rememberPullRefresh(isLoading = { vm.loading }, onRefresh = { vm.reload() })
+    val pullRefresh = rememberPullRefresh(
+        isLoading = { vm.loading },
+        onRefresh = {
+            headerReset.request()
+            vm.reload()
+        },
+    )
+    LaunchedEffect(vm.loading, vm.items.isEmpty()) {
+        if (vm.loading && vm.items.isEmpty()) headerReset.request()
+    }
 
     DrawerHandle(true)
     // 搜索页/详情页带进来的关键词与排序：一次生效，别拆两次调用（reload 有 loading 闸门）
@@ -118,9 +124,9 @@ fun AnimatedVisibilityScope.JmListScreen(
         title = vm.query.takeIf { it.isNotBlank() }?.let { "${stringResource(R.string.jm_site)} · $it" }
             ?: stringResource(R.string.jm_site),
         searchFieldHint = stringResource(R.string.jm_search_hint),
-        searchBarOffsetY = { if (headerHidden) -600 else 0 },
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
+        collapseResetKey = headerReset.token,
         topStrip = { SourceTabStrip() },
         onOpenSearchPage = {
             val prefill = jmListSearchPrefill(vm.query, vm.order)
@@ -148,7 +154,10 @@ fun AnimatedVisibilityScope.JmListScreen(
                 items(JmApi.categories, key = { it.second }) { (name, value) ->
                     FilterChip(
                         selected = vm.category == value,
-                        onClick = { vm.chooseCategory(value) },
+                        onClick = {
+                            headerReset.request()
+                            vm.chooseCategory(value)
+                        },
                         label = { Text(text = name) },
                     )
                 }
@@ -178,6 +187,7 @@ fun AnimatedVisibilityScope.JmListScreen(
                                 text = { Text(text = name) },
                                 onClick = {
                                     orderMenuOpen = false
+                                    headerReset.request()
                                     vm.chooseOrder(value)
                                 },
                             )
@@ -208,7 +218,10 @@ fun AnimatedVisibilityScope.JmListScreen(
                             text = stringResource(R.string.action_retry),
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { vm.reload() }
+                                .clickable {
+                                    headerReset.request()
+                                    vm.reload()
+                                }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             color = MaterialTheme.colorScheme.primary,
                         )

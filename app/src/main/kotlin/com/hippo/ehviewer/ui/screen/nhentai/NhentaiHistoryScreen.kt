@@ -83,6 +83,7 @@ fun AnimatedVisibilityScope.NhentaiHistoryScreen(navigator: DestinationsNavigato
         onExpandedChange = { searchBarExpanded = it },
         title = stringResource(R.string.history),
         searchFieldHint = stringResource(R.string.nhentai_history_search_hint),
+        collapseResetKey = keyword,
         trailingIcon = {
             if (all.isNotEmpty()) {
                 IconButton(

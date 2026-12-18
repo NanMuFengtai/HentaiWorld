@@ -93,6 +93,8 @@ private class FavoritePages : androidx.lifecycle.ViewModel() {
 @Composable
 fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     val gridState = rememberLazyGridState()
+    val headerReset = com.hippo.ehviewer.ui.main.rememberHeaderRefreshReset()
+    com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { gridState.scrollToItem(0) }
     val vm = androidx.lifecycle.viewmodel.compose.viewModel(key = "jm-favorites:${JmAuth.user?.uid}") { FavoritePages() }
     val items = vm.items
     val total = vm.total
@@ -112,7 +114,13 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
 
     val hostPadding = com.hippo.ehviewer.ui.main.LocalSourcePagerHostPadding.current
     // 下拉指示器只跟「用户拉过」走，不直接绑 loading；带 8 秒上限，卡住时不会一直转。
-    val pullRefresh = rememberPullRefresh(isLoading = { vm.loading }, onRefresh = { vm.load(reset = true) })
+    val pullRefresh = rememberPullRefresh(
+        isLoading = { vm.loading },
+        onRefresh = {
+            headerReset.request()
+            vm.load(reset = true)
+        },
+    )
     Scaffold(
         topBar = {
             if (hostPadding == null) {

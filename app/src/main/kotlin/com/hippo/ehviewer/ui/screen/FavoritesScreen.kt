@@ -103,17 +103,23 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     val cloudFavName = stringResource(R.string.cloud_favorites)
     val animateItems by Settings.animateItems.collectAsState()
     val hasSignedIn by Settings.hasSignedIn.collectAsState()
+    val headerReset = com.hippo.ehviewer.ui.main.rememberHeaderRefreshReset()
 
     // Meta State
     var urlBuilder by viewModel.urlBuilder
     if (!hasSignedIn && !urlBuilder.isLocal) {
-        androidx.compose.runtime.SideEffect { urlBuilder = FavListUrlBuilder(FavListUrlBuilder.FAV_CAT_LOCAL) }
+        androidx.compose.runtime.SideEffect {
+            headerReset.request()
+            urlBuilder = FavListUrlBuilder(FavListUrlBuilder.FAV_CAT_LOCAL)
+        }
         return@Screen
     }
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var searchBarOffsetY by remember { mutableIntStateOf(0) }
     var fabExpanded by remember { mutableStateOf(false) }
     var fabHidden by remember { mutableStateOf(false) }
+    val favoriteDetailListState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val favoriteThumbListState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
 
     // Derived State
     val keyword = urlBuilder.keyword
@@ -134,6 +140,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     val data = viewModel.data.collectAsLazyPagingItems()
 
     fun refresh(newUrlBuilder: FavListUrlBuilder = urlBuilder.copy(jumpTo = null, prev = null, next = null)) {
+        headerReset.request()
+        fabHidden = false
         urlBuilder = newUrlBuilder
         data.refresh()
     }
@@ -204,6 +212,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         title = title,
         searchFieldHint = searchBarHint,
         localSearch = urlBuilder.isLocal,
+        collapseResetKey = headerReset.token,
         searchBarOffsetY = { searchBarOffsetY },
         trailingIcon = {},
         expandedTrailing = {
@@ -215,6 +224,9 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         topStrip = { SourceTabStrip() },
     ) { contentPadding ->
         val listMode by Settings.listMode.collectAsState()
+        com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect {
+            if (listMode == 0) favoriteDetailListState.scrollToItem(0) else favoriteThumbListState.scrollToItem(0)
+        }
         val height by collectListThumbSizeAsState()
         val showPages by Settings.showGalleryPages.collectAsState()
         val showProgress by Settings.showReadingProgress.collectAsState()
@@ -239,6 +251,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
             contentModifier = Modifier.nestedScroll(searchBarConnection),
             contentPadding = contentPadding,
             listMode = listMode,
+            detailListState = favoriteDetailListState,
+            thumbListState = favoriteThumbListState,
             detailItemContent = { info ->
                 val checked = info.gid in checkedInfoMap
                 CheckableItem(
@@ -301,7 +315,10 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
             searchBarOffsetY = { searchBarOffsetY },
             scrollToTopOnRefresh = urlBuilder.favCat != FavListUrlBuilder.FAV_CAT_LOCAL,
             onRefresh = { refresh() },
-            onLoading = { searchBarOffsetY = 0 },
+            onLoading = {
+                searchBarOffsetY = 0
+                headerReset.request()
+            },
         )
     }
 

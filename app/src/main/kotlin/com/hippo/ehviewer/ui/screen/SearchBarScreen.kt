@@ -1,6 +1,8 @@
 package com.hippo.ehviewer.ui.screen
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -62,14 +64,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -92,13 +99,15 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ui.LocalNavDrawerState
+import com.hippo.ehviewer.ui.common.HeaderCollapseStage
+import com.hippo.ehviewer.ui.common.HeaderCollapseState
 import com.hippo.ehviewer.ui.destinations.ImageSearchScreenDestination
 import com.hippo.ehviewer.ui.main.LocalSourcePagerHostPadding
-import com.hippo.ehviewer.ui.main.LocalSourcePagerHostScroll
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.rememberCompositionActiveState
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -151,21 +160,12 @@ fun SearchBarScreen(
     /** 传了就支持下拉刷新（搜索条右上角不再放刷新按钮，用户 12-12 的要求）。 */
     onRefresh: (() -> Unit)? = null,
     isRefreshing: Boolean = false,
+    /** 切源/切栏目/回顶时翻转，强制把两级顶栏一起放出来。 */
+    collapseResetKey: Any? = null,
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     var mSuggestionList by remember { mutableStateOf(emptyList<Suggestion>()) }
-    // 顶部"收起/展开"用同一个动画量：页面只报「该不该藏」，滑动过程由这里补顺
-    val reportHostScroll = LocalSourcePagerHostScroll.current
-    LaunchedEffect(searchBarOffsetY()) {
-        reportHostScroll?.invoke(searchBarOffsetY() < 0)
-    }
-
-    val headerOffset by androidx.compose.animation.core.animateIntAsState(
-        targetValue = if (expanded) 0 else searchBarOffsetY(),
-        animationSpec = androidx.compose.animation.core.tween(180),
-        label = "headerOffset",
-    )
     val mSearchDatabase = searchDatabase.searchDao()
     val scope = rememberCoroutineScope { Dispatchers.IO }
     val context = LocalContext.current
@@ -285,14 +285,55 @@ fun SearchBarScreen(
         return
     }
 
-    // 顶栏是列流里的一块，不是浮层：它的高度自己随收起动画一起收缩，列表接在它下面。
-    // 以前高度固定、只把内容 offset 上去，收起后顶上就留下一条空白带（用户 12-12 16:0x 截图）；
-    // 状态栏那条还用 Color.scrim()（深色 0.5 alpha），卡片的字就从那条缝里透出来。
+    // 顶栏是列流里的一块，不是浮层：它的高度自己随两级收起动画一起收缩，列表接在它下面。
+    // 第一级收搜索条（源标签与二级栏目保留），第二级再收源标签与二级栏目；轻微上滑两级一起回来。
     val density = LocalDensity.current
-    val searchSlotHeight = SearchBarDefaults.InputFieldHeight + 16.dp
+    val searchSlotHeight = SearchBarFieldHeight
     val searchSlotPx = with(density) { searchSlotHeight.roundToPx() }
-    // 收起量（px，向上为正）。搜索条和标签条整块按这个量往上滑，顶栏高度同步减少这么多。
-    val collapsePx = (-headerOffset).coerceAtLeast(0)
+    val collapseTracker = remember(density) {
+        HeaderCollapseState(
+            firstCollapseThreshold = with(density) { 24.dp.toPx() },
+            secondCollapseThreshold = with(density) { 24.dp.toPx() },
+            revealThreshold = with(density) { 16.dp.toPx() },
+        )
+    }
+    var collapseStage by remember { mutableStateOf(HeaderCollapseStage.Expanded) }
+    fun resetHeader() {
+        collapseTracker.reset()
+        collapseStage = HeaderCollapseStage.Expanded
+    }
+    val currentExpanded = rememberUpdatedState(expanded)
+    val headerScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (!currentExpanded.value) {
+                    val delta = -consumed.y // 正值 = 列表向下滚（手指向上）
+                    if (delta != 0f) {
+                        val next = collapseTracker.onScroll(delta)
+                        if (next != collapseStage) collapseStage = next
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(expanded) {
+        if (expanded) resetHeader()
+    }
+    LaunchedEffect(collapseResetKey) { resetHeader() }
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) resetHeader()
+    }
+    val searchCollapseState = animateFloatAsState(
+        targetValue = if (collapseStage == HeaderCollapseStage.Expanded) 0f else 1f,
+        animationSpec = tween(durationMillis = 180),
+        label = "searchCollapse",
+    )
+    val stripCollapseState = animateFloatAsState(
+        targetValue = if (collapseStage == HeaderCollapseStage.AllCollapsed) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "stripCollapse",
+    )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -306,7 +347,7 @@ fun SearchBarScreen(
                 ) {
                     Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                     // 关键：内容按「无限高」测量拿到真实高度（标签条的高度不用猜、也不会被父约束压扁），
-                    // 然后只报告收缩后的高度并整体上移 collapsePx——高度是真的在变，
+                    // 然后只报告收缩后的高度并整体上移——高度是真的在变，
                     // 列表的 contentPadding 跟着变，收起后内容能补位，不留空白带。
                     Box(
                         modifier = Modifier
@@ -316,7 +357,12 @@ fun SearchBarScreen(
                                 val content = measurable.measure(
                                     constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
                                 )
-                                val shift = collapsePx.coerceIn(0, content.height)
+                                val actualSearchPx = searchSlotPx.coerceAtMost(content.height)
+                                val stripPx = (content.height - actualSearchPx).coerceAtLeast(0)
+                                val shift = (
+                                    searchCollapseState.value * actualSearchPx +
+                                        stripCollapseState.value * stripPx
+                                    ).roundToInt().coerceIn(0, content.height)
                                 layout(content.width, content.height - shift) {
                                     content.place(0, -shift)
                                 }
@@ -326,7 +372,7 @@ fun SearchBarScreen(
                             // Placeholder, fill immutable SearchBar padding
                             Spacer(modifier = Modifier.height(searchSlotHeight))
                             if (topStrip != null) {
-                                Column(modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)) {
+                                Column(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) {
                                     topStrip()
                                 }
                             }
@@ -336,26 +382,28 @@ fun SearchBarScreen(
             },
             floatingActionButton = floatingActionButton,
             content = { padding ->
-                if (onRefresh == null) {
-                    content(padding)
-                } else {
-                    // 下拉刷新包在这里：六个列表页共用一份，页面里不用各写一遍
-                    val pullState = rememberPullToRefreshState()
-                    val indicatorTop = padding.calculateTopPadding()
-                    PullToRefreshBox(
-                        isRefreshing = isRefreshing,
-                        onRefresh = onRefresh,
-                        modifier = Modifier.fillMaxSize(),
-                        state = pullState,
-                        indicator = {
-                            PullToRefreshDefaults.LoadingIndicator(
-                                state = pullState,
-                                isRefreshing = isRefreshing,
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = indicatorTop),
-                            )
-                        },
-                    ) {
+                Box(modifier = Modifier.fillMaxSize().nestedScroll(headerScrollConnection)) {
+                    if (onRefresh == null) {
                         content(padding)
+                    } else {
+                        // 下拉刷新包在这里：六个列表页共用一份，页面里不用各写一遍
+                        val pullState = rememberPullToRefreshState()
+                        val indicatorTop = padding.calculateTopPadding()
+                        PullToRefreshBox(
+                            isRefreshing = isRefreshing,
+                            onRefresh = onRefresh,
+                            modifier = Modifier.fillMaxSize(),
+                            state = pullState,
+                            indicator = {
+                                PullToRefreshDefaults.LoadingIndicator(
+                                    state = pullState,
+                                    isRefreshing = isRefreshing,
+                                    modifier = Modifier.align(Alignment.TopCenter).padding(top = indicatorTop),
+                                )
+                            },
+                        ) {
+                            content(padding)
+                        }
                     }
                 }
             },
@@ -367,9 +415,11 @@ fun SearchBarScreen(
         val pillModifier = Modifier
             .align(Alignment.TopCenter)
             .thenIf(!expanded) {
-                // 收起时搜索条跟顶栏一起滑出去；同步淡出，免得滑过状态栏那一条时盖住时钟
-                offset { IntOffset(0, -collapsePx) }.graphicsLayer {
-                    alpha = 1f - (collapsePx.toFloat() / searchSlotPx).coerceIn(0f, 1f)
+                // 第一级收起：搜索条向上滑出并淡出，源标签与二级栏目先保留
+                graphicsLayer {
+                    val collapse = searchCollapseState.value.coerceIn(0f, 1f)
+                    alpha = 1f - collapse
+                    translationY = -collapse * searchSlotPx
                 }
             }
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
@@ -382,7 +432,7 @@ fun SearchBarScreen(
                     .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                     .widthIn(max = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(M3SearchBarMaxWidth))
                     .fillMaxWidth()
-                    .height(SearchBarDefaults.InputFieldHeight)
+                    .height(SearchBarFieldHeight)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable { onOpenSearchPage() }
@@ -408,11 +458,13 @@ fun SearchBarScreen(
         } else {
             SearchBar(
                 modifier = Modifier.align(Alignment.TopCenter).thenIf(!expanded) {
-                    // 收起时搜索条跟顶栏一起滑出去；同步淡出，免得滑过状态栏那一条时盖住时钟
-                    offset { IntOffset(0, -collapsePx) }.graphicsLayer {
-                        alpha = 1f - (collapsePx.toFloat() / searchSlotPx).coerceIn(0f, 1f)
+                    graphicsLayer {
+                        val collapse = searchCollapseState.value.coerceIn(0f, 1f)
+                        alpha = 1f - collapse
+                        translationY = -collapse * searchSlotPx
                     }
                 }
+                    .thenIf(!expanded) { height(SearchBarFieldHeight) }
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
                 inputField = {
                     InputField(
@@ -525,5 +577,6 @@ fun wrapTagKeyword(keyword: String, translate: Boolean = false): String = run {
 
 private val TagTerminators = charArrayOf('"', '$')
 private val WhitespaceRegex = Regex("\\s+")
+private val SearchBarFieldHeight = 48.dp
 private val SearchBarHorizontalPadding = 16.dp
 private val M3SearchBarMaxWidth = 720.dp

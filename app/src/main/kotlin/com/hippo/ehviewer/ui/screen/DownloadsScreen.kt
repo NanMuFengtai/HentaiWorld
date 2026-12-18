@@ -723,6 +723,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 EhDB.searchDownloadLabel(label, 10).map(::DownloadLabelSuggestion)
             }
         },
+        collapseResetKey = filterState,
         searchBarOffsetY = { searchBarOffsetY },
         trailingIcon = {
             var expanded by remember { mutableStateOf(false) }

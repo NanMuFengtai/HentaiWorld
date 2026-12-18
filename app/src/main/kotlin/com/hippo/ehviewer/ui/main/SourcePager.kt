@@ -130,7 +130,6 @@ val LocalSourcePagerHostPadding = compositionLocalOf<PaddingValues?> { null }
 
 /** 页面把「顶栏该不该收起」报给宿主；只有当前页会被组合，所以收到的一定是当前页。 */
 internal val LocalSectionKey = compositionLocalOf<String?> { null }
-val LocalSourcePagerHostScroll = compositionLocalOf<((Boolean) -> Unit)?> { null }
 
 /** 当前列表页注册到右下菜单「本页」组的操作；宿主读它，而不是自己猜。 */
 val LocalQuickPageActions = compositionLocalOf<MutableState<List<QuickMenuItem>>> { mutableStateOf(emptyList()) }
@@ -150,8 +149,10 @@ fun SourcePager(
     val initialPage = order.indexOf(Settings.contentSource.value).coerceIn(0, order.lastIndex)
     val pagerState = rememberPagerState(initialPage = initialPage) { order.size }
     val scope = rememberCoroutineScope()
-    var headerHidden by remember { mutableStateOf(false) }
-    var lastHiddenPage by remember { mutableIntStateOf(-1) }
+    var headerResetToken by remember { mutableIntStateOf(0) }
+    val pagerScrollToTop = remember {
+        SourcePagerScrollToTopState(onRequest = { headerResetToken++ })
+    }
 
     val holder = rememberSaveableStateHolder()
     val signedIn = PicacgRepository.signedIn()
@@ -165,7 +166,10 @@ fun SourcePager(
     val homeKeyOfCurrent = tabs[current].firstOrNull()?.key
     val selectedKeyOfCurrent = selections[current].value
     BackHandler(enabled = homeKeyOfCurrent != null && selectedKeyOfCurrent != homeKeyOfCurrent) {
-        homeKeyOfCurrent?.let { selections[current].value = it }
+        homeKeyOfCurrent?.let {
+            selections[current].value = it
+            headerResetToken++
+        }
     }
     // 本页操作（随机/刷新/跳页/末页）由当前列表页注册，供右下菜单的「本页」组用。
     val pageActions = remember { mutableStateOf<List<QuickMenuItem>>(emptyList()) }
@@ -185,16 +189,14 @@ fun SourcePager(
     LaunchedEffect(pagerState.currentPage) {
         val site = order[pagerState.currentPage]
         if (Settings.contentSource.value != site) Settings.contentSource.value = site
-        // 换了一页就先把顶栏放出来，别让上一页的收起状态带过来
-        if (lastHiddenPage != pagerState.currentPage) {
-            headerHidden = false
-            lastHiddenPage = pagerState.currentPage
-        }
+        // 换了一页就把顶栏放出来，别让上一页的收起状态带过来
+        headerResetToken++
     }
 
     CompositionLocalProvider(
         LocalSourcePager provides handle,
         LocalQuickPageActions provides pageActions,
+        LocalSourcePagerScrollToTop provides pagerScrollToTop,
     ) {
         com.hippo.ehviewer.ui.screen.SearchBarScreen(
             onApplySearch = { query ->
@@ -210,14 +212,23 @@ fun SourcePager(
             showMenuButton = false,
             // 顶栏这条只当入口：点它进独立搜索页（目标/排序/历史），照 PicaComic 的结构
             onOpenSearchPage = { navigator.navigate(SearchPageScreenDestination()) },
-            searchBarOffsetY = { if (headerHidden) -600 else 0 },
+            collapseResetKey = headerResetToken,
             // 顶栏两行：源标签条 + 当前源自己的二级页（订阅/热门/排行/收藏…）。
             // 二级页原来是抽屉里的「更多」弹窗，得先选源再选页；现在跟着当前页走。
             topStrip = {
                 Column {
                     SourceTabStrip()
                     key(current) {
-                        SourceSubTabStrip(tabs[current], selections[current].value, { selections[current].value = it })
+                        SourceSubTabStrip(
+                            tabs[current],
+                            selections[current].value,
+                            { key ->
+                                if (key != selections[current].value) {
+                                    selections[current].value = key
+                                    headerResetToken++
+                                }
+                            },
+                        )
                     }
                 }
             },
@@ -245,9 +256,6 @@ fun SourcePager(
                                 holder.SaveableStateProvider(section) {
                                     CompositionLocalProvider(
                                         LocalSectionKey provides section,
-                                        LocalSourcePagerHostScroll provides { hidden ->
-                                            if (page == pagerState.currentPage) headerHidden = hidden
-                                        },
                                     ) {
                                         when (section) {
                                             "eh-subscription" -> SubscriptionScreen(navigator)
