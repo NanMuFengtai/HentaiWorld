@@ -37,7 +37,9 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.client.keyToUrl
 import com.hippo.ehviewer.favorites.FavoriteSync
+import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.ui.DrawerHandle
+import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -65,6 +67,7 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
     var syncMessage by remember { mutableStateOf<String?>(null) }
     var pendingRemove by remember { mutableStateOf<GalleryEntity?>(null) }
     val scope = rememberCoroutineScope()
+    val snackbarHostState = LocalSnackBarHostState.current
 
     /** 重新按当前筛选拉一遍本地镜像（同步后、取消收藏后都用它，别各写一份过滤逻辑）。 */
     suspend fun refreshEntries() {
@@ -251,16 +254,25 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                                 site = site,
                                 title = entity.title ?: "(无标题)",
                                 subtitle = if (entity.pages > 0) "${entity.pages}P" else "已收藏",
-                                coverUrl = entity.thumbKey?.let(::keyToUrl),
+                                coverUrl = when (Sites.indexOf(entity.site)) {
+                                    Sites.NHENTAI -> entity.thumbKey?.takeIf { it.isNotBlank() }?.let(NhentaiCdn::thumb)
+                                    Sites.EH -> entity.thumbKey?.takeIf { it.isNotBlank() }?.let(::keyToUrl)
+                                    else -> null
+                                },
                                 onLongClick = { pendingRemove = entity },
                                 onClick = {
-                                    navigator.openUnifiedDetail(
-                                        site = site,
-                                        galleryId = entity.gidText ?: entity.token.takeIf { it.isNotBlank() }
-                                            ?: entity.gid.toString(),
-                                        gid = entity.gid,
-                                        token = entity.token.takeIf { it.isNotBlank() },
-                                    )
+                                    if (!navigator.openUnifiedDetail(
+                                            site = site,
+                                            galleryId = entity.gidText ?: entity.token.takeIf { it.isNotBlank() }
+                                                ?: entity.gid.toString(),
+                                            gid = entity.gid,
+                                            token = entity.token.takeIf { it.isNotBlank() },
+                                        )
+                                    ) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("缺少访问令牌，请重新同步或进站内收藏")
+                                        }
+                                    }
                                 },
                             )
                             UnifiedRowDivider()
