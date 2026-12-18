@@ -15,12 +15,13 @@ fun RetryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    text: String? = null,
 ) {
     TextButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
     ) {
-        Text(text = stringResource(R.string.action_retry))
+        Text(text = text ?: stringResource(R.string.action_retry))
     }
 }

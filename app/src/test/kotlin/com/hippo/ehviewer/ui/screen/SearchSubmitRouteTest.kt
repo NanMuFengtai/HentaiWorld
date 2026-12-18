@@ -2,7 +2,9 @@ package com.hippo.ehviewer.ui.screen
 
 import com.ehviewer.core.model.SiteKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -81,5 +83,43 @@ class SearchSubmitRouteTest {
             SearchPageMemoryState(query = "1363528", targetSiteKey = SiteKey.JM, sort = "mr"),
             actual,
         )
+    }
+
+    @Test
+    fun `从结果页编辑时带出当前目标排序和全部高级筛选`() {
+        val stale = SearchPageMemoryState(query = "旧词", targetSiteKey = SiteKey.JM, sort = "tf")
+        val actual = initialSearchPageState(
+            initialQuery = "love",
+            initialTarget = SiteKey.EH,
+            initialSort = "date",
+            last = stale,
+            initialLanguage = "chinese",
+            initialCategories = setOf("manga", "doujinshi"),
+            initialMinStars = 4,
+            initialPagesFrom = "10",
+            initialPagesTo = "50",
+            initialIncludeDeleted = true,
+        )
+        assertEquals(
+            SearchPageMemoryState(
+                query = "love",
+                targetSiteKey = SiteKey.EH,
+                sort = "date",
+                language = "chinese",
+                categories = setOf("manga", "doujinshi"),
+                minStars = 4,
+                pagesFrom = "10",
+                pagesTo = "50",
+                includeDeleted = true,
+            ),
+            actual,
+        )
+    }
+
+    @Test
+    fun `编辑关键词未变时直接返回不提交`() {
+        assertTrue(isUnchangedEditedQuery("love", " love "))
+        assertFalse(isUnchangedEditedQuery("love", "lover"))
+        assertFalse(isUnchangedEditedQuery("", "x"))
     }
 }

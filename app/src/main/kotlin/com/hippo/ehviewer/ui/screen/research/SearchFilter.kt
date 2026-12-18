@@ -31,6 +31,11 @@ data class SearchFilter(
 ) {
     /** 「全部源」：跨源结果页用。 */
     val isAllSources: Boolean get() = target.isEmpty()
+
+    /** 除了目标源之外，是否真的设了至少一个筛选条件。 */
+    val hasActiveFilters: Boolean
+        get() = sort != null || categories.isNotEmpty() || language != null ||
+            minStars != null || pagesFrom != null || pagesTo != null || includeDeleted
 }
 
 /**

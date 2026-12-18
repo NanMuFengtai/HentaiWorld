@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -43,6 +42,9 @@ import coil3.compose.AsyncImage
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.sourceGridCells
+import com.hippo.ehviewer.ui.common.sourceGridContentPadding
+import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -142,11 +144,11 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
                     Text(error ?: "还没有收藏")
                 }
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = sourceGridCells(),
                     state = gridState,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = sourceGridContentPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(sourceGridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(sourceGridSpacing),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(items, key = { it.id }) { item ->

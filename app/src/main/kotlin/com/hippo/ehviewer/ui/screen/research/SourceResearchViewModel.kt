@@ -19,9 +19,6 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "SourceResearch"
 
-/** 换源连点去抖：E 站搜索有限流，切来切去不能每次都打一发。 */
-private const val SWITCH_DEBOUNCE_MS = 500L
-
 /**
  * 统一后的列表卡片。三个源的数据模型差得远，这里只留 UI 真正要画的东西，
  * 外加一份 [payload]（E 的 GalleryInfo / nhentai 的 GalleryItem / hitomi 的 SourceGallery），
@@ -52,9 +49,19 @@ class JmSearchState {
         internal set
     var loading by mutableStateOf(false)
         internal set
-    var error by mutableStateOf<String?>(null)
+
+    /** 第一页失败；只有 items 为空时使用。 */
+    var firstError by mutableStateOf<String?>(null)
+        internal set
+
+    /** 追加下一页失败；已有 items 原样保留。 */
+    var pageError by mutableStateOf<String?>(null)
         internal set
     var loaded by mutableStateOf(false)
+        internal set
+
+    /** 是否已经发起过至少一次请求：切回禁漫视图不自动重拉失败的首屏。 */
+    var attempted by mutableStateOf(false)
         internal set
 
     /** 已加载到第几页（1 基）与还有没有下一页；禁漫也参与滚动到底自动翻页。 */
@@ -64,6 +71,12 @@ class JmSearchState {
         internal set
     var timedOut by mutableStateOf(false)
         internal set
+
+    /** 「只看禁漫」视图自己的滚动位置。 */
+    var scrollIndex by mutableIntStateOf(0)
+    var scrollOffset by mutableIntStateOf(0)
+
+    internal var requestId = 0
 }
 
 /** 单个源在这次搜索里的状态（列表、页码、滚动位置、映射结果）。 */
@@ -72,7 +85,13 @@ class SourceListState(val source: ResearchSource) {
         private set
     var loading by mutableStateOf(false)
         internal set
-    var error by mutableStateOf<String?>(null)
+
+    /** 第一页请求失败；列表为空时展示整段错误。 */
+    var firstError by mutableStateOf<String?>(null)
+        internal set
+
+    /** 后续分页失败；已有列表保留，段尾显示「下一页加载失败」。 */
+    var pageError by mutableStateOf<String?>(null)
         internal set
     var hasMore by mutableStateOf(false)
         private set
@@ -87,8 +106,12 @@ class SourceListState(val source: ResearchSource) {
 
     var page by mutableIntStateOf(0)
         private set
-    var scrollIndex by mutableIntStateOf(0)
 
+    /** 单源视图的滚动位置（每个源独立保留）。 */
+    var scrollIndex by mutableIntStateOf(0)
+    var scrollOffset by mutableIntStateOf(0)
+
+    internal var requestId = 0
     private var nextUrl: String? = null
 
     internal fun reset(mapping: MappedQuery) {
@@ -96,7 +119,8 @@ class SourceListState(val source: ResearchSource) {
         items = emptyList()
         page = 0
         hasMore = false
-        error = null
+        firstError = null
+        pageError = null
         loaded = false
         nextUrl = null
         timedOut = false
@@ -109,7 +133,8 @@ class SourceListState(val source: ResearchSource) {
         hasMore = more
         nextUrl = url
         loaded = true
-        error = null
+        firstError = null
+        pageError = null
         timedOut = false
     }
 
@@ -119,8 +144,9 @@ class SourceListState(val source: ResearchSource) {
 /**
  * 换源重搜的页面状态。
  *
- * 每个源各存一份 [SourceListState]，切回原源时列表和页码都还在（同一次搜索会话内有效，
- * 进程重启丢弃）；换源本身**从第 1 页开始**，因为三家的排序和分页不可比。
+ * 每个源各存一份 [SourceListState]，切回原源时列表、页码、筛选和滚动位置都还在
+ * （同一次搜索会话内有效，ViewModel 随结果页返回栈保留；进程重启丢弃）。
+ * 换源本身按该源当前是否已有 mapping 决定要不要拉第一页，不重置已加载结果。
  * 不写 `Settings.contentSource`，退出本页回原站。
  */
 class SourceResearchViewModel(
@@ -130,6 +156,8 @@ class SourceResearchViewModel(
     private val onlyOrigin: Boolean = false,
     /** 搜索页带进来的排序/筛选：进页面就按它拉，不再等 UI 调 applyFilter。 */
     initialFilter: SearchFilter? = null,
+    /** 编辑结果页时保持「只看禁漫」视图。 */
+    private val startJmOnly: Boolean = false,
 ) : ViewModel() {
 
     var current by mutableStateOf(origin)
@@ -145,9 +173,17 @@ class SourceResearchViewModel(
     var showJmOnly by mutableStateOf(false)
         private set
     private val jobs = mutableMapOf<ResearchSource, Job>()
+    private var jmJob: Job? = null
 
     /** 禁漫那一段（见 [JmSearchState]）。 */
     val jm = JmSearchState()
+
+    /** 「全部源」折叠的「其他来源」是否展开；重新加载不清掉。 */
+    var otherSourcesExpanded by mutableStateOf(false)
+
+    /** 「全部源」视图自己的滚动位置。 */
+    var allScrollIndex by mutableIntStateOf(0)
+    var allScrollOffset by mutableIntStateOf(0)
 
     /**
      * 搜索页这边的排序/筛选（用户 12-13 要的那套「目标 → 排序/筛选」）。
@@ -158,20 +194,52 @@ class SourceResearchViewModel(
     var filter by mutableStateOf<SearchFilter?>(initialFilter)
         private set
 
+    private var started = false
+
+    /** 页面每次进入组合只启动一次：从详情/阅读器返回不重跑加载、不丢已取结果。 */
+    fun stateOf(source: ResearchSource = current): SourceListState = states.getValue(source)
+
+    /** 页面每次进入组合只启动一次：从详情/阅读器返回不重跑加载、不丢已取结果。 */
+    fun ensureStarted() {
+        if (started) return
+        started = true
+        when {
+            startJmOnly -> {
+                showAll = false
+                showJmOnly = true
+                if (!jm.attempted && !jm.loading) loadJm()
+            }
+            onlyOrigin -> loadOnly()
+            else -> loadAll()
+        }
+    }
+
     /** 应用新的排序/筛选：全部已加载的段都重置，按新参数重拉。 */
     fun applyFilter(newFilter: SearchFilter) {
         filter = newFilter
-        if (showAll) {
-            ResearchSource.entries.forEach { load(it, reset = true) }
-            loadJm()
-        } else {
-            load(current, reset = true)
+        when {
+            showJmOnly -> if (!jm.loading) loadJm()
+            showAll -> {
+                ResearchSource.entries.forEach { load(it, reset = true) }
+                if (!jm.loading) loadJm()
+            }
+            else -> load(current, reset = true)
         }
     }
-    private var jmJob: Job? = null
-    private var lastSwitchAt = 0L
 
-    fun stateOf(source: ResearchSource = current): SourceListState = states.getValue(source)
+    /** 清除当前搜索的排序/筛选，保留关键词和目标。 */
+    fun clearFilters() {
+        if (filter == null) return
+        filter = null
+        when {
+            showJmOnly -> if (!jm.loading) loadJm()
+            showAll -> {
+                ResearchSource.entries.forEach { load(it, reset = true) }
+                if (!jm.loading) loadJm()
+            }
+            else -> load(current, reset = true)
+        }
+    }
 
     /** 有源超时了（页面顶部提示一句，不挡住其它源的结果）。 */
     val timeoutNotice: String?
@@ -189,58 +257,79 @@ class SourceResearchViewModel(
         load(current, reset = true)
     }
 
-    /** 只搜当前这一个源（搜索页目标选单源时走这条）。 */
+    /** 只搜当前这一个源（搜索页目标选单源时走这条）；已有 mapping 不重置。 */
     fun loadOnly() {
         showAll = false
         showJmOnly = false
-        load(current, reset = true)
+        if (stateOf(current).mapping == null) load(current, reset = true)
     }
 
-    /** 点「全部」：五家一起拉，各自一页；切回单源只隐藏聚合视图，不丢已取的结果。 */
+    /** 点「全部」：五个源各自按需拉第一页；已有结果/失败状态原样保留，不重拉。 */
     fun loadAll() {
         showAll = true
         showJmOnly = false
         ResearchSource.entries.forEach { source ->
             if (stateOf(source).mapping == null) load(source, reset = true)
         }
-        // 已取过禁漫结果就保留，点回「全部源」不重拉；没取过才拉。
-        if (!jm.loaded && !jm.loading) loadJm()
+        if (!jm.attempted && !jm.loading) loadJm()
     }
 
-    /** 禁漫第一页（重置）。 */
+    /** 禁漫第一页（重置，用户明确重试时用）。 */
     fun loadJm() = loadJmPage(page = 1, reset = true)
 
-    /** 禁漫翻页：滚动到底时调，和五个源互不阻塞。 */
+    /** 禁漫翻页：滚动到底时调，和五个源互不阻塞；分页失败后不自动重发。 */
     fun loadMoreJm() {
-        if (jm.loading || !jm.hasMore || !jm.loaded) return
+        if (!shouldAutoLoadMore(jm.loaded, jm.loading, jm.hasMore, jm.pageError, canSearch = true)) return
+        loadJmPage(page = jm.page + 1, reset = false)
+    }
+
+    /** 点段尾「重试本页」：只重发失败的那一页。 */
+    fun retryFailedPageJm() {
+        if (!shouldRetryFailedPage(jm.loaded, jm.loading, jm.items.isNotEmpty(), jm.pageError)) return
         loadJmPage(page = jm.page + 1, reset = false)
     }
 
     private fun loadJmPage(page: Int, reset: Boolean) {
-        if (jm.loading) return
+        if (!reset && jm.loading) return
+        if (reset) {
+            jmJob?.cancel()
+            jm.items = emptyList()
+            jm.page = 0
+            jm.hasMore = false
+            jm.loaded = false
+            jm.firstError = null
+            jm.pageError = null
+            jm.timedOut = false
+        }
+        val token = ++jm.requestId
+        jm.attempted = true
         jm.loading = true
-        jm.error = null
-        jmJob?.cancel()
+        if (!reset) jm.pageError = null
         jmJob = viewModelScope.launch {
             try {
                 if (reset) {
                     resolveJmAlbumByCode()?.let { item ->
+                        if (token != jm.requestId) return@launch
                         jm.items = listOf(item)
                         jm.page = 1
                         jm.hasMore = false
                         jm.loaded = true
                         jm.timedOut = false
+                        jm.firstError = null
+                        jm.pageError = null
                         AppLog.i(TAG, "jm album id=${item.albumId} resolved name=${item.name.take(40)}")
                         return@launch
                     }
+                    if (token != jm.requestId) return@launch
                 }
                 val result = withIOContext {
-                    com.hippo.ehviewer.jm.JmApi.list(
+                    JmApi.list(
                         page = page,
-                        order = filter?.sort?.takeIf { it.isNotBlank() } ?: com.hippo.ehviewer.jm.JmApi.ORDER_LATEST,
+                        order = filter?.sort?.takeIf { it.isNotBlank() } ?: JmApi.ORDER_LATEST,
                         query = query,
                     )
                 }
+                if (token != jm.requestId) return@launch
                 jm.items = if (reset) {
                     result.content.distinctBy { it.albumId }
                 } else {
@@ -250,21 +339,35 @@ class SourceResearchViewModel(
                 jm.page = page
                 jm.hasMore = result.content.isNotEmpty() && jm.items.size < result.total
                 jm.loaded = true
+                jm.firstError = null
+                jm.pageError = null
                 jm.timedOut = false
                 AppLog.i(TAG, "jm page $page loaded ${result.content.size} total=${result.total}")
             } catch (e: TimeoutCancellationException) {
-                jm.error = "禁漫超时（8s），其它源照常"
+                if (token != jm.requestId) return@launch
+                val message = "禁漫超时（8s），其它源照常"
+                if (errorIsFirstPage(reset)) {
+                    jm.firstError = message
+                    jm.loaded = false
+                } else {
+                    jm.pageError = message
+                }
                 jm.timedOut = true
-                jm.loaded = true
                 AppLog.w(TAG, "jm page $page timeout")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                jm.error = e.message?.takeIf { it.isNotBlank() } ?: "禁漫搜索失败"
-                jm.loaded = true
+                if (token != jm.requestId) return@launch
+                val message = e.message?.takeIf { it.isNotBlank() } ?: "禁漫搜索失败"
+                if (errorIsFirstPage(reset)) {
+                    jm.firstError = message
+                    jm.loaded = false
+                } else {
+                    jm.pageError = message
+                }
                 AppLog.w(TAG, "jm fetch failed", e)
             } finally {
-                jm.loading = false
+                if (token == jm.requestId) jm.loading = false
             }
         }
     }
@@ -292,58 +395,97 @@ class SourceResearchViewModel(
     fun showSingle(source: ResearchSource = current) {
         showAll = false
         showJmOnly = false
-        if (source == current) return
-        switchTo(source)
+        if (source != current) {
+            current = source
+        }
+        if (shouldLoadOnSwitch(stateOf(source).mapping != null, stateOf(source).loading)) {
+            load(source, reset = true)
+        }
     }
 
-    /** 顶栏点「禁漫」：只看禁漫，已有结果就直接展示，没有才拉。 */
+    /** 顶栏点「禁漫」：只看禁漫，已有结果/失败状态原样展示，第一次才拉。 */
     fun switchToJm() {
-        if (showJmOnly) return
         showAll = false
         showJmOnly = true
-        if (!jm.loaded && !jm.loading) loadJm()
+        if (!jm.attempted && !jm.loading) loadJm()
     }
 
-    /** 聚合视图里某个源失败，单独重拉这一家。 */
+    /** 聚合视图里某个源失败，单独重拉这一家第一页。 */
     fun reload(source: ResearchSource) = load(source, reset = true)
 
+    /** 禁漫第一页失败时单独重试（不动其它源）。 */
+    fun reloadJm() {
+        if (!jm.loading) loadJm()
+    }
+
+    /**
+     * 换源：不做跨源 500ms 去抖（那样快速点两个合法源会整个吞掉）。
+     * 每个源各有独立状态，切走再回来不丢；只对从没发过请求的源发起加载。
+     */
     fun switchTo(source: ResearchSource) {
         showAll = false
         showJmOnly = false
-        if (source == current) return
-        val now = System.currentTimeMillis()
-        if (now - lastSwitchAt < SWITCH_DEBOUNCE_MS) return
-        lastSwitchAt = now
         current = source
-        // 这个源已经有一份结果（或已知不支持）就直接展示缓存，不重发请求
-        if (stateOf(source).mapping != null) return
-        load(source, reset = true)
+        if (shouldLoadOnSwitch(stateOf(source).mapping != null, stateOf(source).loading)) {
+            load(source, reset = true)
+        }
     }
 
+    /** 顶栏刷新/重试：只重发当前视图涉及的源；有分页失败时只重试失败页。 */
     fun retry() {
         if (showJmOnly) {
-            if (!jm.loading) loadJm()
+            if (jm.loading) return
+            if (jm.items.isNotEmpty() && jm.pageError != null) retryFailedPageJm() else loadJm()
             return
         }
         if (!showAll) {
-            if (stateOf(current).loading) return
-            load(current, reset = true)
+            val state = stateOf(current)
+            if (state.loading) return
+            if (state.items.isNotEmpty() && state.pageError != null) {
+                retryFailedPage(current)
+            } else {
+                load(current, reset = true)
+            }
             return
         }
         ResearchSource.entries.forEach { source ->
-            val st = stateOf(source)
-            if (!st.loading && (st.error != null || !st.loaded)) load(source, reset = true)
+            val state = stateOf(source)
+            if (state.loading) return@forEach
+            when {
+                state.firstError != null || state.mapping == null -> load(source, reset = true)
+                state.items.isNotEmpty() && state.pageError != null -> retryFailedPage(source)
+            }
         }
-        if (!jm.loading && (jm.error != null || !jm.loaded)) loadJm()
+        if (!jm.loading) {
+            when {
+                jm.items.isNotEmpty() && jm.pageError != null -> retryFailedPageJm()
+                jm.firstError != null || !jm.attempted -> loadJm()
+            }
+        }
     }
 
     fun loadMore() = loadMore(current)
 
-    /** 聚合视图里每一段各自到底各自翻页，互不阻塞。 */
+    /** 聚合视图里每一段各自到底各自翻页，互不阻塞；分页失败后等用户明确重试。 */
     fun loadMore(source: ResearchSource) {
         val state = stateOf(source)
-        if (state.loading || !state.hasMore || !state.loaded) return
-        if (state.mapping?.canSearch != true) return
+        if (!shouldAutoLoadMore(
+                loaded = state.loaded,
+                loading = state.loading,
+                hasMore = state.hasMore,
+                pageError = state.pageError,
+                canSearch = state.mapping?.canSearch == true,
+            )
+        ) {
+            return
+        }
+        load(source, reset = false)
+    }
+
+    /** 点段尾「重试本页」：只重发失败的那一页，不重置已加载内容。 */
+    fun retryFailedPage(source: ResearchSource) {
+        val state = stateOf(source)
+        if (!shouldRetryFailedPage(state.loaded, state.loading, state.items.isNotEmpty(), state.pageError)) return
         load(source, reset = false)
     }
 
@@ -351,45 +493,67 @@ class SourceResearchViewModel(
         val state = stateOf(source)
         if (reset) {
             jobs[source]?.cancel()
-            state.loading = false
-            val mapping = QueryMapping.map(query, source, origin)
-            state.reset(mapping)
-            if (!mapping.canSearch) {
-                // 不支持就不发请求：绝不拿空列表冒充「没找到」
-                state.loaded = true
-                return
-            }
         } else if (!state.loaded) {
             return
         }
-        if (state.loading) return
+        if (!reset && state.loading) return
 
+        if (reset) {
+            val mapping = QueryMapping.map(query, source, origin)
+            state.reset(mapping)
+            if (!mapping.canSearch) {
+                // 不支持就不发请求：绝不拿空列表冒充「没找到」；同时让旧请求作废
+                state.requestId += 1
+                state.loaded = true
+                state.loading = false
+                return
+            }
+        }
+
+        val token = ++state.requestId
         state.loading = true
+        if (!reset) state.pageError = null
         jobs[source] = viewModelScope.launch {
             try {
-                withIOContext { fetch(source, state, reset) }
+                withIOContext { fetch(source, state, reset, token) }
             } catch (e: TimeoutCancellationException) {
-                // 超时只让这一段空着，别的源照常
-                state.error = "${source.displayName} 超时（8s），其它源照常"
+                if (token != state.requestId) return@launch
+                // 超时只让这一段失败，别的源照常；分页超时保留已有结果
+                val message = "${source.displayName} 超时（8s），其它源照常"
+                if (errorIsFirstPage(reset)) {
+                    state.firstError = message
+                    state.loaded = false
+                } else {
+                    state.pageError = message
+                }
                 state.timedOut = true
                 AppLog.w(TAG, "$source page timeout")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                state.error = sourceErrorText(source, e)
+                if (token != state.requestId) return@launch
+                val message = sourceErrorText(source, e)
+                if (errorIsFirstPage(reset)) {
+                    state.firstError = message
+                    state.loaded = false
+                } else {
+                    state.pageError = message
+                }
                 AppLog.w(TAG, "$source fetch failed", e)
             } finally {
-                state.loading = false
+                if (token == state.requestId) state.loading = false
             }
         }
     }
 
     /** 取一页交给 [SourceSearchApi]：换源页和「搜全部」页共用同一份单源取数代码。 */
-    private suspend fun fetch(source: ResearchSource, state: SourceListState, reset: Boolean) {
+    private suspend fun fetch(source: ResearchSource, state: SourceListState, reset: Boolean, token: Int) {
         val mapping = state.mapping ?: return
         val nextPage = if (reset) 0 else state.page + 1
         val nextUrl = if (reset) null else state.nextPageUrl()
         val result = SourceSearchApi.default.fetchPage(source, mapping, nextPage, nextUrl, filter)
+        // 过滤/重搜/取消后旧请求回来也不许覆盖新状态
+        if (token != state.requestId) return
         state.apply(reset = reset, next = result.items, more = result.hasMore, url = result.nextUrl)
         AppLog.i(TAG, "$source page $nextPage loaded ${result.items.size} more=${result.hasMore}")
     }
