@@ -45,6 +45,7 @@ import coil3.util.DebugLogger
 import com.ehviewer.core.database.SearchDatabase
 import com.ehviewer.core.database.roomDb
 import com.ehviewer.core.files.deleteContent
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.ui.util.initSETConnection
 import com.ehviewer.core.util.isAtLeastP
 import com.ehviewer.core.util.isAtLeastS
@@ -160,11 +161,14 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
         System.loadLibrary("ehviewer")
         launch {
             FavouriteStatusRouter.collect { info ->
-                detailCache[info.gid]?.apply {
-                    favoriteSlot = info.favoriteSlot
-                    localFavorited = info.localFavorited
-                    favoriteName = info.favoriteName
-                    favoriteNote = info.favoriteNote
+                // detailCache 只存 E 站详情（GalleryDetailScreen 的 GalleryDetail），别的站同 gid 不能改它
+                if (info.site == SiteKey.EH) {
+                    detailCache[info.gid]?.apply {
+                        favoriteSlot = info.favoriteSlot
+                        localFavorited = info.localFavorited
+                        favoriteName = info.favoriteName
+                        favoriteNote = info.favoriteNote
+                    }
                 }
             }
         }
