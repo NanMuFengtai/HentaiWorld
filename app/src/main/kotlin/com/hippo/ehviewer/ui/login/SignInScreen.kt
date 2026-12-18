@@ -71,6 +71,8 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.WebViewSignInScreenDestination
 import com.hippo.ehviewer.ui.openBrowser
@@ -121,6 +123,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) = Scr
                 withUIContext {
                     focusManager.clearFocus()
                     isProgressIndicatorVisible = false
+                    val failure = ErrorMapper.classify(it, ErrorContext.GENERAL)
                     awaitConfirmationOrCancel(
                         confirmText = R.string.get_it,
                         title = R.string.sign_in_failed,
@@ -128,7 +131,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) = Scr
                         text = {
                             Text(
                                 """
-                                ${it.displayString()}
+                                ${stringResource(failure.titleRes)}
                                 ${stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))}
                                 """.trimIndent(),
                             )

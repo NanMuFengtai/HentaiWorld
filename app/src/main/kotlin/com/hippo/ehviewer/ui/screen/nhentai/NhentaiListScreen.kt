@@ -75,6 +75,9 @@ import com.ehviewer.core.ui.util.SharedElementBox
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.collectAsState
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDetailCache
@@ -82,6 +85,7 @@ import com.hippo.ehviewer.nhentai.NhentaiHistory
 import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -276,22 +280,12 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                 when {
                     vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                     vm.items.isEmpty() && error != null -> Centered {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = stringResource(R.string.nhentai_load_failed, error),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.action_retry),
-                                modifier = Modifier
-                                    .clip(MaterialTheme.shapes.small)
-                                    .clickable { vm.reload() }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                        ErrorNotice(
+                            classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                            actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
+                            actions = listOf(ErrorAction.RETRY),
+                            modifier = Modifier.padding(24.dp),
+                        )
                     }
                     vm.items.isEmpty() && vm.hasDateFilter -> Centered {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -342,20 +336,13 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                                 }
                             } else if (error != null) {
                                 item(key = "load-more-error", span = { GridItemSpan(maxLineSpan) }) {
-                                    Box(
+                                    ErrorNotice(
+                                        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.loadMore() }),
+                                        actions = listOf(ErrorAction.RETRY),
+                                        compact = true,
                                         modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.nhentai_load_failed, error),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier
-                                                .clip(MaterialTheme.shapes.small)
-                                                .clickable { vm.loadMore() }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         }

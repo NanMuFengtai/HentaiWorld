@@ -56,6 +56,8 @@ import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.data.fillInfo
 import com.hippo.ehviewer.coil.justDownload
 import com.hippo.ehviewer.download.DownloadManager
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ktbuilder.executeIn
 import com.hippo.ehviewer.ktbuilder.imageRequest
 import com.hippo.ehviewer.spider.SpiderDen
@@ -155,7 +157,7 @@ fun AnimatedVisibilityScope.GalleryDetailScreen(args: GalleryDetailScreenArgs, n
             galleryInfo = new
             tip(R.string.tag_vote_successfully)
         }.onFailure { e ->
-            tip(e.displayString())
+            tip(ErrorMapper.classify(e, ErrorContext.GENERAL).titleRes)
         }
     }
 

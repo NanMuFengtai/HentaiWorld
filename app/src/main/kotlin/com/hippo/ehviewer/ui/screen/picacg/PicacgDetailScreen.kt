@@ -50,6 +50,9 @@ import com.ehviewer.core.source.SourceChapter
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceGalleryDetail
 import com.ehviewer.core.util.launchUI
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.picacg.PicacgChapterDownload
 import com.hippo.ehviewer.picacg.PicacgChapterRequest
 import com.hippo.ehviewer.picacg.PicacgHistory
@@ -58,6 +61,7 @@ import com.hippo.ehviewer.picacg.continuePoint
 import com.hippo.ehviewer.picacg.picacgGalleryEntity
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -153,22 +157,12 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = vm.error.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "重试",
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { vm.load() }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    ErrorNotice(
+                        classification = ErrorMapper.classifyMessage(vm.error, ErrorContext.GENERAL),
+                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.load() }),
+                        actions = listOf(ErrorAction.RETRY),
+                        modifier = Modifier.padding(24.dp),
+                    )
                 }
                 detail != null -> PicacgDetailContent(
                     detail = detail,

@@ -39,9 +39,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -141,7 +145,16 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
                     CircularProgressIndicator()
                 }
                 items.isEmpty() && loadedOnce -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(error ?: "还没有收藏")
+                    if (error != null) {
+                        ErrorNotice(
+                            classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                            actionHandlers = mapOf(ErrorAction.RETRY to { vm.load(reset = true) }),
+                            actions = listOf(ErrorAction.RETRY),
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    } else {
+                        Text("还没有收藏")
+                    }
                 }
                 else -> LazyVerticalGrid(
                     columns = sourceGridCells(),

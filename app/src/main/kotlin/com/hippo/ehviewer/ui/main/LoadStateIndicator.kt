@@ -1,17 +1,16 @@
 package com.hippo.ehviewer.ui.main
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
-import com.ehviewer.core.i18n.R
-import com.hippo.ehviewer.util.displayString
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorMapper
+import com.hippo.ehviewer.ui.common.ErrorNotice
 
 @Composable
 fun LoadStateIndicator(
@@ -23,12 +22,13 @@ fun LoadStateIndicator(
         LinearWavyProgressIndicator(modifier = modifier)
     }
     is LoadState.Error -> {
-        Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = state.error.displayString())
-            Button(onClick = retry, shapes = ButtonDefaults.shapes()) {
-                Text(text = stringResource(id = R.string.action_retry))
-            }
-        }
+        ErrorNotice(
+            classification = ErrorMapper.classify(state.error),
+            actionHandlers = mapOf(ErrorAction.RETRY to retry),
+            actions = listOf(ErrorAction.RETRY),
+            compact = true,
+            modifier = modifier.fillMaxWidth().padding(12.dp),
+        )
     }
     is LoadState.NotLoading -> Unit
 }

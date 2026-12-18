@@ -94,7 +94,14 @@ fun AnimatedVisibilityScope.AboutScreen(navigator: DestinationsNavigator) = Scre
                 runSuspendCatching {
                     AppUpdater.checkForUpdate(true)?.let { showNewVersion(it) } ?: launchSnackbar(string(R.string.already_latest_version))
                 }.onFailure {
-                    launchSnackbar(string(R.string.update_failed, it.displayString()))
+                    launchSnackbar(
+                        string(
+                            com.hippo.ehviewer.error.ErrorMapper.classify(
+                                it,
+                                com.hippo.ehviewer.error.ErrorContext.UPDATE,
+                            ).titleRes,
+                        ),
+                    )
                 }
             }
         }

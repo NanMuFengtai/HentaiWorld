@@ -61,9 +61,11 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.exception.NoHitsFoundException
 import com.hippo.ehviewer.coil.PrefetchAround
 import com.hippo.ehviewer.collectAsState
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ktbuilder.imageRequest
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.screen.collectDetailSizeAsState
-import com.hippo.ehviewer.util.displayString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -203,12 +205,14 @@ fun GalleryList(
             }
             is LoadState.Error -> {
                 Surface {
-                    ErrorTip(
-                        modifier = Modifier.widthIn(max = 228.dp).clip(ShapeDefaults.Small).clickable { data.retry() },
-                        // 别把整段 Cronet/IOException 显示给用户（断网时那是一屏乱码）
-                        text = friendlyErrorText(state.error.displayString()),
-                        showRetryHint = true,
-                    )
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        ErrorNotice(
+                            classification = ErrorMapper.classify(state.error),
+                            actionHandlers = mapOf(ErrorAction.RETRY to { data.retry() }),
+                            actions = listOf(ErrorAction.RETRY),
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    }
                 }
             }
             is LoadState.NotLoading -> if (data.itemCount == 0) {

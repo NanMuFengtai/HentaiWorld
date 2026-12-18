@@ -36,7 +36,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.collectAsState
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorClassification
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.tools.ReleaseNotes
 import com.hippo.ehviewer.update.Updater
@@ -68,6 +73,8 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
     var downloadedLabel by remember { mutableStateOf("") }
     var release by remember { mutableStateOf<Updater.Release?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<ErrorClassification?>(null) }
+    var failedDownload by remember { mutableStateOf<Updater.Release?>(null) }
     var checkedAt by remember { mutableStateOf<String?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var downloadToken by remember { mutableStateOf(0) }
@@ -78,6 +85,8 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
         if (checking || downloading) return
         checking = true
         message = null
+        failure = null
+        failedDownload = null
         release = null
         scope.launch {
             try {
@@ -94,7 +103,9 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = "检查失败：${e.message ?: "网路错误"}"
+                message = null
+                failedDownload = null
+                failure = ErrorMapper.classify(e, ErrorContext.UPDATE)
             } finally {
                 checking = false
             }
@@ -115,6 +126,9 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
         if (downloading) return
         if (!ensureInstallPermission()) return
         downloading = true
+        failure = null
+        failedDownload = null
+        message = null
         progress = 0f
         downloadedLabel = ""
         // 每次下载一个编号，旧任务即使还在回调也写不进新一次的进度
@@ -148,7 +162,9 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = "下载失败：${e.message ?: "网路错误"}"
+                message = null
+                failure = ErrorMapper.classify(e, ErrorContext.UPDATE)
+                failedDownload = target
                 downloading = false
             }
         }
@@ -200,11 +216,32 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (it.startsWith("检查失败") || it.startsWith("下载失败") || it.contains("校验失败")) {
+                    color = if (it.contains("校验失败") || it.contains("已拒绝")) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                )
+            }
+            failure?.let { classification ->
+                val rateLimited = ErrorAction.RETRY_LATER in classification.actions
+                ErrorNotice(
+                    classification = classification,
+                    actionHandlers = if (rateLimited) {
+                        emptyMap()
+                    } else {
+                        mapOf(
+                            ErrorAction.RETRY to {
+                                val target = failedDownload
+                                failure = null
+                                failedDownload = null
+                                if (target != null) downloadAndInstall(target) else check()
+                            },
+                        )
+                    },
+                    actions = if (rateLimited) listOf(ErrorAction.RETRY_LATER) else listOf(ErrorAction.RETRY),
+                    loading = checking || downloading,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

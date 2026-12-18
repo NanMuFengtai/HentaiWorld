@@ -118,6 +118,8 @@ import com.hippo.ehviewer.coil.PrefetchAround
 import com.hippo.ehviewer.coil.justDownload
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ktbuilder.executeIn
 import com.hippo.ehviewer.ktbuilder.imageRequest
 import com.hippo.ehviewer.ui.GalleryInfoBottomSheet
@@ -628,8 +630,8 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
                         }
                     }.onFailure {
                         when (it) {
-                            is NoHathClientException -> snackbar(it.message!!)
-                            is EhException -> snackbar(it.displayString())
+                            is NoHathClientException -> snackbar(string(ErrorMapper.classify(it, ErrorContext.GENERAL).titleRes))
+                            is EhException -> snackbar(string(ErrorMapper.classify(it, ErrorContext.GENERAL).titleRes))
                             else -> {
                                 logcat(it)
                                 snackbar(downloadFailed)

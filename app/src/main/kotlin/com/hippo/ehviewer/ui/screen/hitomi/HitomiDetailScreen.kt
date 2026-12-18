@@ -47,10 +47,14 @@ import com.ehviewer.core.source.SourceTag
 import com.ehviewer.core.util.launchUI
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.download.source.sourceGalleryEntity
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.favorites.LocalFavoriteToggle
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.HitomiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
@@ -105,22 +109,12 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
                     CircularProgressIndicator()
                 }
                 detail == null && error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "重试",
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { vm.reload() }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    ErrorNotice(
+                        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
+                        actions = listOf(ErrorAction.RETRY),
+                        modifier = Modifier.padding(24.dp),
+                    )
                 }
                 detail != null -> HitomiDetailContent(
                     detail = detail,

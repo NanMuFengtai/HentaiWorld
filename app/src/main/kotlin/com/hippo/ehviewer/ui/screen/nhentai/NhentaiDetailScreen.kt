@@ -67,6 +67,9 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.ui.util.SETNodeGenerator
 import com.ehviewer.core.ui.util.SharedElementBox
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDetailCache
@@ -78,6 +81,7 @@ import com.hippo.ehviewer.nhentai.NhentaiImages
 import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.destinations.NhentaiAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiListScreenDestination
@@ -147,10 +151,11 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
             val failure = error
             when {
                 failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.nhentai_load_failed, failure),
-                        modifier = Modifier.clickable { vm.reload() }.padding(16.dp),
-                        color = MaterialTheme.colorScheme.error,
+                    ErrorNotice(
+                        classification = ErrorMapper.classifyMessage(failure, ErrorContext.GENERAL),
+                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
+                        actions = listOf(ErrorAction.RETRY),
+                        modifier = Modifier.padding(24.dp),
                     )
                 }
                 current == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

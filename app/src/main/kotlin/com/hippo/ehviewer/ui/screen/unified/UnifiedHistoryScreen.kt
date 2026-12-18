@@ -24,10 +24,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.client.keyToUrl
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.history.UnifiedHistory
 import com.hippo.ehviewer.history.UnifiedHistoryEntry
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
@@ -83,10 +86,9 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    error != null -> Text(
-                        text = error!!,
+                    error != null -> ErrorNotice(
+                        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                        color = MaterialTheme.colorScheme.error,
                     )
                     entries.isEmpty() -> UnifiedEmpty("还没有阅读记录")
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
