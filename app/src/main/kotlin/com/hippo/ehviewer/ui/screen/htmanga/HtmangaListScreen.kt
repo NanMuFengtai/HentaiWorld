@@ -54,6 +54,7 @@ import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.htmanga.HtmangaEndpoints
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.htmanga.HtmangaRepository
+import com.hippo.ehviewer.htmanga.htmangaCardMeta
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.HtmangaDetailScreenDestination
@@ -228,21 +229,16 @@ private fun HtmangaCard(item: SourceGallery, onClick: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = buildString {
-                append(item.pageCount)
-                append('P')
-                val kind = item.kind
-                if (!kind.isNullOrBlank()) {
-                    append(" · ")
-                    append(kind)
-                }
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val metaText = htmangaCardText(htmangaCardMeta(item.pageCount, item.chapterCount), item.kind)
+        if (metaText != null) {
+            Text(
+                text = metaText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
