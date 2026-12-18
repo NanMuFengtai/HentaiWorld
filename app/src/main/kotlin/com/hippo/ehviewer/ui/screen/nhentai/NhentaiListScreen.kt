@@ -297,10 +297,12 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                     vm.items.isEmpty() && error != null -> Centered {
                         LocalizedErrorNotice(
                             raw = error,
-                            actionHandlers = mapOf(ErrorAction.RETRY to {
-                                headerReset.request()
-                                vm.reload()
-                            }),
+                            actionHandlers = mapOf(
+                                ErrorAction.RETRY to {
+                                    headerReset.request()
+                                    vm.reload()
+                                },
+                            ),
                             actions = listOf(ErrorAction.RETRY),
                             modifier = Modifier.padding(24.dp),
                         )

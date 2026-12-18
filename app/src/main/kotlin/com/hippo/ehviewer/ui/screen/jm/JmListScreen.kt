@@ -214,10 +214,12 @@ fun AnimatedVisibilityScope.JmListScreen(
                 vm.items.isEmpty() && failure != null -> Centered {
                     LocalizedErrorNotice(
                         raw = failure,
-                        actionHandlers = mapOf(ErrorAction.RETRY to {
-                            headerReset.request()
-                            vm.reload()
-                        }),
+                        actionHandlers = mapOf(
+                            ErrorAction.RETRY to {
+                                headerReset.request()
+                                vm.reload()
+                            },
+                        ),
                         actions = listOf(ErrorAction.RETRY),
                         modifier = Modifier.padding(24.dp),
                     )
