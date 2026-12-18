@@ -21,7 +21,9 @@ fun sourceGalleryEntity(site: String, gallery: SourceGallery, pages: Int = 0): G
         token = gallery.id,
         title = gallery.title.ifBlank { "$site #$gid" },
         titleJpn = null,
-        thumbKey = null,
+        // hitomi / 绅士漫画的封面是完整 URL；写进 THUMB 供统一历史/后续刷新复用。
+        // hitomi 的封面还需要 Referer，历史行按来源补头加载。
+        thumbKey = gallery.cover?.primaryUrl?.takeIf { it.isNotBlank() },
         category = 0,
         posted = null,
         uploader = null,

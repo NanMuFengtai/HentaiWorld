@@ -261,7 +261,7 @@ class UnifiedHistoryTest {
         assertEquals(3, n.page)
         assertEquals(20, n.total)
         assertEquals(5000L, n.updatedAt)
-        assertEquals("galleries/101/thumb.webp", n.coverUrl)
+        assertEquals("https://t1.nhentai.net/galleries/101/thumb.webp", n.coverUrl)
 
         val j = readJmHistory(jm).single()
         assertEquals(SiteKey.JM, j.source)
@@ -269,6 +269,7 @@ class UnifiedHistoryTest {
         assertEquals("7", j.chapterId)
         assertEquals(5, j.page)
         assertEquals(40, j.total)
+        assertEquals("https://cdn-msp3.18comic.vip/media/albums/202.jpg", j.coverUrl)
 
         val p = readPicacgHistory(picacg).single()
         assertEquals(SiteKey.PICACG, p.source)
@@ -277,6 +278,21 @@ class UnifiedHistoryTest {
         assertTrue("gid 应该是 id 前 15 位转成的 Long", p.gid > 0)
         assertEquals("2", p.chapterId)
         assertEquals(1, p.page)
+        assertNull(p.coverUrl)
+    }
+
+    @Test
+    fun `封面地址转换不把空值变成错误 URL，已是完整 URL 的原样保留`() {
+        assertNull(nhentaiCoverUrl(null))
+        assertNull(nhentaiCoverUrl("   "))
+        assertEquals(
+            "https://example.test/thumb.webp",
+            nhentaiCoverUrl("https://example.test/thumb.webp"),
+        )
+        assertEquals(
+            "https://t1.nhentai.net/galleries/9/thumb.webp",
+            nhentaiCoverUrl("galleries/9/thumb.webp"),
+        )
     }
 
     @Test
@@ -294,11 +310,19 @@ class UnifiedHistoryTest {
         conn = DriverManager.getConnection("jdbc:sqlite:${db.absolutePath}").also { createSchema(it) }
         val c = conn!!
 
-        insertGallery(c, site = SiteKey.EH, gid = 100, title = "E 本", token = "tok100", pages = 30)
+        insertGallery(c, site = SiteKey.EH, gid = 100, title = "E 本", token = "tok100", pages = 30, thumb = "ehkey.webp")
         insertGallery(c, site = SiteKey.HITOMI, gid = 200, title = "H 本", token = "tok200", pages = 12)
         insertGallery(c, site = SiteKey.PICACG, gid = 7, title = "P 本", token = "", pages = 8, gidText = "65f7a1b2c3d4e5f6a7b8c9d0")
         // 站点隔离后的复合主键：两站同 gid 必须能共存
-        insertGallery(c, site = SiteKey.HITOMI, gid = 100, title = "H 同号本", token = "tokH", pages = 5)
+        insertGallery(
+            c,
+            site = SiteKey.HITOMI,
+            gid = 100,
+            title = "H 同号本",
+            token = "tokH",
+            pages = 5,
+            thumb = "https://tn.hitomi.la/100.webp",
+        )
 
         insertHistory(c, SiteKey.EH, 100, time = 1000)
         insertHistory(c, SiteKey.HITOMI, 100, time = 3000)
@@ -329,6 +353,10 @@ class UnifiedHistoryTest {
         // E 站有 token（回详情要用），coverUrl 留空（THUMB 是 key 不是 URL）
         assertEquals("tok100", entries[2].token)
         assertNull(entries[2].coverUrl)
+        assertEquals("ehkey.webp", entries[2].thumbKey)
+        // hitomi 写入的完整封面 URL 归 coverUrl，不再当成 E 站的相对 key
+        assertEquals("https://tn.hitomi.la/100.webp", entries[0].coverUrl)
+        assertNull(entries[0].thumbKey)
     }
 
     // ---------- 夹具工具 ----------
@@ -377,18 +405,20 @@ class UnifiedHistoryTest {
         token: String,
         pages: Int,
         gidText: String? = null,
+        thumb: String? = null,
     ) {
         c.prepareStatement(
             """INSERT INTO GALLERIES (GID, TOKEN, TITLE, TITLE_JPN, THUMB, CATEGORY, POSTED, UPLOADER,
                RATING, SIMPLE_TAGS, PAGES, SIMPLE_LANGUAGE, FAVORITE_SLOT, SITE, LOCAL_FAVORITED, GID_TEXT)
-               VALUES (?, ?, ?, NULL, NULL, 1, NULL, NULL, 4.5, NULL, ?, NULL, -2, ?, 0, ?)""",
+               VALUES (?, ?, ?, NULL, ?, 1, NULL, NULL, 4.5, NULL, ?, NULL, -2, ?, 0, ?)""",
         ).use {
             it.setLong(1, gid)
             it.setString(2, token)
             it.setString(3, title)
-            it.setInt(4, pages)
-            it.setString(5, site)
-            it.setString(6, gidText)
+            it.setString(4, thumb)
+            it.setInt(5, pages)
+            it.setString(6, site)
+            it.setString(7, gidText)
             it.executeUpdate()
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -23,12 +24,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ehviewer.core.model.SiteKey
+import com.ehviewer.core.source.SourceImage
+import com.ehviewer.core.source.hitomi.HitomiSource
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.client.keyToUrl
 import com.hippo.ehviewer.error.ErrorContext
 import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.history.UnifiedHistory
 import com.hippo.ehviewer.history.UnifiedHistoryEntry
+import com.hippo.ehviewer.history.resolveHistoryCover
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
@@ -110,6 +115,23 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                     entries.isEmpty() -> UnifiedEmpty("还没有阅读记录")
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(entries, key = { it.key }) { entry ->
+                            val needsCover = entry.coverUrl.isNullOrBlank() &&
+                                entry.thumbKey.isNullOrBlank() &&
+                                (entry.source == SiteKey.HITOMI || entry.source == SiteKey.HTMANGA)
+                            val resolvedCover by produceState<SourceImage?>(
+                                initialValue = null,
+                                key1 = entry.key,
+                                key2 = needsCover,
+                            ) {
+                                if (needsCover) value = resolveHistoryCover(entry)
+                            }
+                            val coverUrl = resolvedCover?.primaryUrl
+                                ?: entry.coverUrl
+                                ?: entry.thumbKey?.let(::keyToUrl)
+                            val coverImage = resolvedCover?.takeIf { it.headers.isNotEmpty() }
+                                ?: entry.coverUrl?.takeIf { entry.source == SiteKey.HITOMI }?.let {
+                                    SourceImage(urls = listOf(it), headers = HitomiSource.imageHeaders())
+                                }
                             UnifiedRow(
                                 site = entry.siteIndex,
                                 title = entry.title,
@@ -128,7 +150,8 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                                         append(it)
                                     }
                                 },
-                                coverUrl = entry.coverUrl ?: entry.thumbKey?.let(::keyToUrl),
+                                coverUrl = coverUrl,
+                                coverImage = coverImage,
                                 onClick = {
                                     if (!navigator.openUnifiedDetail(
                                             site = entry.siteIndex,

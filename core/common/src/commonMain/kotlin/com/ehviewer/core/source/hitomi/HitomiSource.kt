@@ -331,7 +331,10 @@ class HitomiSource(
         throw SourceException.Network(e.message ?: "hitomi 请求失败", e)
     }
 
-    private companion object {
-        const val HYDRATE_CONCURRENCY = 6
+    companion object {
+        /** hitomi 图片/封面必须带的请求头；没有详情对象的调用方（如统一历史封面）也要带。 */
+        fun imageHeaders(): Map<String, String> = HitomiEndpoints.imageHeaders()
+
+        private const val HYDRATE_CONCURRENCY = 6
     }
 }

@@ -241,6 +241,8 @@ class HitomiSourceTest {
         assertEquals(18, card.pageCount)
         assertNotNull(card.cover)
         assertEquals("https://hitomi.la/", card.cover.headers["referer"])
+        assertEquals("https://hitomi.la/", HitomiSource.imageHeaders()["referer"])
+        assertTrue(HitomiSource.imageHeaders().containsKey("user-agent"))
 
         val detail = source.detail("4380650")
         assertEquals(18, detail.pages.size)

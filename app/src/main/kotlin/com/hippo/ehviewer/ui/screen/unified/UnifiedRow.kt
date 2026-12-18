@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.ehviewer.core.source.SourceImage
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.common.SourceBadge
 import com.hippo.ehviewer.ui.destinations.GalleryDetailScreenDestination
@@ -37,6 +38,7 @@ import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.screen.TokenArgs
+import com.hippo.ehviewer.ui.screen.hitomi.HitomiCover
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiDetailArgs
 import com.hippo.ehviewer.ui.screen.htmanga.HtmangaDetailArgs
 import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
@@ -59,6 +61,8 @@ fun UnifiedRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     progress: Float? = null,
+    /** 需要带请求头的封面（hitomi）；没有头时仍用 [coverUrl] 直接交给 Coil。 */
+    coverImage: SourceImage? = null,
 ) {
     Row(
         modifier = modifier
@@ -79,9 +83,15 @@ fun UnifiedRow(
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            if (!coverUrl.isNullOrBlank()) {
+            val displayUrl = coverUrl?.takeIf { it.isNotBlank() } ?: coverImage?.primaryUrl
+            if (coverImage != null && coverImage.headers.isNotEmpty()) {
+                HitomiCover(
+                    image = coverImage,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (!displayUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = coverUrl,
+                    model = displayUrl,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
