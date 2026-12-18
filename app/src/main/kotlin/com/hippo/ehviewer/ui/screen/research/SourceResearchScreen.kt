@@ -56,6 +56,7 @@ import coil3.compose.AsyncImage
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGallery
+import com.hippo.ehviewer.htmanga.htmangaCardMeta
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.search.GalleryKey
@@ -74,6 +75,7 @@ import com.hippo.ehviewer.ui.screen.asDst
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiCover
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiDetailArgs
 import com.hippo.ehviewer.ui.screen.htmanga.HtmangaDetailArgs
+import com.hippo.ehviewer.ui.screen.htmanga.htmangaCardText
 import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
 import com.hippo.ehviewer.ui.screen.nhentai.NhentaiDetailArgs
 import com.hippo.ehviewer.ui.screen.picacg.PicacgImage
@@ -831,20 +833,23 @@ private fun ResearchCard(item: ResearchItem, mark: LocalMirrorState, onClick: ()
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = buildString {
-                append(item.pages)
-                append('P')
-                item.language?.takeIf { it.isNotBlank() }?.let {
-                    append(" · ")
-                    append(it)
-                }
+        val metaText = htmangaCardText(
+            meta = if (item.source == ResearchSource.HTMANGA) {
+                htmangaCardMeta(item.pages, item.chapterCount)
+            } else {
+                "${item.pages}P"
             },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            suffix = item.language,
         )
+        if (metaText != null) {
+            Text(
+                text = metaText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
