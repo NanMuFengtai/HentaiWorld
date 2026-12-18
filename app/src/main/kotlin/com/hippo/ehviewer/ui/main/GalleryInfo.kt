@@ -185,6 +185,8 @@ fun GalleryInfoGridItem(
     showPages: Boolean = true,
     showProgress: Boolean = true,
     showFavoriteStatus: Boolean = true,
+    /** 封面右上角的额外入口（例如下载卡片的「更多」）；有它时分类/页数角标左移让位。 */
+    cornerAction: (@Composable () -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) = ElevatedCard(
     modifier = modifier,
@@ -220,7 +222,10 @@ fun GalleryInfoGridItem(
                 )
             }
         }
-        Column(modifier = Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = if (cornerAction != null) 48.dp else 0.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
             val categoryColor = EhUtils.getCategoryColor(info.category)
             Badge(
                 modifier = Modifier.widthIn(min = 32.dp).height(24.dp),
@@ -244,6 +249,9 @@ fun GalleryInfoGridItem(
                 readState = if (showProgress) readState.state else CardReadState.None,
                 modifier = Modifier.padding(top = 2.dp, end = 2.dp),
             )
+        }
+        cornerAction?.let { action ->
+            Box(modifier = Modifier.align(Alignment.TopEnd)) { action() }
         }
         CardReadProgressBar(readState, Modifier.align(Alignment.BottomStart))
         if (showFavoriteStatus) {

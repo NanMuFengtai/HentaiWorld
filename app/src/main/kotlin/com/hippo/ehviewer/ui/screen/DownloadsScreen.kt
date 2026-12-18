@@ -35,20 +35,15 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NewLabel
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
@@ -97,6 +92,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import arrow.core.partially1
 import com.ehviewer.core.database.model.DownloadInfo
+import com.ehviewer.core.files.delete
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.TagNamespace
 import com.ehviewer.core.ui.component.FAB_ANIMATE_TIME
@@ -128,12 +124,17 @@ import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.download.DownloadsFilterMode
 import com.hippo.ehviewer.download.SortMode
+import com.hippo.ehviewer.download.downloadDir
 import com.hippo.ehviewer.download.initialDownloadLabel
 import com.hippo.ehviewer.download.sanitizeDownloadLabel
 import com.hippo.ehviewer.download.source.DownloadPageReconcile
+import com.hippo.ehviewer.download.tempDownloadDir
+import com.hippo.ehviewer.progress.readingProgressTargetOf
+import com.hippo.ehviewer.progress.resetReadingProgress
+import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.ui.DrawerHandle
+import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.confirmRemoveDownloadRange
 import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourcePagerScreenDestination
 import com.hippo.ehviewer.ui.main.DownloadCard
@@ -152,8 +153,12 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withContext
 import moe.tarsin.navigate
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -191,6 +196,9 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     // 多选态：只存 gid（要 DownloadInfo 时从当前列表里取），两套布局共用同一份状态
     var selection by remember { mutableStateOf(DownloadSelectionState()) }
     val selectMode = selection.active
+    // 删除/重新下载确认框的目标列表；null 为不显示。
+    var deleteTargets by remember { mutableStateOf<List<DownloadInfo>?>(null) }
+    var redownloadTarget by remember { mutableStateOf<DownloadInfo?>(null) }
 
     /**
      * 列表成员 / 标签 / 状态变了之后统一走这里：先记下新签名，再切换快照键。
@@ -204,6 +212,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     }
 
     val exportContext = LocalContext.current
+    val snackbarHostState = LocalSnackBarHostState.current
     // 在组合期就把文案取出来：在 composable 作用域里通过 LocalContext 读资源会被
     // lint（LocalContextGetResourceValueCall）判为配置变化时可能过期。
     val exportPickDirHint = stringResource(com.ehviewer.core.i18n.R.string.export_pick_dir_hint)
@@ -299,7 +308,9 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     } else {
         remember { emptyList() }
     }
-    val list = remember(baseList, filterState.status) {
+    // 必须带上 invalidateKey：baseList 是新 List，但状态原地变了之后元素引用与顺序不变，
+    // remember 的 equals 会把新 List 当成旧值，导致停掉任务后卡片还留在旧状态筛选里。
+    val list = remember(baseList, filterState.status, invalidateKey) {
         baseList.filterTo(mutableStateListOf()) { filterState.status.matches(it) }
     }
     val statusCounts = remember(baseList, invalidateKey) { downloadStatusCounts(baseList) }
@@ -351,6 +362,48 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             com.hippo.ehviewer.util.AppLog.i("DownloadSelection", "exit reason=$reason count=${selection.count}")
         }
         selection = selection.exit()
+    }
+
+    /**
+     * #27/#26 共用删除执行：先清可选阅读进度，再停止任务并移除记录；勾选本地文件时删目录并清 dirname。
+     * 删除范围只来自弹窗确认时的条目列表，之后列表/选中态怎么变都不影响本次范围。
+     */
+    fun performDelete(infos: List<DownloadInfo>, deleteFiles: Boolean, clearProgress: Boolean) {
+        deleteTargets = null
+        exitSelection("deleteConfirmed")
+        val count = infos.size
+        val deletedMessage = exportContext.getString(R.string.downloads_deleted_count, count)
+        val failedMessage = exportContext.getString(R.string.downloads_delete_failed)
+        launch {
+            var failure: Throwable? = null
+            try {
+                // 用户已确认的破坏性操作：离开页面/旋屏不能取消到一半，整段在 NonCancellable + IO 里跑完。
+                withContext(NonCancellable + Dispatchers.IO) {
+                    if (clearProgress) {
+                        // 清进度失败按删除失败处理，不继续删记录、不假报「已删除」。
+                        resetReadingProgress(infos.map { readingProgressTargetOf(it) }).getOrThrow()
+                    }
+                    DownloadManager.deleteRangeDownload(infos)
+                    if (deleteFiles) {
+                        infos.forEach { info ->
+                            // deleteRangeDownload 只同步 stop；删目录前等 spider 收尾写完，避免竞争残留文件。
+                            SpiderQueen.awaitDownloadCleanup(info.gid)
+                            info.downloadDir?.delete()
+                            info.tempDownloadDir?.delete()
+                            EhDB.removeDownloadDirname(info.site, info.gid)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                failure = t
+                com.hippo.ehviewer.util.AppLog.e("DownloadDelete", "delete failed", t)
+            }
+            // 无论成功失败都刷新列表；Selection 已在确认时退出。
+            refreshDownloads()
+            snackbarHostState.showSnackbar(if (failure == null) deletedMessage else failedMessage)
+        }
     }
     fun selectItem(info: DownloadInfo, how: String, mode: String) {
         val before = selection.count
@@ -713,353 +766,473 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         }
     }
     fun setSearchBarExpanded(expanded: Boolean) {
+        if (!expanded) {
+            // OBS-310-01：收起搜索框时把输入框内容同步成已应用的搜索词（清空 → 清空搜索），
+            // 这样列表、计数和搜索栏显示永远一致；提交路径（先 hide 后 onApplySearch）也仍成立。
+            val input = normalizeSearchKeyword(searchFieldState.text.toString())
+            if (input != filterState.keyword) {
+                filterState = filterState.copy(keyword = input)
+            }
+        }
         searchBarExpanded = expanded
         fabHidden = expanded
         if (expanded) exitSelection("searchBarExpand")
     }
-    SearchBarScreen(
-        onApplySearch = { filterState = filterState.copy(keyword = it) },
-        expanded = searchBarExpanded,
-        onExpandedChange = { setSearchBarExpanded(it) },
-        // 多选态顶栏直接写「已选 N」，不再显示「下载 · 全部」——否则用户不知道自己在选什么
-        title = if (selectMode) "已选 ${selection.count}" else title,
-        searchFieldHint = hint,
-        searchFieldState = searchFieldState,
-        suggestionProvider = { query ->
-            val label = query.substringAfter(LABEL_PREFIX, "")
-            if (label.isEmpty()) {
-                emptyList()
-            } else {
-                EhDB.searchDownloadLabel(label, 10).map(::DownloadLabelSuggestion)
-            }
-        },
-        // 只在搜索词/标签/模式变化时展开顶栏；点状态 chip 只收窄列表，不把收起的搜索条弹回来。
-        collapseResetKey = Triple(filterState.mode, filterState.label, filterState.keyword),
-        searchBarOffsetY = { searchBarOffsetY },
-        topStrip = {
-            DownloadStatusFilterBar(
-                counts = statusCounts,
-                selected = filterState.status,
-                onSelected = { status ->
-                    if (status != filterState.status) {
-                        filterState = filterState.copy(status = status)
-                        // 进入多选后切状态 = 退出多选，避免隐藏的选中项被误删。
-                        exitSelection("statusFilter")
-                    }
-                },
-            )
-        },
-        trailingIcon = {
-            var expanded by remember { mutableStateOf(false) }
-            val sideSheetState = LocalSideSheetState.current
-            if (selectMode) {
-                // 多选态固定入口：不依赖 FAB 展开列，点一下就能导出
-                // 选择态：已选数量 + 全选 + 退出 + 导出，四个都在顶栏，
-                // 不依赖 FAB 展开列（小屏上展开列会和小横条手势打架）
-                IconButton(
-                    onClick = {
-                        selection = selection.selectAll(list.map { it.selectionKey })
-                    },
-                ) {
-                    Icon(imageVector = Icons.Default.DoneAll, contentDescription = "全选")
-                }
-                IconButton(onClick = { exitSelection("topBarExit") }) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "退出选择")
-                }
-                IconButton(
-                    onClick = {
-                        val infoList = selectedInfos()
-                        exitSelection("topBarExport")
-                        if (infoList.isNotEmpty()) {
-                            launch { runCatching { exportSelected(infoList.toList()) } }
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Save,
-                        contentDescription = stringResource(com.ehviewer.core.i18n.R.string.export_as_archive),
-                    )
-                }
-            }
-            IconButton(onClick = { gridView = !gridView }) {
-                val icon = if (gridView) Icons.AutoMirrored.Default.ViewList else Icons.Default.GridView
-                Icon(imageVector = icon, contentDescription = null)
-            }
-            IconButton(onClick = { expanded = !expanded }) {
-                Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.download_labels)) },
-                    onClick = {
-                        expanded = false
-                        launch { sideSheetState.open() }
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.download_start_all)) },
-                    onClick = {
-                        expanded = false
-                        DownloadService.startService(DownloadService.ACTION_START_ALL)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.download_stop_all)) },
-                    onClick = {
-                        expanded = false
-                        launchIO { DownloadManager.stopAllDownload() }
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.download_reset_reading_progress)) },
-                    onClick = {
-                        expanded = false
-                        launchIO {
-                            awaitConfirmationOrCancel(
-                                confirmText = android.R.string.ok,
-                                dismissText = android.R.string.cancel,
-                            ) {
-                                Text(text = stringResource(id = R.string.reset_reading_progress_message))
-                            }
-                            withNonCancellableContext {
-                                DownloadManager.resetAllReadingProgress()
-                            }
-                        }
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.download_start_all_reversed)) },
-                    onClick = {
-                        expanded = false
-                        val infoList = list.filter { it.state != DownloadInfo.STATE_FINISH }.asReversed()
-                        DownloadService.startRangeDownload(infoList)
-                    },
-                )
-            }
-        },
-    ) { contentPadding ->
-        val height by collectListThumbSizeAsState()
-        val realPadding = contentPadding + PaddingValues(dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h), dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v))
-        val searchBarConnection = remember {
-            val slop = ViewConfiguration.get(contextOf<Context>()).scaledTouchSlop
-            val topPaddingPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
-            object : NestedScrollConnection {
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    val dy = -consumed.y
-                    if (dy >= slop) {
-                        fabHidden = true
-                    } else if (dy <= -slop / 2) {
-                        fabHidden = false
-                    }
-                    searchBarOffsetY = (searchBarOffsetY - dy).roundToInt().coerceIn(-topPaddingPx, 0)
-                    return Offset.Zero // We never consume it
-                }
-            }
-        }
-
-        fun onItemClick(info: DownloadInfo) {
-            launchIO { EhDB.putHistoryInfo(info) }
-            navToReader(info.galleryInfo)
-        }
-
-        Crossfade(targetState = gridView, label = "Downloads") { showGridView ->
-            if (showGridView) {
-                val gridInterval = dimensionResource(com.hippo.ehviewer.R.dimen.gallery_grid_interval)
-                val thumbColumns by Settings.thumbColumns.collectAsState()
-                FastScrollLazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(thumbColumns),
-                    modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
-                    contentPadding = realPadding,
-                    verticalItemSpacing = gridInterval,
-                    horizontalArrangement = Arrangement.spacedBy(gridInterval),
-                ) {
-                    items(list, key = { it.selectionKey }) { info ->
-                        // 网格视图原来长按直接进详情，批量操作在这套布局下完全没有入口。
-                        // 现在长按 = 进选择态（和列表视图一致），选中态有勾选遮罩
-                        Box(modifier = Modifier.thenIf(animateItems) { animateItem() }) {
-                            GalleryInfoGridItem(
-                                onClick = {
-                                    if (selectMode) {
-                                        toggleItem(info, "tap", "grid")
-                                    } else {
-                                        onItemClick(info)
-                                    }
-                                },
-                                onLongClick = {
-                                    if (selectMode) {
-                                        toggleItem(info, "longPress", "grid")
-                                    } else {
-                                        selectItem(info, "longPress", "grid")
-                                    }
-                                },
-                                info = info,
-                                showLanguage = false,
-                                showProgress = showProgress,
-                            )
-                            if (selection.contains(info.selectionKey)) {
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = "已选中",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                FastScrollLazyColumn(
-                    modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
-                    contentPadding = realPadding,
-                    verticalArrangement = Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
-                ) {
-                    items(list, key = { it.selectionKey }) { info ->
-                        val checked = selection.contains(info.selectionKey)
-                        CheckableItem(
-                            checked = checked,
-                            modifier = Modifier.thenIf(animateItems) { animateItem() },
-                        ) { interactionSource ->
-                            DownloadCard(
-                                onClick = {
-                                    if (selectMode) {
-                                        toggleItem(info, "tap", "list")
-                                    } else {
-                                        onItemClick(info)
-                                    }
-                                },
-                                onThumbClick = {
-                                    // 选择态里点缩略图也是切换选中：否则「点了没反应」会被当成又一个死入口
-                                    if (selectMode) {
-                                        toggleItem(info, "thumb", "list")
-                                    } else {
-                                        navToDetail(info.galleryInfo)
-                                    }
-                                },
-                                onLongClick = {
-                                    // 选择态里长按等价于点一下：不能出现「长按明明按在卡上却什么都不变」
-                                    if (selectMode) {
-                                        toggleItem(info, "longPress", "list")
-                                    } else {
-                                        selectItem(info, "longPress", "list")
-                                    }
-                                },
-                                onStart = {
-                                    DownloadService.startDownload(info.galleryInfo)
-                                },
-                                onStop = { launchIO { DownloadManager.stopDownload(info.site, info.gid) } },
-                                info = info,
-                                selectMode = selectMode,
-                                showProgress = showProgress,
-                                onOpenChapter = { chapterId ->
-                                    // 多话本：章节表里点一话 → 直接进那一话第 1 页
-                                    launchIO { EhDB.putHistoryInfo(info) }
-                                    navToReaderChapter(info, chapterId)
-                                },
-                                modifier = Modifier.height(height),
-                                interactionSource = interactionSource,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (isLoading) {
-            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularWavyProgressIndicator()
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(id = R.string.downloads_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        } else if (list.isEmpty()) {
-            val emptyKind = filterState.emptyKind(totalCount, keywordMatchCount, list.size)
-            Column(
-                modifier = Modifier
-                    .padding(realPadding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+    val selectionLeadingIcon: (@Composable () -> Unit)? = if (selectMode) {
+        {
+            IconButton(onClick = { exitSelection("topBarExit") }) {
                 Icon(
-                    imageVector = EhIcons.Big.Default.Download,
-                    contentDescription = null,
-                    modifier = Modifier.padding(16.dp).size(64.dp),
-                    tint = MaterialTheme.colorScheme.primary,
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.exit_selection),
                 )
-                when (emptyKind) {
-                    DownloadsEmptyKind.NoDownloads -> {
-                        Text(
-                            text = stringResource(id = R.string.no_download_title),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(id = R.string.no_download_info),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        TextButton(
+            }
+        }
+    } else {
+        null
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        SearchBarScreen(
+            onApplySearch = { filterState = filterState.copy(keyword = it) },
+            expanded = searchBarExpanded,
+            onExpandedChange = { setSearchBarExpanded(it) },
+            // 多选态顶栏写「已选 N 本」，不再显示「下载 · 全部」——否则用户不知道自己在选什么
+            title = if (selectMode) stringResource(R.string.downloads_selected_count, selection.count) else title,
+            searchFieldHint = hint,
+            searchFieldState = searchFieldState,
+            collapsedLeadingIcon = selectionLeadingIcon,
+            suggestionProvider = { query ->
+                val label = query.substringAfter(LABEL_PREFIX, "")
+                if (label.isEmpty()) {
+                    emptyList()
+                } else {
+                    EhDB.searchDownloadLabel(label, 10).map(::DownloadLabelSuggestion)
+                }
+            },
+            // 只在搜索词/标签/模式变化时展开顶栏；点状态 chip 只收窄列表，不把收起的搜索条弹回来。
+            collapseResetKey = Triple(filterState.mode, filterState.label, filterState.keyword),
+            searchBarOffsetY = { searchBarOffsetY },
+            topStrip = {
+                DownloadStatusFilterBar(
+                    counts = statusCounts,
+                    selected = filterState.status,
+                    onSelected = { status ->
+                        if (status != filterState.status) {
+                            filterState = filterState.copy(status = status)
+                            // 进入多选后切状态 = 退出多选，避免隐藏的选中项被误删。
+                            exitSelection("statusFilter")
+                        }
+                    },
+                )
+            },
+            trailingIcon = {
+                val sideSheetState = LocalSideSheetState.current
+                if (selectMode) {
+                    val allSelected = allVisibleSelected(list.map { it.selectionKey }, selection)
+                    TextButton(
+                        onClick = {
+                            if (allSelected) {
+                                exitSelection("topBarDeselectAll")
+                            } else {
+                                selection = selection.selectAll(list.map { it.selectionKey })
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(text = stringResource(if (allSelected) R.string.deselect_all else R.string.select_all))
+                    }
+                } else {
+                    var expanded by remember { mutableStateOf(false) }
+                    IconButton(onClick = { gridView = !gridView }) {
+                        val icon = if (gridView) Icons.AutoMirrored.Default.ViewList else Icons.Default.GridView
+                        Icon(imageVector = icon, contentDescription = null)
+                    }
+                    IconButton(onClick = { expanded = !expanded }) {
+                        Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(id = R.string.download_labels)) },
                             onClick = {
-                                navigator.navigate(SourcePagerScreenDestination) {
-                                    popUpTo(DownloadsScreenDestination) { inclusive = true }
-                                    launchSingleTop = true
+                                expanded = false
+                                launch { sideSheetState.open() }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(id = R.string.download_start_all)) },
+                            onClick = {
+                                expanded = false
+                                DownloadService.startService(DownloadService.ACTION_START_ALL)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(id = R.string.download_stop_all)) },
+                            onClick = {
+                                expanded = false
+                                launchIO { DownloadManager.stopAllDownload() }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(id = R.string.download_reset_reading_progress)) },
+                            onClick = {
+                                expanded = false
+                                launchIO {
+                                    awaitConfirmationOrCancel(
+                                        confirmText = android.R.string.ok,
+                                        dismissText = android.R.string.cancel,
+                                    ) {
+                                        Text(text = stringResource(id = R.string.reset_reading_progress_message))
+                                    }
+                                    withNonCancellableContext {
+                                        DownloadManager.resetAllReadingProgress()
+                                    }
                                 }
                             },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(text = stringResource(id = R.string.no_download_action_home))
-                        }
-                    }
-                    DownloadsEmptyKind.SearchMiss -> {
-                        Text(
-                            text = stringResource(id = R.string.downloads_empty_search_title),
-                            style = MaterialTheme.typography.titleLarge,
                         )
-                        Spacer(Modifier.height(16.dp))
-                        TextButton(
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(id = R.string.download_start_all_reversed)) },
                             onClick = {
-                                searchFieldState.clearText()
-                                setSearchBarExpanded(false)
-                                filterState = filterState.copy(keyword = "")
+                                expanded = false
+                                val infoList = list.filter { it.state != DownloadInfo.STATE_FINISH }.asReversed()
+                                DownloadService.startRangeDownload(infoList)
                             },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(text = stringResource(id = R.string.downloads_empty_search_clear))
-                        }
-                    }
-                    DownloadsEmptyKind.FilterMiss -> {
-                        Text(
-                            text = stringResource(id = R.string.downloads_empty_filter_title),
-                            style = MaterialTheme.typography.titleLarge,
                         )
-                        Spacer(Modifier.height(16.dp))
-                        TextButton(
-                            onClick = {
-                                Settings.recentDownloadLabel.value = ""
-                                filterState = filterState.copy(label = "", status = DownloadStatusFilter.ALL)
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(text = stringResource(id = R.string.downloads_empty_filter_clear))
-                        }
                     }
-                    DownloadsEmptyKind.None -> Unit
+                }
+            },
+        ) { contentPadding ->
+            val height by collectListThumbSizeAsState()
+            // 多选底部工具栏（56dp + 1dp 分隔线）固定盖在底部；Scaffold 的 contentPadding 已含底部系统栏 inset，
+            // 这里只补工具栏本体高度，避免最后一行被盖住或重复多留一份 inset。
+            val extraBottom = if (selectMode) 57.dp else 0.dp
+            val realPadding = contentPadding +
+                PaddingValues(dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h), dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v)) +
+                PaddingValues(bottom = extraBottom)
+            val searchBarConnection = remember {
+                val slop = ViewConfiguration.get(contextOf<Context>()).scaledTouchSlop
+                val topPaddingPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
+                object : NestedScrollConnection {
+                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                        val dy = -consumed.y
+                        if (dy >= slop) {
+                            fabHidden = true
+                        } else if (dy <= -slop / 2) {
+                            fabHidden = false
+                        }
+                        searchBarOffsetY = (searchBarOffsetY - dy).roundToInt().coerceIn(-topPaddingPx, 0)
+                        return Offset.Zero // We never consume it
+                    }
                 }
             }
+
+            fun onItemClick(info: DownloadInfo) {
+                // #26：点卡片/封面统一：已完成（已下载）→ 续读；未完成/失败 → 进详情，不触发下载。
+                if (canContinueReading(info)) {
+                    launchIO { EhDB.putHistoryInfo(info) }
+                    navToReader(info.galleryInfo)
+                } else {
+                    navToDetail(info.galleryInfo)
+                }
+            }
+
+            Crossfade(targetState = gridView, label = "Downloads") { showGridView ->
+                if (showGridView) {
+                    val gridInterval = dimensionResource(com.hippo.ehviewer.R.dimen.gallery_grid_interval)
+                    val thumbColumns by Settings.thumbColumns.collectAsState()
+                    FastScrollLazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(thumbColumns),
+                        modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
+                        contentPadding = realPadding,
+                        verticalItemSpacing = gridInterval,
+                        horizontalArrangement = Arrangement.spacedBy(gridInterval),
+                    ) {
+                        items(list, key = { it.selectionKey }) { info ->
+                            // 网格视图原来长按直接进详情，批量操作在这套布局下完全没有入口。
+                            // 现在长按 = 进选择态（和列表视图一致），选中态有勾选遮罩
+                            Box(modifier = Modifier.thenIf(animateItems) { animateItem() }) {
+                                GalleryInfoGridItem(
+                                    onClick = {
+                                        if (selectMode) {
+                                            toggleItem(info, "tap", "grid")
+                                        } else {
+                                            onItemClick(info)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (selectMode) {
+                                            toggleItem(info, "longPress", "grid")
+                                        } else {
+                                            selectItem(info, "longPress", "grid")
+                                        }
+                                    },
+                                    info = info,
+                                    showLanguage = false,
+                                    showProgress = showProgress,
+                                    cornerAction = if (selectMode) {
+                                        null
+                                    } else {
+                                        {
+                                            DownloadItemActions(
+                                                info = info,
+                                                onViewDetail = { navToDetail(info.galleryInfo) },
+                                                onContinueReading = {
+                                                    launchIO { EhDB.putHistoryInfo(info) }
+                                                    navToReader(info.galleryInfo)
+                                                },
+                                                onOpenChapter = { chapterId ->
+                                                    launchIO { EhDB.putHistoryInfo(info) }
+                                                    navToReaderChapter(info, chapterId)
+                                                },
+                                                onRedownload = { redownloadTarget = info },
+                                                onExport = { launch { runCatching { exportSelected(listOf(info)) } } },
+                                                onMoveLabel = {
+                                                    launch {
+                                                        showMoveDownloadLabelList(listOf(info))
+                                                        refreshDownloads()
+                                                    }
+                                                },
+                                                onDelete = { deleteTargets = listOf(info) },
+                                                onCover = true,
+                                            )
+                                        }
+                                    },
+                                )
+                                if (selection.contains(info.selectionKey)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "已选中",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    FastScrollLazyColumn(
+                        modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
+                        contentPadding = realPadding,
+                        verticalArrangement = Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
+                    ) {
+                        items(list, key = { it.selectionKey }) { info ->
+                            val checked = selection.contains(info.selectionKey)
+                            CheckableItem(
+                                checked = checked,
+                                modifier = Modifier.thenIf(animateItems) { animateItem() },
+                            ) { interactionSource ->
+                                DownloadCard(
+                                    onClick = {
+                                        if (selectMode) {
+                                            toggleItem(info, "tap", "list")
+                                        } else {
+                                            onItemClick(info)
+                                        }
+                                    },
+                                    onThumbClick = {
+                                        // 选择态里点缩略图也是切换选中：否则「点了没反应」会被当成又一个死入口
+                                        if (selectMode) {
+                                            toggleItem(info, "thumb", "list")
+                                        } else {
+                                            onItemClick(info)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        // 选择态里长按等价于点一下：不能出现「长按明明按在卡上却什么都不变」
+                                        if (selectMode) {
+                                            toggleItem(info, "longPress", "list")
+                                        } else {
+                                            selectItem(info, "longPress", "list")
+                                        }
+                                    },
+                                    onStart = {
+                                        DownloadService.startDownload(info.galleryInfo)
+                                    },
+                                    onStop = { launchIO { DownloadManager.stopDownload(info.site, info.gid) } },
+                                    info = info,
+                                    selectMode = selectMode,
+                                    showProgress = showProgress,
+                                    onOpenChapter = { chapterId ->
+                                        // 多话本：章节表里点一话 → 直接进那一话第 1 页
+                                        launchIO { EhDB.putHistoryInfo(info) }
+                                        navToReaderChapter(info, chapterId)
+                                    },
+                                    trailingMenu = if (selectMode) {
+                                        null
+                                    } else {
+                                        {
+                                            DownloadItemActions(
+                                                info = info,
+                                                onViewDetail = { navToDetail(info.galleryInfo) },
+                                                onContinueReading = {
+                                                    launchIO { EhDB.putHistoryInfo(info) }
+                                                    navToReader(info.galleryInfo)
+                                                },
+                                                onOpenChapter = { chapterId ->
+                                                    launchIO { EhDB.putHistoryInfo(info) }
+                                                    navToReaderChapter(info, chapterId)
+                                                },
+                                                onRedownload = { redownloadTarget = info },
+                                                onExport = { launch { runCatching { exportSelected(listOf(info)) } } },
+                                                onMoveLabel = {
+                                                    launch {
+                                                        showMoveDownloadLabelList(listOf(info))
+                                                        refreshDownloads()
+                                                    }
+                                                },
+                                                onDelete = { deleteTargets = listOf(info) },
+                                                onCover = false,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.height(height),
+                                    interactionSource = interactionSource,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isLoading) {
+                Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularWavyProgressIndicator()
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(id = R.string.downloads_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else if (list.isEmpty()) {
+                val emptyKind = filterState.emptyKind(totalCount, keywordMatchCount, list.size)
+                Column(
+                    modifier = Modifier
+                        .padding(realPadding)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = EhIcons.Big.Default.Download,
+                        contentDescription = null,
+                        modifier = Modifier.padding(16.dp).size(64.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    when (emptyKind) {
+                        DownloadsEmptyKind.NoDownloads -> {
+                            Text(
+                                text = stringResource(id = R.string.no_download_title),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(id = R.string.no_download_info),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            TextButton(
+                                onClick = {
+                                    navigator.navigate(SourcePagerScreenDestination) {
+                                        popUpTo(DownloadsScreenDestination) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(id = R.string.no_download_action_home))
+                            }
+                        }
+                        DownloadsEmptyKind.SearchMiss -> {
+                            Text(
+                                text = stringResource(id = R.string.downloads_empty_search_title),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            TextButton(
+                                onClick = {
+                                    searchFieldState.clearText()
+                                    setSearchBarExpanded(false)
+                                    filterState = filterState.copy(keyword = "")
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(id = R.string.downloads_empty_search_clear))
+                            }
+                        }
+                        DownloadsEmptyKind.FilterMiss -> {
+                            Text(
+                                text = stringResource(id = R.string.downloads_empty_filter_title),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            TextButton(
+                                onClick = {
+                                    Settings.recentDownloadLabel.value = ""
+                                    filterState = filterState.copy(label = "", status = DownloadStatusFilter.ALL)
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(id = R.string.downloads_empty_filter_clear))
+                            }
+                        }
+                        DownloadsEmptyKind.None -> Unit
+                    }
+                }
+            }
+        }
+        // 多选操作只在底部工具栏：开始 / 暂停 / 导出 / 移动 / 删除
+        if (selectMode) {
+            val selected = selectedInfos()
+            val startable = startableDownloads(selected)
+            val pausable = pausableDownloads(selected)
+            DownloadSelectionBottomBar(
+                startableCount = startable.size,
+                pausableCount = pausable.size,
+                selectedCount = selected.size,
+                onStart = {
+                    if (startable.isNotEmpty()) {
+                        DownloadService.startRangeDownload(startable)
+                        val message = exportContext.getString(R.string.downloads_started_count, startable.size)
+                        launch { snackbarHostState.showSnackbar(message) }
+                    }
+                },
+                onPause = {
+                    if (pausable.isNotEmpty()) {
+                        val message = exportContext.getString(R.string.downloads_paused_count, pausable.size)
+                        launchIO {
+                            DownloadManager.stopRangeDownload(pausable)
+                            withUIContext { snackbarHostState.showSnackbar(message) }
+                        }
+                    }
+                },
+                onExport = {
+                    val infoList = selected
+                    exitSelection("toolbarExport")
+                    if (infoList.isNotEmpty()) {
+                        launch { runCatching { exportSelected(infoList.toList()) } }
+                    }
+                },
+                onMove = {
+                    val infoList = selected
+                    exitSelection("toolbarMove")
+                    launch {
+                        showMoveDownloadLabelList(infoList)
+                        refreshDownloads()
+                    }
+                },
+                onDelete = { if (selected.isNotEmpty()) deleteTargets = selected },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 
@@ -1072,79 +1245,67 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         },
     )
 
+    LaunchedEffect(selectMode) {
+        if (selectMode) fabExpanded = false
+    }
+
+    // 选择态隐藏右下 FAB/菜单，操作只在顶栏与底部工具栏，不双入口。
     FabLayout(
-        hidden = hideFab && !selectMode,
-        expanded = fabExpanded || selectMode,
-        onExpandChanged = {
-            fabExpanded = it
-            exitSelection("fabExpandChanged")
-        },
-        autoCancel = !selectMode,
+        hidden = hideFab || selectMode,
+        expanded = fabExpanded && !selectMode,
+        onExpandChanged = { fabExpanded = it },
+        autoCancel = true,
     ) {
-        if (!selectMode) {
-            onClick(Icons.Default.Shuffle) {
-                if (list.isNotEmpty()) {
-                    withUIContext { navToReader(list.random().galleryInfo) }
-                }
+        onClick(Icons.Default.Shuffle) {
+            if (list.isNotEmpty()) {
+                withUIContext { navToReader(list.random().galleryInfo) }
             }
-            onClick(Icons.AutoMirrored.Default.Sort) {
-                val oldMode = SortMode.from(sortMode)
-                val sortModes = contextOf<Context>().resources.getStringArray(com.hippo.ehviewer.R.array.download_sort_modes).toList()
-                val (selected, checked) = awaitSelectItemWithCheckBox(
-                    sortModes,
-                    R.string.sort_by,
-                    R.string.group_by_download_label,
-                    SortMode.All.indexOfFirst { it.field == oldMode.field && it.order == oldMode.order },
-                    oldMode.groupByDownloadLabel,
-                )
-                val mode = SortMode.All[selected].copy(groupByDownloadLabel = checked)
-                if (mode != oldMode) {
-                    sortMode = mode.flag
-                    isLoading = true
-                    DownloadManager.sortDownloads(mode)
-                    refreshDownloads()
-                }
-            }
-        } else {
-            onClick(Icons.Default.DoneAll, autoClose = false) {
-                selection = selection.selectAll(list.map { it.selectionKey })
-            }
-            onClick(Icons.Default.PlayArrow) {
-                // 传条目而不是 gid：老的 gidList 重载只对 E 站成立，
-                // 多站点的 gid 拿去 E 站查是 null，被滤成空表 → 点了没反应
-                val infoList = selectedInfos()
-                exitSelection("fabStart")
-                DownloadService.startRangeDownload(infoList)
-            }
-            onClick(Icons.Default.Pause) {
-                val infoList = selectedInfos()
-                exitSelection("fabStop")
-                DownloadManager.stopRangeDownload(infoList)
-            }
-            onClick(Icons.Default.Delete) {
-                val infoList = selectedInfos()
-                exitSelection("fabDelete")
-                confirmRemoveDownloadRange(infoList)
-                refreshDownloads()
-            }
-            onClick(Icons.Default.Save) {
-                com.hippo.ehviewer.util.AppLog.i("EXPORT_DIAG", "save fab onClick, selected=${selection.count} gids=${selection.selected}")
-                val infoList = selectedInfos()
-                exitSelection("fabExport")
-                com.hippo.ehviewer.util.AppLog.i("EXPORT_DIAG", "after takeAndClear got=${infoList.size}")
-                if (infoList.isNotEmpty()) {
-                    runCatching {
-                        exportSelected(infoList.toList())
-                    }.onFailure { com.hippo.ehviewer.util.AppLog.e("EXPORT_DIAG", "exportSelected threw", it) }
-                }
-            }
-            onClick(Icons.AutoMirrored.Default.DriveFileMove) {
-                val infoList = selectedInfos()
-                exitSelection("fabMoveLabel")
-                showMoveDownloadLabelList(infoList)
+        }
+        onClick(Icons.AutoMirrored.Default.Sort) {
+            val oldMode = SortMode.from(sortMode)
+            val sortModes = contextOf<Context>().resources.getStringArray(com.hippo.ehviewer.R.array.download_sort_modes).toList()
+            val (selected, checked) = awaitSelectItemWithCheckBox(
+                sortModes,
+                R.string.sort_by,
+                R.string.group_by_download_label,
+                SortMode.All.indexOfFirst { it.field == oldMode.field && it.order == oldMode.order },
+                oldMode.groupByDownloadLabel,
+            )
+            val mode = SortMode.All[selected].copy(groupByDownloadLabel = checked)
+            if (mode != oldMode) {
+                sortMode = mode.flag
+                isLoading = true
+                DownloadManager.sortDownloads(mode)
                 refreshDownloads()
             }
         }
+    }
+
+    deleteTargets?.let { targets ->
+        DownloadDeleteDialog(
+            infos = targets,
+            onDismiss = { deleteTargets = null },
+            onConfirm = { deleteFiles, clearProgress -> performDelete(targets, deleteFiles, clearProgress) },
+        )
+    }
+    redownloadTarget?.let { target ->
+        DownloadRedownloadDialog(
+            info = target,
+            onDismiss = { redownloadTarget = null },
+            onConfirm = {
+                redownloadTarget = null
+                launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            DownloadManager.deleteDownload(target.site, target.gid, deleteFiles = true)
+                        }
+                        withUIContext { DownloadService.startDownload(target.galleryInfo) }
+                    }.onFailure {
+                        com.hippo.ehviewer.util.AppLog.e("Downloads", "redownload ${target.site}:${target.gid} failed", it)
+                    }
+                }
+            },
+        )
     }
 }
 

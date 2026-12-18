@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -95,6 +96,8 @@ fun DownloadCard(
     showProgress: Boolean,
     /** 章节表里点一话：参数是该话的章节 id（清单里的 chapterId），由调用方进阅读器。 */
     onOpenChapter: (String) -> Unit = {},
+    /** 卡片右侧的「更多」入口（含菜单）；选择态传 null 隐藏。 */
+    trailingMenu: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) = CrystalCard(modifier = modifier, onClick = onClick, onLongClick = onLongClick, interactionSource = interactionSource) {
@@ -141,12 +144,18 @@ fun DownloadCard(
         }
         var showChapterList by remember { mutableStateOf(false) }
         Column(modifier = Modifier.padding(start = 8.dp, top = 2.dp, end = 4.dp)) {
-            Text(
-                text = EhUtils.getSuitableTitle(info),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall,
-            )
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = EhUtils.getSuitableTitle(info),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (!selectMode && trailingMenu != null) {
+                    trailingMenu()
+                }
+            }
             Spacer(modifier = Modifier.weight(1f))
             if (downloadState != DownloadInfo.STATE_DOWNLOAD) {
                 val stateText = when (downloadState) {
@@ -297,7 +306,7 @@ fun DownloadCard(
 
 /** 多话本的章节表：每话名字 + 本地页数，全部来自下载目录里的清单。 */
 @Composable
-private fun DownloadChaptersDialog(
+internal fun DownloadChaptersDialog(
     summary: DownloadChapterSummary,
     onDismiss: () -> Unit,
     onOpenChapter: ((String) -> Unit)? = null,
