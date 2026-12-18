@@ -4,8 +4,10 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.picacg.PicacgId
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Sites
+import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmHistory
 import com.hippo.ehviewer.jm.JmHistoryEntry
+import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiHistory
 import com.hippo.ehviewer.nhentai.NhentaiHistoryEntry
 import com.hippo.ehviewer.picacg.PicacgHistory
@@ -101,20 +103,32 @@ data class UnifiedHistoryRow(
 )
 
 /** 行 → 统一条目。[gallery] 留作扩展位：以后要从 GALLERIES 拿更多字段时不用改签名。 */
-internal fun ehHistoryEntry(row: UnifiedHistoryRow): UnifiedHistoryEntry = UnifiedHistoryEntry(
-    source = row.site,
-    siteIndex = siteIndexOf(row.site),
-    galleryId = row.gidText ?: row.gid.toString(),
-    gid = row.gid,
-    title = row.title.orEmpty(),
-    page = row.page.coerceAtLeast(0),
-    total = row.pages.coerceAtLeast(0),
-    updatedAt = row.time,
-    // E 站的 THUMB 是图片 key 不是完整 URL：单独给 key，UI 用 keyToUrl 拼。
-    coverUrl = null,
-    thumbKey = row.thumb?.takeIf { it.isNotBlank() },
-    token = row.token,
-)
+internal fun ehHistoryEntry(row: UnifiedHistoryRow): UnifiedHistoryEntry {
+    // E 站的 THUMB 是图片 key 不是完整 URL：单独给 key，UI 用 keyToUrl 拼；
+    // hitomi / 绅士漫画写入的是完整封面 URL（hitomi 还需要 Referer，UI 按来源补头）。
+    val thumb = row.thumb?.trim()?.takeIf { it.isNotEmpty() }
+    val fullUrl = thumb?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    return UnifiedHistoryEntry(
+        source = row.site,
+        siteIndex = siteIndexOf(row.site),
+        galleryId = row.gidText ?: row.gid.toString(),
+        gid = row.gid,
+        title = row.title.orEmpty(),
+        page = row.page.coerceAtLeast(0),
+        total = row.pages.coerceAtLeast(0),
+        updatedAt = row.time,
+        coverUrl = fullUrl,
+        thumbKey = thumb?.takeIf { fullUrl == null },
+        token = row.token,
+    )
+}
+
+internal fun nhentaiCoverUrl(thumbnail: String?): String? {
+    val path = thumbnail?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (path.startsWith("https://") || path.startsWith("http://")) path else NhentaiCdn.thumb(path)
+}
+
+internal fun jmCoverUrl(albumId: Long): String? = JmApi.coverCandidates(albumId).firstOrNull()
 
 internal fun nhentaiHistoryEntry(entry: NhentaiHistoryEntry): UnifiedHistoryEntry = UnifiedHistoryEntry(
     source = SiteKey.NHENTAI,
@@ -125,7 +139,7 @@ internal fun nhentaiHistoryEntry(entry: NhentaiHistoryEntry): UnifiedHistoryEntr
     page = entry.lastPage.coerceAtLeast(0),
     total = entry.pages.coerceAtLeast(0),
     updatedAt = entry.timestamp,
-    coverUrl = entry.thumbnail.takeIf { it.isNotBlank() },
+    coverUrl = nhentaiCoverUrl(entry.thumbnail),
 )
 
 internal fun jmHistoryEntry(entry: JmHistoryEntry): UnifiedHistoryEntry = UnifiedHistoryEntry(
@@ -138,6 +152,7 @@ internal fun jmHistoryEntry(entry: JmHistoryEntry): UnifiedHistoryEntry = Unifie
     total = entry.pages.coerceAtLeast(0),
     updatedAt = entry.timestamp,
     chapterId = entry.chapterId.takeIf { it > 0 }?.toString(),
+    coverUrl = jmCoverUrl(entry.albumId),
 )
 
 internal fun picacgHistoryEntry(entry: PicacgHistoryEntry): UnifiedHistoryEntry = UnifiedHistoryEntry(
