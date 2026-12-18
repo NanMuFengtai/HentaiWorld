@@ -89,6 +89,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -176,6 +177,7 @@ import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.theme.EhTheme
 import com.hippo.ehviewer.ui.theme.LocalHwThemeState
 import com.hippo.ehviewer.ui.theme.ReaderSystemBarsOverride
+import com.hippo.ehviewer.ui.theme.ReaderSystemBarsOverrideState
 import com.hippo.ehviewer.ui.theme.rememberCanvasHwThemeState
 import com.hippo.ehviewer.ui.toggleFavoriteQuick
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -279,6 +281,24 @@ internal object ReaderChapterHint {
     var pending: String? = null
 }
 
+private fun applyReaderBarsResult(
+    controller: WindowInsetsControllerCompat,
+    result: ReaderSystemBarsOverrideState.Result,
+) {
+    when (result) {
+        is ReaderSystemBarsOverrideState.Result.Apply -> result.appearance.applyTo(controller)
+        is ReaderSystemBarsOverrideState.Result.Restore -> result.appearance.applyTo(controller)
+        ReaderSystemBarsOverrideState.Result.None -> Unit
+    }
+}
+
+private fun ReaderSystemBarsOverrideState.Appearance.applyTo(
+    controller: WindowInsetsControllerCompat,
+) {
+    controller.isAppearanceLightStatusBars = lightStatusBars
+    controller.isAppearanceLightNavigationBars = lightNavigationBars
+}
+
 @Composable
 private fun Background(
     color: Color,
@@ -297,21 +317,31 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
     val rootView = LocalView.current
     val window = with(LocalContext.current) { findActivity<MainActivity>() }.window
     val configuration = LocalConfiguration.current
-    DisposableEffect(window, rootView, bgColor, configuration) {
-        ReaderSystemBarsOverride.enter()
+    val barsOwner = remember { Any() }
+    val lightBars = bgColor == Color.White
+    val barsAppearance = ReaderSystemBarsOverrideState.Appearance(
+        lightStatusBars = lightBars,
+        lightNavigationBars = lightBars,
+    )
+    // 只在进入时登记一次所有者；重叠的阅读器各自成为栈顶，退出时由状态机决定应用谁。
+    DisposableEffect(barsOwner, window, rootView) {
         val controller = WindowCompat.getInsetsController(window, rootView)
-        val savedLightStatusBar = controller.isAppearanceLightStatusBars
-        val savedLightNavigationBar = controller.isAppearanceLightNavigationBars
-        val lightBars = bgColor == Color.White
-        controller.isAppearanceLightStatusBars = lightBars
-        controller.isAppearanceLightNavigationBars = lightBars
+        val current = ReaderSystemBarsOverrideState.Appearance(
+            lightStatusBars = controller.isAppearanceLightStatusBars,
+            lightNavigationBars = controller.isAppearanceLightNavigationBars,
+        )
+        applyReaderBarsResult(controller, ReaderSystemBarsOverride.enter(barsOwner, barsAppearance, current))
         onDispose {
-            controller.isAppearanceLightStatusBars = savedLightStatusBar
-            controller.isAppearanceLightNavigationBars = savedLightNavigationBar
-            ReaderSystemBarsOverride.exit()
+            applyReaderBarsResult(controller, ReaderSystemBarsOverride.exit(barsOwner))
         }
     }
     var initRetryToken by remember { mutableStateOf(0) }
+    // 画布或转屏变化时更新本所有者期望外观；非栈顶阅读器只存值，不抢当前外观。
+    DisposableEffect(barsOwner, window, rootView, barsAppearance, configuration) {
+        val controller = WindowCompat.getInsetsController(window, rootView)
+        applyReaderBarsResult(controller, ReaderSystemBarsOverride.update(barsOwner, barsAppearance))
+        onDispose {}
+    }
 
     Await(
         block = asyncInVM(args to initRetryToken) { alive ->
@@ -406,7 +436,7 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
                     CompositionLocalProvider(
                         LocalReaderExit provides { navigator.popBackStack() },
                     ) {
-                        ReaderScreen(loader, info, sourceKey, openDetail, openSourceResearch)
+                        ReaderScreen(loader, info, sourceKey, openDetail, openSourceResearch, barsOwner = barsOwner)
                     }
                 }
             }
@@ -425,6 +455,8 @@ fun ReaderScreen(
     onOpenDetail: (() -> Unit)? = null,
     /** 换源重搜（source, query）；同样由外层拼路由——这里拿不到 navigator（匿名 context receiver）。 */
     onSwitchSource: ((String, String) -> Unit)? = null,
+    /** 外层阅读器路由的系统栏接管令牌；重叠换章时用来判断自己是否仍是当前外观所有者。 */
+    barsOwner: Any? = null,
 ) {
     LaunchedEffect(Unit) {
         val orientation = activity.requestedOrientation
@@ -523,11 +555,14 @@ fun ReaderScreen(
         onDispose { activity.setWindowBrightness(null) }
     }
     val uiController = rememberSystemUiController()
-    DisposableEffect(uiController) {
+    DisposableEffect(uiController, barsOwner) {
         uiController.showTransientSystemBarsBySwipe = true
         onDispose {
-            uiController.isSystemBarsVisible = true
-            uiController.showTransientSystemBarsBySwipe = false
+            val stillOwned = barsOwner != null && ReaderSystemBarsOverride.isActive
+            if (!stillOwned || (ReaderSystemBarsOverride.activeCount == 1 && ReaderSystemBarsOverride.isOwner(barsOwner))) {
+                uiController.isSystemBarsVisible = true
+                uiController.showTransientSystemBarsBySwipe = false
+            }
         }
     }
     val lazyListState = rememberLazyListState(LazyLayoutCacheWindow(SCROLL_FRACTION, SCROLL_FRACTION), pageLoader.startPage)
@@ -832,8 +867,10 @@ fun ReaderScreen(
         val rootView = LocalView.current
         val window = activity.window
         val configuration = LocalConfiguration.current
-        LaunchedEffect(isDarkTheme, bgColor, fullscreen, configuration) {
+        val ownershipVersion = ReaderSystemBarsOverride.ownershipVersion
+        LaunchedEffect(isDarkTheme, bgColor, fullscreen, configuration, ownershipVersion) {
             snapshotFlow { appbarVisible }.collect { visible ->
+                if (barsOwner != null && !ReaderSystemBarsOverride.isOwner(barsOwner)) return@collect
                 uiController.isSystemBarsVisible = visible || !fullscreen
                 val controller = WindowCompat.getInsetsController(window, rootView)
                 controller.isAppearanceLightStatusBars = if (visible) !isDarkTheme else bgColor == Color.White
