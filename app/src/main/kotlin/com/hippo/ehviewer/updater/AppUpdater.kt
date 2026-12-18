@@ -204,7 +204,8 @@ internal fun pickStableRelease(releases: List<GithubRelease>): GithubRelease? {
 /**
  * 双源稳定通道的纯选择：只考虑比当前版本新的候选；版本高者胜，同版本优先
  * [preferredRepo]（HentaiWorld）；单仓失败/无发布跳过，全部仓库失败才抛错。
- * 全部失败时若有 403 限流错误，优先抛出限流文案，避免被另一个网络错误盖掉。
+ * 第一个仓失败后回退仓也没给出更新时不返回 null（成功），而是抛前面的失败；
+ * 多仓失败时若有 403 限流错误，优先抛出限流文案，避免被另一个网络错误盖掉。
  */
 internal fun selectStableUpdate(
     currentVersion: String,
@@ -226,6 +227,14 @@ internal fun selectStableUpdate(
         if (cmp > 0 || (cmp == 0 && outcome.repo == preferredRepo && best?.repo != preferredRepo)) {
             best = outcome
             bestVersion = version
+        }
+    }
+    // 第一个仓（新仓）失败时，回退仓也没给出更新不能当成功：把前面的失败抛回去，
+    // 否则 UI 会显示「已是最新」、还记成功时间跳过后续自动重试。
+    if (best == null) {
+        val first = outcomes.firstOrNull()
+        if (first?.failure != null) {
+            throw outcomes.mapNotNull { it.failure }.firstOrNull(::isRateLimitFailure) ?: first.failure
         }
     }
     return best

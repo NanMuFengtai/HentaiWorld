@@ -29,6 +29,18 @@ internal const val GITHUB_RATE_LIMIT_MESSAGE = "GitHub 接口限流，请稍后�
 
 internal fun isGitHubRateLimitStatus(code: Int): Boolean = code == 403 || code == 429
 
+internal fun isRateLimitFailure(t: Throwable): Boolean {
+    var cur: Throwable? = t
+    while (cur != null) {
+        val msg = cur.message.orEmpty()
+        if (msg == GITHUB_RATE_LIMIT_MESSAGE) return true
+        if (Regex("""\b(?:403|429)\b""").containsMatchIn(msg)) return true
+        if (msg.contains("rate limit", ignoreCase = true)) return true
+        cur = cur.cause
+    }
+    return false
+}
+
 /**
  * 自更新：读 GitHub Release，拿最新 APK，校验后交给系统安装器。
  *
@@ -151,22 +163,36 @@ object Updater {
      * 才继续下一个。所有仓库都失败才抛错，有仓库正常应答但没发布返回 null。
      */
     suspend fun checkLatestFrom(repos: List<String>): Release? {
-        if (repos.isEmpty()) return null
-        var lastFailure: Throwable? = null
-        var anyResponded = false
-        for (repo in repos.distinct()) {
-            try {
-                val release = checkLatest(repo)
-                anyResponded = true
-                if (release != null) return release
+        val distinct = repos.distinct()
+        if (distinct.isEmpty()) return null
+        val outcomes = ArrayList<RepoOutcome>(distinct.size)
+        for (repo in distinct) {
+            val outcome = try {
+                RepoOutcome(repo, checkLatest(repo))
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                lastFailure = t
+                RepoOutcome(repo, failure = t)
             }
+            outcomes += outcome
+            if (outcome.release != null) break
         }
-        if (!anyResponded) throw lastFailure ?: IOException("GitHub 更新检查失败")
-        return null
+        return selectLatestFromOutcomes(outcomes)
+    }
+
+    /**
+     * 顺序检查的收口（不联网，单测直接钉）：
+     * - 有任一仓给出 release 就用最先拿到的；
+     * - 新仓（第一个）失败、后面的仓也没给出 release（null/404）时，抛前面的 failure，
+     *   不能把新仓限流/失败伪装成「已是最新」；多仓失败时限流错误优先；
+     * - 第一个仓正常应答且无 release 才返回 null（成功无更新）。
+     */
+    internal fun selectLatestFromOutcomes(outcomes: List<RepoOutcome>): Release? {
+        if (outcomes.isEmpty()) return null
+        outcomes.firstOrNull { it.release != null }?.let { return it.release }
+        val firstFailure = outcomes.first().failure ?: return null
+        val failures = outcomes.mapNotNull { it.failure }
+        throw failures.firstOrNull(::isRateLimitFailure) ?: firstFailure
     }
 
     /**

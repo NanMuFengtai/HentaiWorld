@@ -93,4 +93,25 @@ class SyncProgressMirrorTest {
         assertNull(entry.chapter)
         assertTrue("page" in entry.payload())
     }
+
+    @Test
+    fun picacgMissingGidTextFindsExistingFullIdByPrefix() {
+        assertEquals(
+            picacgId,
+            SyncProgressMirror.resolvePicacgId(picacgGid, null, listOf(picacgId)),
+        )
+        assertEquals(
+            picacgId,
+            SyncProgressMirror.resolvePicacgId(picacgGid, picacgId, emptyList()),
+        )
+        assertNull(SyncProgressMirror.resolvePicacgId(picacgGid, null, emptyList()))
+        // 15 位前缀本身不算完整 id，别的本子也不匹配
+        assertNull(
+            SyncProgressMirror.resolvePicacgId(
+                picacgGid,
+                null,
+                listOf(PicacgId.prefixOf(picacgGid), "aaaaaaaaaaaaaaaaaaaaaaaa"),
+            ),
+        )
+    }
 }

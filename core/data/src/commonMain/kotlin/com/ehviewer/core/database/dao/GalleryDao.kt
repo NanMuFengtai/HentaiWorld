@@ -30,6 +30,10 @@ interface GalleryDao {
     @Query("SELECT COUNT(*) FROM GALLERIES WHERE SITE = :site AND GID = :gid")
     suspend fun countByKey(site: String, gid: Long): Int
 
+    /** 批量存在性判断：同步一次查一批 key，避免逐条 countByKey 的 N+1 查询。 */
+    @Query("SELECT GID FROM GALLERIES WHERE SITE = :site AND GID IN (:gids)")
+    suspend fun existingGids(site: String, gids: List<Long>): List<Long>
+
     /**
      * 同步用的整表快照：和 [list] 同列，只把 `SIMPLE_TAGS` 截到 8 KB。
      *

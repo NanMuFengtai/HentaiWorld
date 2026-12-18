@@ -7,6 +7,7 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.FavouriteStatusRouter
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -162,15 +163,17 @@ object LocalMirror {
     ): Flow<Map<GalleryKey, LocalMirrorState>> = flow {
         val snapshot = keys.distinct().toList()
         val wanted = snapshot.toSet()
-        var current = LinkedHashMap(query(snapshot))
-        emit(current)
         coroutineScope {
             val inbox = Channel<MirrorSignal>(Channel.UNLIMITED)
-            val feeder = launch {
+            // 先订阅再查初始状态：初始 query 期间的收藏/下载事件也要进 inbox，
+            // 不能因为订阅晚一步就被 replay=0 的 SharedFlow 丢掉。
+            val feeder = launch(start = CoroutineStart.UNDISPATCHED) {
                 signals.collect { if (it.key in wanted) inbox.send(it) }
             }
             feeder.invokeOnCompletion { inbox.close() }
             try {
+                var current = LinkedHashMap(query(snapshot))
+                emit(current)
                 while (true) {
                     val first = inbox.receiveCatching().getOrNull() ?: break
                     val dirty = LinkedHashSet<MirrorSignal>()

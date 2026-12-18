@@ -38,6 +38,9 @@ data class PicacgHistoryEntry(
     val key: String get() = "$id#$chapter"
 }
 
+/** 同步批量写一条进度：chapter 为空时写该本最近读过的一话。 */
+internal data class PicacgProgressUpdate(val chapter: String?, val lastPage: Int)
+
 object PicacgHistory {
 
     private const val MAX = 500
@@ -99,35 +102,57 @@ object PicacgHistory {
     fun latestChapter(id: String): String? = mutableEntries.value.filter { it.id == id }.maxByOrNull { it.timestamp }?.chapter
 
     /** 清掉一本所有话的页码（保留历史条目；重置已下载/同步删除进度用）。 */
-    suspend fun clearProgress(id: String) {
-        mutex.withLock {
-            loadLocked()
-            val current = mutableEntries.value
-            if (current.none { it.id == id && it.lastPage != 0 }) return
-            val next = current.map { if (it.id == id) it.copy(lastPage = 0) else it }
-            mutableEntries.value = next
-            saveLocked()
-        }
-    }
+    suspend fun clearProgress(id: String) = applyProgressBatch(emptyMap(), setOf(id))
 
     /**
      * 同步进度写到已有条目：带 chapter 就写那一话，否则写这本最近读的那一话。
      * 不新建条目（远端没有标题/话名）。
      */
-    suspend fun syncProgress(id: String, chapter: String?, lastPage: Int) {
-        val page = lastPage.coerceAtLeast(0)
+    suspend fun syncProgress(id: String, chapter: String?, lastPage: Int) = applyProgressBatch(mapOf(id to PicacgProgressUpdate(chapter, lastPage)), emptySet())
+
+    /**
+     * 同步批量：同一把锁里合完再落一次盘，避免每条进度重写整个 history.json。
+     * 先应用更新再清页（墓碑优先）；没有变化不写盘，失败异常照常交给调用方。
+     */
+    internal suspend fun applyProgressBatch(updates: Map<String, PicacgProgressUpdate>, clears: Set<String>) {
+        if (updates.isEmpty() && clears.isEmpty()) return
         mutex.withLock {
             loadLocked()
-            val current = mutableEntries.value
-            val target = if (!chapter.isNullOrBlank()) {
-                current.firstOrNull { it.id == id && it.chapter == chapter }
-            } else {
-                current.filter { it.id == id }.maxByOrNull { it.timestamp }
-            } ?: return
-            val merged = target.copy(lastPage = page)
-            if (merged == target) return
-            val next = current.map { if (it.key == target.key) merged else it }
-            mutableEntries.value = next
+            var current = mutableEntries.value
+            var changed = false
+            if (updates.isNotEmpty()) {
+                val targets = HashMap<String, PicacgProgressUpdate>()
+                for ((id, update) in updates) {
+                    val target = if (!update.chapter.isNullOrBlank()) {
+                        current.firstOrNull { it.id == id && it.chapter == update.chapter }
+                    } else {
+                        current.filter { it.id == id }.maxByOrNull { it.timestamp }
+                    } ?: continue
+                    targets[target.key] = update
+                }
+                current = current.map { entry ->
+                    val update = targets[entry.key] ?: return@map entry
+                    val merged = entry.copy(lastPage = update.lastPage.coerceAtLeast(0))
+                    if (merged != entry) {
+                        changed = true
+                        merged
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (clears.isNotEmpty()) {
+                current = current.map { entry ->
+                    if (entry.id in clears && entry.lastPage != 0) {
+                        changed = true
+                        entry.copy(lastPage = 0)
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (!changed) return@withLock
+            mutableEntries.value = current
             saveLocked()
         }
     }

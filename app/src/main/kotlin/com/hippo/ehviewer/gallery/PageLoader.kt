@@ -30,6 +30,7 @@ import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +51,7 @@ import okio.Path
 private val progressDispatcher = Executors.newSingleThreadExecutor { r ->
     Thread(r, "eh-progress-writer").apply { isDaemon = true }
 }.asCoroutineDispatcher()
-private val progressScope = CoroutineScope(progressDispatcher)
+private val progressScope = CoroutineScope(SupervisorJob() + progressDispatcher)
 private val progressWriteMutex = Mutex()
 private const val TAG = "PageLoader"
 private const val PREVIEW_BATCH = 30
@@ -438,7 +439,22 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
      */
     protected fun launchProgressWrite(block: suspend () -> Unit) {
         progressScope.launch {
-            progressWriteMutex.withLock { block() }
+            try {
+                progressWriteMutex.withLock {
+                    try {
+                        block()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        // 单次落盘失败只丢弃这次写入，不能弄死整个进度通道或吞掉后续事件
+                        AppLog.w(TAG, "progress write failed", t)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                AppLog.w(TAG, "progress write failed", t)
+            }
         }
     }
 

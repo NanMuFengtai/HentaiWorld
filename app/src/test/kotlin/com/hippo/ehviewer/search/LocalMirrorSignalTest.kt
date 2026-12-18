@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.search
 
 import com.ehviewer.core.model.SiteKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -9,7 +10,9 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,5 +87,44 @@ class LocalMirrorSignalTest {
         assertEquals(setOf(eh1, eh2), queried[1].toSet())
         assertTrue(emissions[1][eh1]?.favorited == true)
         assertTrue(emissions[1][eh2]?.favorited == true)
+    }
+
+    @Test
+    fun signalEmittedDuringInitialQueryIsBufferedNotLost() = runBlocking {
+        val signals = MutableSharedFlow<MirrorSignal>(extraBufferCapacity = 8)
+        val firstQueryStarted = CompletableDeferred<Unit>()
+        val releaseFirstQuery = CompletableDeferred<Unit>()
+        var calls = 0
+        val flow = LocalMirror.observeFromSignals(
+            keys = listOf(eh1),
+            signals = signals,
+            windowMs = 0,
+        ) {
+            calls++
+            if (calls == 1) {
+                firstQueryStarted.complete(Unit)
+                releaseFirstQuery.await()
+            }
+            mapOf(eh1 to LocalMirrorState(favorited = calls > 1))
+        }
+        val emissions = mutableListOf<Map<GalleryKey, LocalMirrorState>>()
+        val job = CoroutineScope(Dispatchers.Default).launch {
+            flow.take(2).toList(emissions)
+        }
+        firstQueryStarted.await()
+        // 初始查询还没返回时就来了收藏变化；旧实现要等查询完才订阅，事件会丢
+        signals.emit(MirrorSignal(eh1))
+        releaseFirstQuery.complete(Unit)
+        val finished = withTimeoutOrNull(3_000) {
+            job.join()
+            true
+        } ?: false
+        job.cancel()
+
+        assertTrue("初始查询期间的信号不能丢", finished)
+        assertEquals(2, emissions.size)
+        assertEquals(2, calls)
+        assertFalse(emissions[0][eh1]?.favorited ?: true)
+        assertTrue(emissions[1][eh1]?.favorited == true)
     }
 }

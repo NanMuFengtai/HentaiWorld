@@ -49,7 +49,7 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.exception.FatalException
 import com.hippo.ehviewer.download.source.SourceDownloadRunner
 import com.hippo.ehviewer.download.source.SourceDownloaders
-import com.hippo.ehviewer.progress.readingProgressTargetOf
+import com.hippo.ehviewer.progress.completedReadingProgressTargets
 import com.hippo.ehviewer.progress.resetReadingProgress
 import com.hippo.ehviewer.spider.COMIC_INFO_FILE
 import com.hippo.ehviewer.spider.SpeedTracker
@@ -63,6 +63,7 @@ import com.hippo.ehviewer.spider.toSimpleTags
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.insertWith
 import com.hippo.ehviewer.util.runAssertingNotMainThread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -625,10 +626,18 @@ object DownloadManager : CoroutineScope {
      * 重置所有已下载画廊的阅读进度（范围 = 下载列表，不是整张 PROGRESS 表）。
      * 四处存储统一清：Room PROGRESS + ProgressStore + nhentai/哔咔/禁漫 history JSON。
      */
-    suspend fun resetAllReadingProgress() = runCatching {
-        val targets = allInfoList.map(::readingProgressTargetOf)
-        resetReadingProgress(targets)
-    }.onFailure { logcat(it) }
+    suspend fun resetAllReadingProgress(): Result<Unit> {
+        val targets = try {
+            // 列表增删都在 sortMutex 下，先锁内快照再过滤，避免并发增删撕裂/漏项
+            sortMutex.withLock { completedReadingProgressTargets(allInfoList) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logcat(t)
+            return Result.failure(t)
+        }
+        return resetReadingProgress(targets).onFailure { logcat(it) }
+    }
 
     // Update in DB
     // Update listener

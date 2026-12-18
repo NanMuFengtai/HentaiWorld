@@ -801,6 +801,17 @@ object EhDB {
 
     suspend fun syncGalleryExists(site: String, gid: Long): Boolean = db.galleryDao().countByKey(site, gid) > 0
 
+    /** 批量版存在性判断：按 500 分片（SQLite 绑定参数上限），返回确实存在的 gid。 */
+    suspend fun syncGalleryExistingGids(site: String, gids: Collection<Long>): Set<Long> {
+        val wanted = gids.asSequence().filter { it > 0 }.distinct().toList()
+        if (wanted.isEmpty()) return emptySet()
+        val existing = HashSet<Long>(wanted.size)
+        for (chunk in wanted.chunked(500)) {
+            existing += db.galleryDao().existingGids(site, chunk)
+        }
+        return existing
+    }
+
     suspend fun syncPutFavorite(site: String, gid: Long, time: Long) {
         db.localFavoritesDao().upsert(LocalFavoriteInfo(site = site, gid = gid, time = time))
         db.galleryDao().markLocalFavorited(site, gid, true)

@@ -50,6 +50,9 @@ data class JmHistoryEntry(
     }
 }
 
+/** 同步批量写一条进度：只改已有历史条目，不新建条目。 */
+internal data class JmProgressUpdate(val lastPage: Int, val chapterId: Long? = null)
+
 object JmHistory {
     private const val MAX = 500
 
@@ -157,30 +160,50 @@ object JmHistory {
     }
 
     /** 清掉一本的阅读进度但保留历史条目（重置已下载/同步删除进度）。 */
-    suspend fun clearProgress(albumId: Long) {
-        mutex.withLock {
-            loadLocked()
-            val current = mutableEntries.value
-            if (current.none { it.albumId == albumId && it.lastPage != 0 }) return
-            val next = current.map { if (it.albumId == albumId) it.copy(lastPage = 0, chapterId = 0) else it }
-            mutableEntries.value = next
-            persist(next)
-        }
-    }
+    suspend fun clearProgress(albumId: Long) = applyProgressBatch(emptyMap(), setOf(albumId))
 
     /** 同步进度写到已有历史条目（章节可选；远端旧数据只有页码时保留本地话号）。 */
-    suspend fun syncProgress(albumId: Long, lastPage: Int, chapterId: Long? = null) {
-        val page = lastPage.coerceAtLeast(0)
+    suspend fun syncProgress(albumId: Long, lastPage: Int, chapterId: Long? = null) = applyProgressBatch(mapOf(albumId to JmProgressUpdate(lastPage, chapterId)), emptySet())
+
+    /**
+     * 同步批量：同一次同步里的多条进度/删除在一把锁、一次落盘里做完。
+     * 先应用更新再清页/清章（墓碑优先）；没有变化不写盘，失败异常照常交给调用方。
+     */
+    internal suspend fun applyProgressBatch(updates: Map<Long, JmProgressUpdate>, clears: Set<Long>) {
+        if (updates.isEmpty() && clears.isEmpty()) return
         mutex.withLock {
             loadLocked()
-            val current = mutableEntries.value
-            val existing = current.firstOrNull { it.albumId == albumId } ?: return
-            val nextChapter = chapterId?.takeIf { it > 0 } ?: existing.chapterId
-            val merged = existing.copy(lastPage = page, chapterId = nextChapter)
-            if (merged == existing) return
-            val next = current.map { if (it.albumId == albumId) merged else it }
-            mutableEntries.value = next
-            persist(next)
+            var current = mutableEntries.value
+            var changed = false
+            if (updates.isNotEmpty()) {
+                current = current.map { entry ->
+                    val update = updates[entry.albumId] ?: return@map entry
+                    val nextChapter = update.chapterId?.takeIf { it > 0 } ?: entry.chapterId
+                    val merged = entry.copy(
+                        lastPage = update.lastPage.coerceAtLeast(0),
+                        chapterId = nextChapter,
+                    )
+                    if (merged != entry) {
+                        changed = true
+                        merged
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (clears.isNotEmpty()) {
+                current = current.map { entry ->
+                    if (entry.albumId in clears && entry.lastPage != 0) {
+                        changed = true
+                        entry.copy(lastPage = 0, chapterId = 0)
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (!changed) return@withLock
+            mutableEntries.value = current
+            persist(current)
         }
     }
 

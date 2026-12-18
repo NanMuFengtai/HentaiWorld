@@ -68,15 +68,26 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
                 }
             }
             SyncEntity.PROGRESS -> {
-                live.values.forEach { op ->
-                    val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
-                    if (!EhDB.syncGalleryExists(site, gid)) return@forEach
-                    SyncProgressMirror.applyLive(site, gid, op.d)
+                val historyOps = ArrayList<SyncProgressMirror.HistoryOp>()
+                val liveParsed = live.values.mapNotNull { op ->
+                    val (site, gid) = parseGallerySyncKey(op.k) ?: return@mapNotNull null
+                    Triple(site, gid, op.d)
+                }
+                if (liveParsed.isNotEmpty()) {
+                    val existing = HashSet<Pair<String, Long>>()
+                    liveParsed.groupBy({ it.first }, { it.second }).forEach { (site, gids) ->
+                        EhDB.syncGalleryExistingGids(site, gids).forEach { existing += site to it }
+                    }
+                    for ((site, gid, payload) in liveParsed) {
+                        if ((site to gid) !in existing) continue
+                        SyncProgressMirror.applyLive(site, gid, payload)?.let(historyOps::add)
+                    }
                 }
                 tombstones.values.forEach { op ->
                     val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
-                    SyncProgressMirror.applyDelete(site, gid)
+                    SyncProgressMirror.applyDelete(site, gid)?.let(historyOps::add)
                 }
+                SyncProgressMirror.applyHistoryOps(historyOps)
                 if (live.isNotEmpty() || tombstones.isNotEmpty()) ProgressStore.flush()
             }
         }
