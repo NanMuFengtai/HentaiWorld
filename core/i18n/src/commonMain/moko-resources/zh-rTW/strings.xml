@@ -214,6 +214,11 @@
     <string name="no_download_title">還沒有下載</string>
     <string name="no_download_info">在作品詳情頁點「下載」，進度會顯示在這裡。</string>
     <string name="no_download_action_home">回首頁</string>
+    <string name="downloads_loading">正在整理下載…</string>
+    <string name="downloads_empty_search_title">找不到相關下載</string>
+    <string name="downloads_empty_search_clear">清除搜尋</string>
+    <string name="downloads_empty_filter_title">目前條件下沒有下載</string>
+    <string name="downloads_empty_filter_clear">清除篩選</string>
     <string name="download_state_none">閒置中</string>
     <string name="download_state_wait">等待中</string>
     <string name="download_state_downloading">下載中</string>

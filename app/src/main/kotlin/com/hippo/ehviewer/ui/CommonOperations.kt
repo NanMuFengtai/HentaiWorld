@@ -65,12 +65,16 @@ import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.download.tempDownloadDir
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.HtmangaDetailScreenDestination
+import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
+import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.asDst
 import com.hippo.ehviewer.ui.screen.hitomi.HitomiDetailArgs
 import com.hippo.ehviewer.ui.screen.htmanga.HtmangaDetailArgs
+import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
+import com.hippo.ehviewer.ui.screen.nhentai.NhentaiDetailArgs
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitResult
@@ -412,11 +416,12 @@ suspend fun toggleFavoriteQuick(galleryInfo: GalleryInfo): Boolean {
 context(_: DestinationsNavigator)
 fun navToReader(info: BaseGalleryInfo, page: Int = -1) {
     // 下载页/详情页都可能给出非 E 站的条目：按站点挑对应的阅读器参数。
-    // 以前一律当 E 站（Gallery），多源下载的书点开就是 E 站阅读器，报 ptoken 错误。
+    // page < 0 = 按该源记录续读；0 = 第一页；>0 = 显式页。hitomi/绅士漫画以前把 0 当续读，
+    // 「重读」需要明确的 0（第一页），所以它们原样传 page，不再 coerceAtLeast(0)。
     val gidText = picacgGalleryId(info)
     val args = when (info.site) {
-        SiteKey.HITOMI -> ReaderScreenArgs.Hitomi(info.gid.toString(), page.coerceAtLeast(0))
-        SiteKey.HTMANGA -> ReaderScreenArgs.Htmanga(info.gid.toString(), page.coerceAtLeast(0))
+        SiteKey.HITOMI -> ReaderScreenArgs.Hitomi(info.gid.toString(), page)
+        SiteKey.HTMANGA -> ReaderScreenArgs.Htmanga(info.gid.toString(), page)
         SiteKey.PICACG -> ReaderScreenArgs.Picacg(
             gidText.orEmpty(),
             chapter = "1",
@@ -431,7 +436,8 @@ fun navToReader(info: BaseGalleryInfo, page: Int = -1) {
  * 按站点打开详情页（下载页缩略图/长按、列表项都用它）。
  *
  * 以前这里是 `info.asDst()`，写死 E 站详情页：picacg/hitomi/htmanga 的条目点进去会走
- * `EhEngine.getGalleryDetail`，拿非 E 的 id 去请求必然 404（质检实测）。E 站保持原样。
+ * `EhEngine.getGalleryDetail`，拿非 E 的 id 去请求必然 404（质检实测）。
+ * nhentai / 禁漫走各自详情页；E 站保持原样。
  */
 context(nav: DestinationsNavigator)
 fun navToDetail(info: BaseGalleryInfo) {
@@ -439,6 +445,12 @@ fun navToDetail(info: BaseGalleryInfo) {
     when (info.site) {
         SiteKey.HITOMI -> nav.navigate(HitomiDetailScreenDestination(HitomiDetailArgs(info.gid.toString())))
         SiteKey.HTMANGA -> nav.navigate(HtmangaDetailScreenDestination(HtmangaDetailArgs(info.gid.toString())))
+        SiteKey.NHENTAI -> nav.navigate(
+            NhentaiDetailScreenDestination(NhentaiDetailArgs(gidText?.toLongOrNull() ?: info.gid)),
+        )
+        SiteKey.JM -> nav.navigate(
+            JmDetailScreenDestination(JmDetailArgs(gidText?.toLongOrNull() ?: info.gid)),
+        )
         SiteKey.PICACG -> nav.navigate(
             PicacgDetailScreenDestination(gidText.orEmpty()),
         )

@@ -121,6 +121,7 @@ import com.hippo.ehviewer.ui.main.LocalQuickPageActions
 import com.hippo.ehviewer.ui.main.QuickMenuItem
 import com.hippo.ehviewer.ui.main.SearchFilter
 import com.hippo.ehviewer.ui.main.SourceTabStrip
+import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
@@ -562,7 +563,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             detailListState = listState,
             detailItemContent = { info ->
                 GalleryInfoListItem(
-                    onClick = { navigate(info.asDst()) },
+                    onClick = { navToDetail(info) },
                     onLongClick = { launch { doGalleryInfoAction(info) } },
                     info = info,
                     showPages = showPages,
@@ -573,7 +574,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             thumbListState = gridState,
             thumbItemContent = { info ->
                 GalleryInfoGridItem(
-                    onClick = { navigate(info.asDst()) },
+                    onClick = { navToDetail(info) },
                     onLongClick = { launch { doGalleryInfoAction(info) } },
                     info = info,
                     showPages = showPages,

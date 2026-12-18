@@ -59,6 +59,7 @@ import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.startDownload
+import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
@@ -89,7 +90,7 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
     // 优先读统一进度表（ProgressStore），读不到退回 hitomi 原来的 Room 记录
     val unified = rememberProgressEntry(SiteKey.HITOMI, args.id)
     val resumePage: Int? = unified?.page ?: savedPage.takeIf { it > 0 }
-    val startPage = (resumePage ?: 0).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val startPage = readerEntryPage(resumePage, pageCount)
     val readLabel = resumeLabel(resumePage, pageCount)
     // 收藏状态跟着库走：进来读一次，点完按写入结果改，别让按钮和实际数据打架
     var favorited by remember(args.id) { mutableStateOf(false) }

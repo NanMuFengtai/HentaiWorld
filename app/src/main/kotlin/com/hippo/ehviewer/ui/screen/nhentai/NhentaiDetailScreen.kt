@@ -87,6 +87,7 @@ import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.screen.related.NhentaiRelatedRow
+import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.hippo.ehviewer.util.AppLog
@@ -275,7 +276,7 @@ private fun NhentaiDetailGrid(
                     }
                     Button(
                         onClick = {
-                            val target = if (detail.pages.isEmpty()) 0 else (resumePage ?: 0).coerceIn(0, detail.pages.size - 1)
+                            val target = readerEntryPage(resumePage, detail.pages.size)
                             onRead(target)
                         },
                         modifier = Modifier.weight(1f),

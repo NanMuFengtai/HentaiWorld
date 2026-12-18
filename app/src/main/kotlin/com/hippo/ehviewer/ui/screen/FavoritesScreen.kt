@@ -82,6 +82,7 @@ import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryInfoListItem
 import com.hippo.ehviewer.ui.main.GalleryList
 import com.hippo.ehviewer.ui.main.SourceTabStrip
+import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitSelectItem
@@ -253,7 +254,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
                                     checkedInfoMap[info.gid] = info
                                 }
                             } else {
-                                navigate(info.asDst())
+                                navToDetail(info)
                             }
                         },
                         onLongClick = {
@@ -283,7 +284,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
                                     checkedInfoMap[info.gid] = info
                                 }
                             } else {
-                                navigate(info.asDst())
+                                navToDetail(info)
                             }
                         },
                         onLongClick = {
@@ -326,7 +327,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
             if (urlBuilder.isLocal) {
                 onClick(Icons.Default.Shuffle) {
                     EhDB.randomLocalFav(Sites.keyOf(Settings.contentSource.value))?.let { info ->
-                        withUIContext { navigate(info.asDst()) }
+                        withUIContext { navToDetail(info) }
                     }
                 }
             }

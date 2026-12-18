@@ -42,3 +42,15 @@ fun resumeLabel(page: Int?, total: Int): String {
         stringResource(R.string.progress_resume, page + 1, total)
     }
 }
+
+/**
+ * 主按钮点击后进入的起始页（0 基），和 [resumeLabel] 同一套判据：
+ * - 没读过 / 页数未知：第一页；
+ * - 读到一半（文案是「续读 x/y」）：上次那一页；
+ * - 已读到最后（文案是「重读」）：回到第一页，不能把末页再传下去。
+ */
+fun readerEntryPage(resumePage: Int?, total: Int): Int {
+    if (resumePage == null || resumePage < 0 || total <= 0) return 0
+    if (resumePage + 1 >= total) return 0
+    return resumePage.coerceIn(0, total - 1)
+}

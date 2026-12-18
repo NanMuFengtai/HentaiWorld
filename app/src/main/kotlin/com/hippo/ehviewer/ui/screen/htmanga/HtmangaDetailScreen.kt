@@ -51,6 +51,7 @@ import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.screen.detail.detailContentPadding
 import com.hippo.ehviewer.ui.startDownload
+import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
 import com.ramcosta.composedestinations.annotation.Destination
@@ -75,7 +76,7 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
     val pageCount = detail?.pages?.size ?: 0
     val unified = rememberProgressEntry(SiteKey.HTMANGA, args.id)
     val resumePage: Int? = unified?.page
-    val startPage = (resumePage ?: 0).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val startPage = readerEntryPage(resumePage, pageCount)
     val readLabel = resumeLabel(resumePage, pageCount)
     var favorited by remember(args.id) { mutableStateOf(false) }
     LaunchedEffect(args.id) { favorited = LocalFavoriteToggle.isFavorited(SiteKey.HTMANGA, args.id) }

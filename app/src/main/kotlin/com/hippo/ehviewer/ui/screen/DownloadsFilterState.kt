@@ -20,3 +20,21 @@ fun DownloadsFilterState.take(info: DownloadInfo) = mode.take(info, label) &&
             titleJpn.containsIgnoreCase(keyword) ||
             simpleTags?.any { it.containsIgnoreCase(keyword) } == true
     }
+
+/** 下载页空态的原因：区分「库里本来就没有」和「搜索/筛选把结果筛没了」。 */
+enum class DownloadsEmptyKind {
+    None,
+    NoDownloads,
+    SearchMiss,
+    FilterMiss,
+}
+
+fun DownloadsFilterState.emptyKind(totalCount: Int, visibleCount: Int): DownloadsEmptyKind = when {
+    visibleCount > 0 -> DownloadsEmptyKind.None
+    totalCount <= 0 -> DownloadsEmptyKind.NoDownloads
+    keyword.isNotBlank() -> DownloadsEmptyKind.SearchMiss
+    else -> DownloadsEmptyKind.FilterMiss
+}
+
+val DownloadsFilterState.hasActiveFilter: Boolean
+    get() = label != "" || state != -1
