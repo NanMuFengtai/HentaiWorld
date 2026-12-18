@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
 import com.ehviewer.core.ui.util.ProvideVectorPainterCache
 import com.hippo.ehviewer.ui.theme.EhTheme
+import com.hippo.ehviewer.ui.theme.HwSkin
+import com.hippo.ehviewer.ui.theme.rememberHwThemeState
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.LocalGlobalDialogState
 import com.ramcosta.composedestinations.animations.NavHostAnimatedDestinationStyle
@@ -30,9 +31,13 @@ import me.zhanghai.compose.preference.ProvidePreferenceTheme
 import me.zhanghai.compose.preference.preferenceTheme
 
 inline fun ComponentActivity.setMD3Content(crossinline content: @Composable DialogState.() -> Unit) = setContent {
-    EhTheme(useDarkTheme = isSystemInDarkTheme()) {
+    val hwState = rememberHwThemeState()
+    EhTheme(state = hwState) {
         val theme = preferenceTheme(
-            iconColor = MaterialTheme.colorScheme.primary,
+            iconColor = when (hwState.skin) {
+                HwSkin.DEFAULT -> MaterialTheme.colorScheme.primary
+                HwSkin.PAPER -> MaterialTheme.colorScheme.onSurface
+            },
             titleTextStyle = MaterialTheme.typography.titleMedium,
         )
         ProvidePreferenceTheme(theme) {

@@ -20,7 +20,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Environment
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.parser.Archive
 import com.hippo.ehviewer.spider.SpiderDen
+import com.hippo.ehviewer.ui.theme.LocalHwThemeState
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.addTextToClipboard
@@ -148,7 +148,7 @@ object EhUtils {
                 else -> BG_COLOR_UNKNOWN
             }.toInt(),
         )
-        return if (Settings.harmonizeCategoryColor.value) {
+        return if (LocalHwThemeState.current.harmonizeCategory) {
             val primaryContainer = MaterialTheme.colorScheme.primaryContainer
             mergeColor(primaryContainer, primary)
         } else {
@@ -158,7 +158,7 @@ object EhUtils {
 
     @ReadOnlyComposable
     @Composable
-    fun getCategoryTextColor(color: Color) = if (isSystemInDarkTheme() == lstarFromArgb(color.toArgb()) > 70) {
+    fun getCategoryTextColor(color: Color) = if (LocalHwThemeState.current.dark == lstarFromArgb(color.toArgb()) > 70) {
         MaterialTheme.colorScheme.surface
     } else {
         LocalContentColor.current

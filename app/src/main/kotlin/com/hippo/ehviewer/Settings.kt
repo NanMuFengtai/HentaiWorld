@@ -79,6 +79,9 @@ object Settings : DataStorePreferences(null) {
     val defaultFavSlot = intPref("default_favorite_slot", -2)
     val theme = intPref("theme_2", -1).observed(::updateWhenThemeChanges)
 
+    /** 换肤：`default` / `paper`；非法值由 HwSkin.fromPref 回落默认，不改写原存储值。 */
+    val themeSkin = stringPref("theme_skin", "default")
+
     /** 跟随壁纸取色。默认关：新应用要先有品牌色，用户想跟着壁纸走再打开。 */
     val dynamicColor = boolPref("dynamic_color", false)
     val blackDarkTheme = boolPref("black_dark_theme", false)
