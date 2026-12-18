@@ -69,6 +69,9 @@ interface GalleryDao {
     @Query("UPDATE GALLERIES SET PAGES = :pages WHERE SITE = :site AND GID = :gid")
     suspend fun updatePageCount(site: String, gid: Long, pages: Int)
 
+    @Query("UPDATE GALLERIES SET TOKEN = :token WHERE SITE = :site AND GID = :gid")
+    suspend fun updateToken(site: String, gid: Long, token: String)
+
     /**
      * 一次性修复：把超长的 `SIMPLE_TAGS` 清空，返回清了几行。
      *

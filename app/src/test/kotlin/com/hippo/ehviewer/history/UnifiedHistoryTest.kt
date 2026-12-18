@@ -4,6 +4,7 @@ import com.ehviewer.core.model.SiteKey
 import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -122,6 +124,30 @@ class UnifiedHistoryTest {
         val result = UnifiedHistory.recentFrom(listOf(bad, good), offset = 0, limit = 10)
 
         assertEquals(listOf("eh:1"), result.map { it.key })
+    }
+
+    @Test
+    fun `provider 的取消异常原样向上传播而不是当空结果`() = runBlocking {
+        val cancel = CancellationException("切源取消")
+        var calls = 0
+        val cancelled = object : UnifiedHistorySource {
+            override val source = SiteKey.EH
+            override suspend fun entries(limit: Int): List<UnifiedHistoryEntry> {
+                calls++
+                throw cancel
+            }
+        }
+        val later = object : UnifiedHistorySource {
+            override val source = SiteKey.NHENTAI
+            override suspend fun entries(limit: Int): List<UnifiedHistoryEntry> = listOf(entry(SiteKey.NHENTAI, "1", time = 1))
+        }
+        val providers = listOf(cancelled, later)
+
+        assertSame(cancel, runCatching { UnifiedHistory.recentFrom(providers, 0, 10) }.exceptionOrNull())
+        assertSame(cancel, runCatching { UnifiedHistory.recentFrom(providers, 0, 10, setOf(SiteKey.EH)) }.exceptionOrNull())
+        assertSame(cancel, runCatching { UnifiedHistory.searchFrom(providers, "测试", 0, 10) }.exceptionOrNull())
+        assertSame(cancel, runCatching { UnifiedHistory.countFrom(providers) }.exceptionOrNull())
+        assertEquals("取消后不应继续读后续 provider", 4, calls)
     }
 
     @Test

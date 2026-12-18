@@ -85,6 +85,12 @@ private data class GidRow(val gid: Long, val state: Int)
  */
 private fun SQLiteStatement.textOrNull(index: Int): String? = if (isNull(index)) null else getText(index)
 
+/**
+ * 收藏本地镜像要落库的 token：新拿到的非空 token 优先，旧调用/同步源没给时保留原值。
+ * 纯函数方便单测；旧行 token 为空时重新同步即可补上，不会把已有 token 清空。
+ */
+internal fun mirroredFavoriteToken(provided: String?, existing: String?): String = provided?.takeIf { it.isNotBlank() } ?: existing.orEmpty()
+
 object EhDB {
     private const val DB_NAME = "eh.db"
 
@@ -509,13 +515,15 @@ object EhDB {
         gidText: String?,
         title: String,
         thumbKey: String?,
+        /** 站内返回的 token（E 站收藏同步用）；旧调用不传时保持现有值，不会把已有 token 洗掉。 */
+        token: String? = null,
     ) {
         val dao = db.galleryDao()
         val existing = dao.load(site, gid)
         if (existing == null) {
             val entity = GalleryEntity(
                 gid = gid,
-                token = "",
+                token = mirroredFavoriteToken(token, null),
                 title = title,
                 titleJpn = null,
                 thumbKey = thumbKey,
@@ -531,6 +539,12 @@ object EhDB {
             )
             entity.gidText = gidText
             dao.insertOrIgnore(listOf(entity))
+        } else {
+            val nextToken = mirroredFavoriteToken(token, existing.token)
+            if (nextToken != existing.token) {
+                // 之前同步来的旧行 token 可能是空串；重新同步拿到 token 后补上，详情才点得进去。
+                dao.updateToken(site, gid, nextToken)
+            }
         }
         db.localFavoritesDao().upsert(LocalFavoriteInfo(site = site, gid = gid))
         dao.markLocalFavorited(site, gid, true)

@@ -23,6 +23,7 @@ object FavoriteMirror {
         gidText: String?,
         title: String,
         thumbKey: String?,
+        token: String? = null,
     ) {
         runCatching {
             EhDB.mirrorLocalFavorite(
@@ -31,6 +32,7 @@ object FavoriteMirror {
                 gidText = gidText,
                 title = title,
                 thumbKey = thumbKey,
+                token = token,
             )
         }.onFailure { AppLog.w(TAG, "本地镜像写入失败 site=$site gid=$gid", it) }
     }

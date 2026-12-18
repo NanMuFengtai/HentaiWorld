@@ -66,6 +66,7 @@ object FavoriteSync {
                     gidText = info.gidText,
                     title = info.title.orEmpty(),
                     thumbKey = info.thumbKey,
+                    token = info.token,
                 )
                 count++
             }

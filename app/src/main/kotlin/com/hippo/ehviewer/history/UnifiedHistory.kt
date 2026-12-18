@@ -13,6 +13,7 @@ import com.hippo.ehviewer.picacg.PicacgHistoryEntry
 import com.hippo.ehviewer.progress.ProgressStore
 import com.hippo.ehviewer.util.AppLog
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -247,16 +248,20 @@ object UnifiedHistory {
      * 任何一条失败只跳过它自己，不能让历史页打不开。
      */
     suspend fun backfillProgressHistory() = withContext(Dispatchers.IO) {
-        ProgressStore.snapshot().forEach { (key, entry) ->
+        for ((key, entry) in ProgressStore.snapshot()) {
             val site = key.substringBefore(':')
-            if (site !in PROGRESS_ONLY_SOURCES) return@forEach
-            val gid = key.substringAfter(':', "").toLongOrNull() ?: return@forEach
-            runCatching {
+            if (site !in PROGRESS_ONLY_SOURCES) continue
+            val gid = key.substringAfter(':', "").toLongOrNull() ?: continue
+            try {
                 // 用户在历史页清空过这个源：清空前已有的进度不再回填历史（进度本身保留在 ProgressStore）。
-                if (!clearMarks.shouldBackfill(site, entry.updatedAt)) return@runCatching
-                if (!EhDB.syncGalleryExists(site, gid)) return@runCatching
+                if (!clearMarks.shouldBackfill(site, entry.updatedAt)) continue
+                if (!EhDB.syncGalleryExists(site, gid)) continue
                 EhDB.syncPutHistory(site, gid, entry.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
-            }.onFailure { AppLog.w(TAG, "补历史失败 $key", it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.w(TAG, "补历史失败 $key", e)
+            }
         }
     }
 
@@ -359,8 +364,13 @@ object UnifiedHistory {
         providers: List<UnifiedHistorySource>,
         limit: Int,
     ): List<UnifiedHistoryEntry> = providers.flatMap { provider ->
-        runCatching { provider.entries(limit) }.getOrElse { error ->
-            AppLog.w(TAG, "读取 ${provider.source} 历史失败，跳过这个源", error)
+        try {
+            provider.entries(limit)
+        } catch (e: CancellationException) {
+            // 切来源/退出页面会取消旧请求；必须原样传出去，不能让旧结果返回空表覆盖新结果。
+            throw e
+        } catch (e: Throwable) {
+            AppLog.w(TAG, "读取 ${provider.source} 历史失败，跳过这个源", e)
             emptyList()
         }
     }
