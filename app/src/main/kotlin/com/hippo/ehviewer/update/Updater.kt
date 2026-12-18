@@ -29,13 +29,29 @@ internal const val GITHUB_RATE_LIMIT_MESSAGE = "GitHub 接口限流，请稍后�
 
 internal fun isGitHubRateLimitStatus(code: Int): Boolean = code == 403 || code == 429
 
+private val RATE_LIMIT_MESSAGE_PATTERN = Regex(
+    listOf(
+        """\bHTTP(?:\s+status)?\s+(?:403|429)\b""",
+        """\bGitHub\s+(?:HTTP\s+)?(?:403|429)\b""",
+        """\bClient request invalid:\s*(?:403|429)\b""",
+        """\b(?:status(?:\s+code)?|error code)\s*[:=]\s*(?:403|429)\b""",
+        """\b(?:403|429)\s+(?:Forbidden|Too Many Requests)\b""",
+        """\brate[ -]?limit(?:ed|ing|s)?\b""",
+    ).joinToString("|"),
+    RegexOption.IGNORE_CASE,
+)
+
+/** 严格识别的限流错误文案：只有明确的 HTTP/GitHub 状态格式或限流短语，不匹配任意数字。 */
+internal fun isRateLimitMessage(message: String): Boolean {
+    val text = message.trim()
+    if (text.isEmpty()) return false
+    return text == GITHUB_RATE_LIMIT_MESSAGE || RATE_LIMIT_MESSAGE_PATTERN.containsMatchIn(text)
+}
+
 internal fun isRateLimitFailure(t: Throwable): Boolean {
     var cur: Throwable? = t
     while (cur != null) {
-        val msg = cur.message.orEmpty()
-        if (msg == GITHUB_RATE_LIMIT_MESSAGE) return true
-        if (Regex("""\b(?:403|429)\b""").containsMatchIn(msg)) return true
-        if (msg.contains("rate limit", ignoreCase = true)) return true
+        if (isRateLimitMessage(cur.message.orEmpty())) return true
         cur = cur.cause
     }
     return false
