@@ -2,13 +2,13 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-18 01:25 · 线上 **1.0.247** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
+## 0. 现状基线（12-19 01:50 · 线上 **1.0.303** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.247**（UI 展示层优化 #18–#21）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.247`（12-18 01:03 CST 发布，附件 `HentaiWorld-1.0.247-10247.apk` 13,214,876 字节，sha256 `504bf8b8cb4bfa55526382b3c3de0087dc69276188820eaa9e0262921683adab`，`BUILD_TIME: 1797524031`、`COMMIT: 1d5d00b`；digest/下载重算一致，notes `out/release-notes-1.0.247.md`）。上一版 `v1.0.242`（sha256 `046e21fa…b2b5`，`COMMIT: c885581`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236` |
-| 代码 | `main` = `1d5d00b`（已推新仓）；1.0.247 由 `844b40d`（UX-AUDIT）+ `feat/hentaiworld-ui-polish`（`6228e72`+`b2c04eb`）合并；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
-| 测试 | app **615** 单测（含 `ReleaseNotesMarkdownTest` 11）0 失败 + `spotlessCheck` 通过（12-18 00:0x）；1.0.242 时合并全量 app 604 + core:common 310；1.0.236 时 588/588 + spotless 强制重跑；历史全量 1090（12-17 08:00）；发布记录 |
+| 线上版 | **1.0.303**（12-18 清单批次）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.303`（12-19 01:42 CST 发布，附件 `HentaiWorld-1.0.303-10303.apk` 13,457,028 字节，sha256 `22f553e9c04a8bf001dc8c6e8857bc67b91396d0616089199853517f87863571`，`BUILD_TIME: 1797614059`、`COMMIT: 73aa743`；digest/下载重算一致，notes `out/release-notes-1.0.303.md`）。上一版 `v1.0.247`（sha256 `504bf8b8…3adab`，`COMMIT: 1d5d00b`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236` |
+| 代码 | `main` = `73aa743`（已推新仓，origin/main 同步）；1.0.303 由 12-18 清单各批次合并（批次一/数据修复/合集页数/批次二/错误提示/搜索历史/qa-267/顶栏/菜单/主题 Phase 0 + 返修 `cf796dd` 阅读器 chrome、`06d673e` 统一历史封面）；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
+| 测试 | app **120 suites / 780 tests**（含 `ReaderChromeBarsTest` 4、`UnifiedHistoryTest` 13、`HwThemeTest` 13 等）0 失败、core:common 32 suites / 316 tests 0 失败、`spotlessCheck` 通过（1.0.303，12-19 01:16）；1.0.247 时 app 615；历史全量 1090（12-17 08:00） |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
@@ -22,6 +22,25 @@
 - **验收与发布**：合并 main `1d5d00b`（commit 数 247）；质检 `qa-1.0.247` 升级数据/三项 UI 真机判据/回归 PASS、可发；12-18 01:03 CST 发 `v1.0.247` 只到新仓（回读 Latest/tag→1d5d00b/digest/下载重算一致，旧仓仍 1.0.236）；`qa-markdown-1.0.247` 实测 1.0.242→1.0.247 更新下载安装全链路 PASS；1.0.247 渲染器用临时自定义仓辅助实测 PASS（标题/粗体/列表/行内代码，测后恢复）；#18 真实 1.0.247 说明渲染与关于页弹窗需下一版/无法触发 → NOT TESTED 顺延；链接语法 `[文字](URL)` 未支持（原文）。
 - **证据/文档**：`docs/design/UX-AUDIT.md` §6、`docs/ACCEPTANCE.md` 1.0.247 节、`out/qa-1.0.247/`、`out/qa-markdown-1.0.247/`、`out/release-notes-1.0.247.md`、`out/verify-1.0.247/`。
 - **遗留/待定**：更新检查 403（GitHub 匿名 60/h/IP）治理待所有者确认（建议新仓优先、失败回退旧仓、403 文案）；#22 设置分组/合并更新入口待所有者确认；其它语种补译；合集卡片 0P；既有 reload 竞态、SearchPage 双弹低风险、hitomi/picacg 列表去重风险等已记在 ACCEPTANCE 1.0.242 节。
+
+### 12-18 晚–12-19 凌晨 · 32 条清单批次（1.0.303 已发布）
+
+- **背景**：用户 12-18 上午整理 32 条问题清单「你们全力改」、12:25「现在放代办，晚上干」。18:00 开工；皮匠 3 份规范：`docs/design/UX-REVIEW-1218.md`、`docs/design/THEME-SKIN-1218.md`、`docs/SIX-SOURCE-CONSISTENCY.md`。
+- **已合并批次**：
+  - 批次一 `fix/ops-batch1`（`f3cca1c`/`6baa046`/`678a881`）：重读起页、六源详情/历史/收藏/下载跳对源、下载单本暂停与多选按 site+gid、下载空态区分、快捷菜单顺序对调、空态清搜索恢复 FAB、`ReaderEntryResolver`。
+  - 六项数据修复 `fix/data-progress-sync`（`d4d5424` 等）：重置进度只清已完成下载并四层统一清理；进度原子串行写盘；WebDAV 与本地续读同源（`SyncProgressMirror`）；收藏/详情缓存按 site+gid 隔离；LocalMirror 按变动 key 增量 + 150ms 合窗；更新成功才记时间、失败 30 分钟退避、新仓优先、403/429 限流文案。
+  - 绅士漫画合集页数 `fix/htmanga-collection-pages` + 卡片显示（`48d5ac1`/`00714d2`）：合集本显示「N 话 · XP」、未知不显 0P。
+  - 批次二 `fix/ops-batch2-searchui`（`e371732`/`27fa2de`/`54136c5`）：搜索状态机每源独立、分页失败只重试该页、返回保位、来源折叠；搜索页目标布局、最近搜索 5 秒撤销/清空确认/单删/回填编辑；五源卡片网格自适应列数。
+  - 错误提示 `fix/error-mapping` + `fix/ops-batch3-errors`（`1296f82`/`4bc529e` … `8d0ab7a`）：`ErrorMapping` 12 类 + 四语 36 key + `ErrorNotice`/`LocalizedErrorNotice` 接入六源列表/详情/搜索/阅读器/Unified；保留各源本地化原因；白名单补漏。
+  - 搜索历史作用域 `fix/search-history-scope`（`a49ad9c`/`291b864`）：`SearchDatabase` v2→v3 新表 `local_suggestions`、NETWORK/LOCAL 作用域 API、按源清空/计数/搜索、防回填清空标记、E 站收藏同步保存 token、取消重抛。
+  - `fix/qa-267`（`c9bbe8c`/`cb3f1dc`）：快捷菜单历史/收藏接 Unified 跨源页、BUG-267-01 下载删空不刷新修复（签名驱动刷新）、时间毫秒→秒、nhentai 收藏封面、E 站缺 token 提示。
+  - 顶栏收放 `fix/ops-batch4-home`（`c015a8c`/`d3e5870`）：六源下滑两级收起（搜索条 72→48dp、再收源标签/二级栏目）、上滑 16dp 两级同回、刷新/随机/跳页/末页/筛选变更强制展开、点当前栏目回顶；44dp 点击行。
+  - #6 菜单 `fix/ops-batch5-menu`（`37354f4`/`33a2011`）：分组底色、组间 8dp、首次 2 秒/长按标签、按压 0.94、48dp 点击区、随机/末页禁用、大字体 rail 不重叠。
+  - 主题 Phase 0 `feat/theme-phase0` + `feat/theme-phase0-ui`（`edfb9d2`/`c07e9fe`/`c4395b5`/`a7a2f36`）：`HwColors`/`resolveHwTheme`/`EhTheme(state)`/`LocalHwThemeState`/`themeSkin`；默认浅深色板补全 + 极简纸风浅/深色板；外观页主题模式/两张皮肤卡/纯黑仅深色可用/动态与分类项仅默认显示；阅读器画布 chrome 按画布、状态栏与导航栏由阅读器接管并按所有者栈恢复。
+  - 1.0.299 验收返修：`fix/reader-chrome-bars`（`cf796dd`，阅读器 chrome 全部进入画布主题、图标纯函数 `readerSystemBarsAppearance`）；`fix/unified-history-covers`（`06d673e`，统一历史封面：nhentai/禁漫转完整 URL、hitomi/绅士漫画写 THUMB + 旧行懒回源、hitomi 带 Referer/UA）。
+- **验收**：1.0.267 候选（`8c626c7`）质检「需修」→ 修 BUG-267-01/统一入口；1.0.299 候选（`5165f10`）质检「需修」（DEF-299-01 阅读器状态栏图标白叠浅灰顶栏、DEF-299-02 统一历史缺封面）→ 修复；1.0.303 候选（`73aa743`）定向复验 **可发布**（`out/qa-1.0.303/REPORT.md`）；1.0.299 报告 `out/qa-1.0.299/REPORT.md`、1.0.267 报告 `out/qa-1.0.267/REPORT.md`。
+- **发布**：`v1.0.303` 12-19 01:42 CST 新仓 Latest，非草稿非预览，唯一附件 `HentaiWorld-1.0.303-10303.apk`（13,457,028 字节，sha256 `22f553e9c04a8bf001dc8c6e8857bc67b91396d0616089199853517f87863571`，digest/下载重算一致；`BUILD_TIME: 1797614059`、`COMMIT: 73aa743`）；旧仓仍 1.0.236；notes `out/release-notes-1.0.303.md`。升级 1.0.299→1.0.303 DB/progress 完全一致，logcat FATAL/ANR=0。
+- **遗留**：见 `docs/KNOWN-ISSUES.md`、`docs/ACCEPTANCE.md` 1.0.303 节与 `docs/SIX-SOURCE-CONSISTENCY.md`。未做的大项：#16 六源详情统一、#17/#23 多话章节、#18 编号复制/更多菜单、#19 标签可点、#20 手势引导、#22 阅读器长按快捷条、#24/#26/#27 下载/更多/多选、#28/#29 历史/收藏重做、设置页重组、#31 简繁清理、#32 无障碍、主题 Phase 1/2、本地/全站搜索历史 UI 开关。
 
 ### 12-17 晚 · 仓库迁移过渡与旧群遗留
 

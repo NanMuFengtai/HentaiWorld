@@ -34,3 +34,23 @@
 - `.github/workflows/releases.yml` 正式发布正文不含 `SHA256/BUILD_TIME/COMMIT` 三行（启用 CI 发布前必须补；中）。
 - `tools/publish-release.ps1` 仍为旧式 `build-<ts>` / `default.apk` 流程（中）。
 - 单仓失败 + 另一仓 404 静默成「无更新」、混合 tag 比较无测试、repo 大小写敏感、docs 小不一致（低）。
+
+## 2026-12-19 · 12-18 清单批次交付（1.0.303）与主题/系统栏口径
+
+**背景**：用户 12-18 上午 32 条清单，18:00 开工，三轮质检（1.0.267 / 1.0.299 / 1.0.303）后于 12-19 01:42 CST 发布新仓 Latest `v1.0.303`（`73aa743`，sha256 `22f553e9…3571`）。
+
+**决定**
+
+1. 主题口径按 `docs/design/THEME-SKIN-1218.md` 落地 Phase 0：`resolveHwTheme` 为唯一解析点（跟随系统/浅色/深色 × 默认/纸风皮肤；纯黑仅深色生效；动态取色/分类适配仅默认皮肤生效，纸风隐藏但保留存储值）；旧 `theme_2`/`black_dark_theme`/`dynamic_color`/`harmonize_category_color` 键与值保持不动，新增 `theme_skin`。
+2. 阅读器 chrome（顶栏/底栏/快捷条/页码/提示/底部面板）随画布 `canvas != White` 取深/浅；状态栏与导航栏图标在阅读器内由阅读器接管：顶栏/底栏可见时跟 chrome、隐藏时跟画布；重叠阅读器按所有者栈（首次进入保存原值，最后退出才恢复）恢复并由根 `SideEffect` 按全局主题收尾。
+3. 统一历史封面口径：E 站沿用 THUMB 相对 key；nhentai/禁漫在转换层补全完整 URL；hitomi/绅士漫画新写入 `GALLERIES.THUMB` 封面 URL（`keyToUrl` 已兼容 `https:`），旧行在统一历史可见时懒回源（hitomi 带 Referer/UA 请求头）；不改 DB schema/版本；哔咔历史无封面字段，保持占位。
+4. 错误提示分层：数据层只给原始错误，app 层 `ErrorMapper`/`LocalizedError` 分类；本地化人话命中时保留原句为主文案并抑制矛盾的通用原因，技术原文只进折叠「错误详情」。
+5. 搜索历史与业务历史分离：`SearchDatabase` v3 新表 `local_suggestions`，`NETWORK`/`LOCAL` 作用域 API 就绪；UI 开关留待后续批次。
+6. 发布沿用既有约定：质检 `1.0.303` 复验「可发布」即发 Latest（非草稿非预览），回读 Latest/tag/digest/下载重算三行齐；旧仓保持 `v1.0.236` 冻结。
+
+**验证**
+
+- 集成：`spotlessCheck` 通过；app 120 suites / 780 tests、core:common 32 suites / 316 tests 全 0 失败（12-19 01:16）。
+- 质检 1.0.299 报告 `out/qa-1.0.299/REPORT.md`（需修 1 P1 + 1 P2）；1.0.303 定向复验 `out/qa-1.0.303/REPORT.md`（可发布：DEF-299-01/02 均修复；升级保数据一致；logcat 20,167 行 FATAL/ANR=0）。
+- 发布回读：新仓 Latest=`v1.0.303`、非草稿非预览、tag→`73aa743`、asset digest 与本地/下载重算 sha256 `22f553e9…3571` 一致、正文三行齐；旧仓 latest 仍 `v1.0.236`。
+- 仍未验证：真机（arm64）；1.0.299/1.0.303 未验清单（错误提示其它源与页面、顶栏强制展开、菜单长按/首次标签/多列大字体、阅读器快速连点/转屏/换章运行时、批量起停、下载暂停、合集卡片、跨源同 gid 隔离、四语新 key 等）。
