@@ -4,12 +4,16 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.picacg.PicacgId
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Sites
+import com.hippo.ehviewer.jm.JmHistory
 import com.hippo.ehviewer.jm.JmHistoryEntry
+import com.hippo.ehviewer.nhentai.NhentaiHistory
 import com.hippo.ehviewer.nhentai.NhentaiHistoryEntry
+import com.hippo.ehviewer.picacg.PicacgHistory
 import com.hippo.ehviewer.picacg.PicacgHistoryEntry
 import com.hippo.ehviewer.progress.ProgressStore
 import com.hippo.ehviewer.util.AppLog
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -167,6 +171,7 @@ internal fun mergeHistory(
     sources: Set<String>?,
     offset: Int,
     limit: Int,
+    keyword: String = "",
 ): List<UnifiedHistoryEntry> {
     val filtered = if (sources == null) entries else entries.filter { it.source in sources }
     val latest = LinkedHashMap<String, UnifiedHistoryEntry>(filtered.size)
@@ -174,11 +179,27 @@ internal fun mergeHistory(
         val existing = latest[entry.key]
         if (existing == null || entry.updatedAt > existing.updatedAt) latest[entry.key] = entry
     }
-    val sorted = latest.values.sortedWith(
+    val tokens = historyKeywordTokens(keyword)
+    val matched = if (tokens.isEmpty()) latest.values else latest.values.filter { historyMatchesKeyword(it, tokens) }
+    val sorted = matched.sortedWith(
         compareByDescending<UnifiedHistoryEntry> { it.updatedAt }.thenBy { it.key },
     )
     if (limit <= 0) return emptyList()
     return sorted.drop(offset.coerceAtLeast(0)).take(limit)
+}
+
+private val HISTORY_KEYWORD_SPLIT = Regex("""\s+""")
+
+internal fun historyKeywordTokens(keyword: String): List<String> = keyword.trim().split(HISTORY_KEYWORD_SPLIT).filter { it.isNotEmpty() }
+
+/**
+ * 统一历史的关键词匹配：标题包含全部词（大小写不敏感，多词 AND），或 galleryId
+ * 与某个词相等（哔咔是 24 位 ObjectId，其余源是数字 id）。
+ *
+ * 与 E 站旧 FTS 的差别：不搜标签/作者（统一条目里没有这些字段）。
+ */
+internal fun historyMatchesKeyword(entry: UnifiedHistoryEntry, tokens: List<String>): Boolean = tokens.all { token ->
+    entry.title.contains(token, ignoreCase = true) || entry.galleryId.equals(token, ignoreCase = true)
 }
 
 /** 过滤 + 去重之后的总条数（分页总数用）。 */
@@ -205,6 +226,20 @@ object UnifiedHistory {
      */
     private val PROGRESS_ONLY_SOURCES = setOf(SiteKey.HITOMI, SiteKey.HTMANGA)
 
+    private val ALL_SOURCES = setOf(
+        SiteKey.EH,
+        SiteKey.NHENTAI,
+        SiteKey.HITOMI,
+        SiteKey.HTMANGA,
+        SiteKey.PICACG,
+        SiteKey.JM,
+    )
+
+    /** 清空标记文件只在真正调用清空/回填时才触碰 appCtx，主机单测可直接测纯函数。 */
+    private val clearMarks by lazy {
+        HistoryClearMarks(File(appCtx.filesDir, "history/clear-marks.tsv"))
+    }
+
     /**
      * 用统一进度表给上面这些源补 `HISTORY` 行（幂等）。
      *
@@ -213,14 +248,20 @@ object UnifiedHistory {
      * 任何一条失败只跳过它自己，不能让历史页打不开。
      */
     suspend fun backfillProgressHistory() = withContext(Dispatchers.IO) {
-        ProgressStore.snapshot().forEach { (key, entry) ->
+        for ((key, entry) in ProgressStore.snapshot()) {
             val site = key.substringBefore(':')
-            if (site !in PROGRESS_ONLY_SOURCES) return@forEach
-            val gid = key.substringAfter(':', "").toLongOrNull() ?: return@forEach
-            runCatching {
-                if (!EhDB.syncGalleryExists(site, gid)) return@runCatching
+            if (site !in PROGRESS_ONLY_SOURCES) continue
+            val gid = key.substringAfter(':', "").toLongOrNull() ?: continue
+            try {
+                // 用户在历史页清空过这个源：清空前已有的进度不再回填历史（进度本身保留在 ProgressStore）。
+                if (!clearMarks.shouldBackfill(site, entry.updatedAt)) continue
+                if (!EhDB.syncGalleryExists(site, gid)) continue
                 EhDB.syncPutHistory(site, gid, entry.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
-            }.onFailure { AppLog.w(TAG, "补历史失败 $key", it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.w(TAG, "补历史失败 $key", e)
+            }
         }
     }
 
@@ -236,8 +277,48 @@ object UnifiedHistory {
         sources: Set<String>? = null,
     ): List<UnifiedHistoryEntry> = recentFrom(defaultSources(), offset, limit, sources)
 
+    /**
+     * 跨源关键词搜索 + 来源过滤 + 分页（标题词 AND / 来源 galleryId 精确匹配）。
+     * 关键词为空等价于 [recent][UnifiedHistory.recent]。
+     */
+    suspend fun search(
+        keyword: String,
+        offset: Int = 0,
+        limit: Int,
+        sources: Set<String>? = null,
+    ): List<UnifiedHistoryEntry> = searchFrom(defaultSources(), keyword, offset, limit, sources)
+
     /** 去重后的总条数。 */
     suspend fun count(sources: Set<String>? = null): Int = countFrom(defaultSources(), sources)
+
+    /**
+     * 按来源清空历史（#28 只清当前来源）：同时清掉 Room `HISTORY` 里该来源的行和
+     * nhentai/禁漫/哔咔各自的 JSON 历史；其它来源、阅读进度、收藏、下载、搜索历史都不动。
+     * 失败抛异常（例如 JSON 原子写盘失败），不会静默假装清空成功。
+     */
+    suspend fun clear(source: String) = clearSources(setOf(source))
+
+    /** 清空全部来源的历史；同样只删历史，不删进度/收藏/下载/搜索历史。 */
+    suspend fun clearAll() = clearSources(null)
+
+    private suspend fun clearSources(sources: Set<String>?) = withContext(Dispatchers.IO) {
+        val targets = sources?.toSet() ?: ALL_SOURCES
+        if (targets.isEmpty()) return@withContext
+        // 先写清空标记再删历史：写标记失败就直接抛，历史保持原样。hitomi/绅士漫画否则会被
+        // backfillProgressHistory 从旧进度里重新补回来（进度按 #28 要求不清）。
+        val progressOnly = targets.filter { it in PROGRESS_ONLY_SOURCES }
+        if (progressOnly.isNotEmpty()) {
+            clearMarks.markCleared(progressOnly, System.currentTimeMillis())
+        }
+        if (sources == null) {
+            EhDB.clearHistoryRows()
+        } else {
+            targets.forEach { site -> EhDB.clearHistoryRows(site) }
+        }
+        if (sources == null || SiteKey.NHENTAI in targets) NhentaiHistory.clearAll()
+        if (sources == null || SiteKey.JM in targets) JmHistory.clearAll()
+        if (sources == null || SiteKey.PICACG in targets) PicacgHistory.clearAll()
+    }
 
     internal suspend fun recentFrom(
         providers: List<UnifiedHistorySource>,
@@ -247,25 +328,51 @@ object UnifiedHistory {
     ): List<UnifiedHistoryEntry> {
         if (limit <= 0) return emptyList()
         val want = (offset.coerceAtLeast(0) + limit).coerceAtMost(MAX_PER_SOURCE)
-        val all = providers
-            .filter { sources == null || it.source in sources }
-            .flatMap { provider ->
-                runCatching { provider.entries(want) }.getOrElse { error ->
-                    AppLog.w(TAG, "读取 ${provider.source} 历史失败，跳过这个源", error)
-                    emptyList()
-                }
-            }
+        // 按来源筛选时不能只向 provider 要 want 条：E 站 Room 的 HISTORY 混放多个来源，
+        // 最新 want 条可能全是别的源，目标来源会整段缺席。筛选时按单源上限取足再过滤。
+        val fetchLimit = if (sources == null) want else MAX_PER_SOURCE
+        val all = collectEntries(providers, fetchLimit)
         return mergeHistory(all, sources, offset, limit)
+    }
+
+    internal suspend fun searchFrom(
+        providers: List<UnifiedHistorySource>,
+        keyword: String,
+        offset: Int,
+        limit: Int,
+        sources: Set<String>? = null,
+    ): List<UnifiedHistoryEntry> {
+        if (limit <= 0) return emptyList()
+        val all = collectEntries(providers, MAX_PER_SOURCE)
+        return mergeHistory(all, sources, offset, limit, keyword)
     }
 
     internal suspend fun countFrom(
         providers: List<UnifiedHistorySource>,
         sources: Set<String>? = null,
     ): Int {
-        val all = providers
-            .filter { sources == null || it.source in sources }
-            .flatMap { provider -> runCatching { provider.entries(MAX_PER_SOURCE) }.getOrDefault(emptyList()) }
+        val all = collectEntries(providers, MAX_PER_SOURCE)
         return historyCount(all, sources)
+    }
+
+    /**
+     * 不按 provider.source 预筛：EhHistorySource 承载的是 Room HISTORY 里所有来源的行
+     * （E / hitomi / 绅士漫画等），来源过滤统一在合并/计数阶段按 entry.source 做，
+     * 否则筛 hitomi 时会把整个 Room provider 过滤掉。
+     */
+    private suspend fun collectEntries(
+        providers: List<UnifiedHistorySource>,
+        limit: Int,
+    ): List<UnifiedHistoryEntry> = providers.flatMap { provider ->
+        try {
+            provider.entries(limit)
+        } catch (e: CancellationException) {
+            // 切来源/退出页面会取消旧请求；必须原样传出去，不能让旧结果返回空表覆盖新结果。
+            throw e
+        } catch (e: Throwable) {
+            AppLog.w(TAG, "读取 ${provider.source} 历史失败，跳过这个源", e)
+            emptyList()
+        }
     }
 
     internal fun defaultSources(): List<UnifiedHistorySource> = listOf(

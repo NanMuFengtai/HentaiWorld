@@ -3,6 +3,7 @@ package com.hippo.ehviewer.nhentai
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -142,11 +143,26 @@ object NhentaiHistory {
 
     fun clear() {
         scope.launch {
-            mutex.withLock {
-                loaded = true
-                mutableEntries.value = emptyList()
-                runCatching { if (file.exists()) file.delete() }
-            }
+            runCatching { clearAll() }.onFailure { AppLog.w(TAG, "清空历史失败", it) }
+        }
+    }
+
+    /**
+     * 挂起版清空：用于统一历史按源清空（#28）。先把磁盘文件原子写成 `[]`，
+     * 成功后才清内存；写失败会抛异常，内存与磁盘都不动。
+     */
+    suspend fun clearAll() {
+        mutex.withLock {
+            clearFileLocked()
+            loaded = true
+            mutableEntries.value = emptyList()
+        }
+    }
+
+    private fun clearFileLocked() {
+        if (!file.exists()) return
+        if (!AtomicFiles.writeText(file, "[]")) {
+            throw IOException("清空 nhentai 历史失败")
         }
     }
 

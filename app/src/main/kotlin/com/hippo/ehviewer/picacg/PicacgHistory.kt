@@ -3,6 +3,7 @@ package com.hippo.ehviewer.picacg
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,6 +104,29 @@ object PicacgHistory {
 
     /** 清掉一本所有话的页码（保留历史条目；重置已下载/同步删除进度用）。 */
     suspend fun clearProgress(id: String) = applyProgressBatch(emptyMap(), setOf(id))
+
+    /**
+     * 挂起版清空：用于统一历史按源清空（#28）。先把磁盘文件原子写成 `[]`，
+     * 成功后才清内存；写失败会抛异常，内存与磁盘都不动。
+     */
+    suspend fun clearAll() {
+        mutex.withLock {
+            if (file.exists() &&
+                !AtomicFiles.writeText(file, json.encodeToString(emptyList<PicacgHistoryEntry>()))
+            ) {
+                throw IOException("清空哔咔历史失败")
+            }
+            loaded = true
+            mutableEntries.value = emptyList()
+        }
+    }
+
+    /** 异步清空（现有 UI 便利入口）；失败只记日志，清空结果以 [clearAll] 为准。 */
+    fun clear() {
+        scope.launch {
+            runCatching { clearAll() }.onFailure { AppLog.w(TAG, "清空历史失败", it) }
+        }
+    }
 
     /**
      * 同步进度写到已有条目：带 chapter 就写那一话，否则写这本最近读的那一话。
