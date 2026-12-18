@@ -213,6 +213,7 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                     selected = if (site in selected) selected - site else selected + site
                 },
                 onClear = { selected = emptySet() },
+                allLabel = stringResource(id = com.ehviewer.core.i18n.R.string.history_all_sources),
             )
             if (entries.isNotEmpty()) {
                 syncMessage?.let {

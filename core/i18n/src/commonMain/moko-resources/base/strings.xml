@@ -992,4 +992,31 @@
     <string name="black_dark_theme_summary">Only applies in dark mode</string>
     <string name="skin_card_desc">Theme style: %1$s</string>
     <string name="skin_card_desc_selected">Theme style: %1$s, selected</string>
+    <!-- Unified history redo (#28) -->
+    <string name="history_all_sources">All</string>
+    <string name="history_group_today">Today</string>
+    <string name="history_group_recent_seven_days">Recent 7 days</string>
+    <string name="history_group_earlier">Earlier</string>
+    <string name="history_chapter_progress">Chapter %1$d · %2$d/%3$d</string>
+    <string name="history_continue_reading">Continue reading</string>
+    <string name="history_recently_read">Recently read</string>
+    <string name="history_clear">Clear</string>
+    <string name="history_clear_title">Clear history?</string>
+    <string name="history_clear_all_body">Will clear history from all %1$d sources (%2$d entries).</string>
+    <string name="history_clear_source_body">Currently showing only %1$s history.</string>
+    <string name="history_clear_source_action">Clear %1$s only (%2$d entries)</string>
+    <string name="history_clear_all_sources_action">Clear all sources (%1$d entries)</string>
+    <string name="history_clear_all_confirm">Clear all</string>
+    <string name="history_cleared_all">History cleared</string>
+    <string name="history_cleared_source">Cleared %1$s history</string>
+    <string name="history_empty_title">No reading history yet</string>
+    <string name="history_empty_summary">Works you read will show up here</string>
+    <string name="history_source_empty">%1$s has no reading history</string>
+    <string name="history_show_all_sources">View all sources</string>
+    <string name="history_no_search_result">No matching history</string>
+    <string name="history_clear_search">Clear search</string>
+    <string name="history_search">Search</string>
+    <string name="history_close_search">Close search</string>
+    <string name="history_search_placeholder">Search history</string>
+    <string name="history_cancel">Cancel</string>
 </resources>

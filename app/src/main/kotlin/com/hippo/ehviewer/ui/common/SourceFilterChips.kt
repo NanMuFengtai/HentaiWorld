@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -36,9 +37,10 @@ fun SourceFilterChips(
     onToggle: (Int) -> Unit,
     modifier: Modifier = Modifier,
     onClear: () -> Unit = { },
+    allLabel: String = "全部",
 ) {
     Row(
-        modifier = modifier.height(40.dp),
+        modifier = modifier.height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
@@ -48,7 +50,7 @@ fun SourceFilterChips(
         ) {
             item {
                 Chip(
-                    label = "全部",
+                    label = allLabel,
                     accent = null,
                     selected = selected.isEmpty(),
                     onClick = onClear,
@@ -73,28 +75,36 @@ private fun Chip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (selected) (accent ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.12f) else Color.Transparent
-    val fg = if (selected) (accent ?: MaterialTheme.colorScheme.primary).let { it } else MaterialTheme.colorScheme.onSurfaceVariant
-    Text(
-        text = label,
+    val shape = RoundedCornerShape(999.dp)
+    val accentColor = accent ?: MaterialTheme.colorScheme.primary
+    val bg = if (selected) accentColor.copy(alpha = 0.12f) else Color.Transparent
+    val fg = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
         modifier = Modifier
-            .height(32.dp)
-            .background(bg, RoundedCornerShape(999.dp))
-            .border(
-                width = if (selected) 1.dp else 0.dp,
-                color = if (selected) (accent ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.55f) else Color.Transparent,
-                shape = RoundedCornerShape(999.dp),
-            )
+            .height(48.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        letterSpacing = 0.3.sp,
-        color = fg,
-    )
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier
+                .height(32.dp)
+                .background(bg, shape)
+                .border(
+                    width = if (selected) 1.dp else 0.dp,
+                    color = if (selected) accentColor.copy(alpha = 0.55f) else Color.Transparent,
+                    shape = shape,
+                )
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            letterSpacing = 0.3.sp,
+            color = fg,
+        )
+    }
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.ui.main.SiteAccent
 
@@ -64,6 +65,17 @@ fun sourceLabel(site: Int): String = when (site) {
     Sites.JM -> "禁漫"
     Sites.PICACG -> "哔咔"
     else -> "未知"
+}
+
+/** 六源名称的 i18n 资源（沿用搜索筛选里的四语来源名）。 */
+fun sourceNameRes(site: Int): Int = when (site) {
+    Sites.EH -> R.string.search_source_eh
+    Sites.NHENTAI -> R.string.search_source_nhentai
+    Sites.HITOMI -> R.string.search_source_hitomi
+    Sites.HTMANGA -> R.string.search_source_htmanga
+    Sites.JM -> R.string.search_source_jm
+    Sites.PICACG -> R.string.search_source_picacg
+    else -> R.string.search_source_eh
 }
 
 /** 深色模式下标签字色用亮态，浅色压暗一点才在 12% 底色上看得清。 */

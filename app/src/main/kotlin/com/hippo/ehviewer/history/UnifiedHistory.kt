@@ -53,6 +53,10 @@ data class UnifiedHistoryEntry(
     val thumbKey: String? = null,
     val token: String? = null,
     val chapterId: String? = null,
+    /** 是否有阅读进度（E/漫游进度行存在，或 JSON 历史记到了第 1 页之后）。 */
+    val hasProgress: Boolean = false,
+    /** 多话本的章节序号（第几话）；没有章节信息时为 null。 */
+    val chapterNumber: Int? = null,
 ) {
     /** 去重键：同一个源里同一个 id 只能留一条。 */
     val key: String get() = "$source:$galleryId"
@@ -80,8 +84,9 @@ internal const val EH_HISTORY_SQL: String = """
            IFNULL(G.PAGES, 0) AS PAGES,
            G.TITLE AS TITLE,
            G.TOKEN AS TOKEN,
-           G.THUMB AS THUMB,
-           G.GID_TEXT AS GID_TEXT
+            G.THUMB AS THUMB,
+            G.GID_TEXT AS GID_TEXT,
+            CASE WHEN P.PAGE IS NOT NULL THEN 1 ELSE 0 END AS HAS_PROGRESS
     FROM HISTORY H
     JOIN GALLERIES G ON G.SITE = H.SITE AND G.GID = H.GID
     LEFT JOIN PROGRESS P ON P.SITE = H.SITE AND P.GID = H.GID
@@ -100,6 +105,7 @@ data class UnifiedHistoryRow(
     val token: String?,
     val thumb: String?,
     val gidText: String?,
+    val hasProgress: Boolean = false,
 )
 
 /** 行 → 统一条目。[gallery] 留作扩展位：以后要从 GALLERIES 拿更多字段时不用改签名。 */
@@ -120,6 +126,7 @@ internal fun ehHistoryEntry(row: UnifiedHistoryRow): UnifiedHistoryEntry {
         coverUrl = fullUrl,
         thumbKey = thumb?.takeIf { fullUrl == null },
         token = row.token,
+        hasProgress = row.hasProgress,
     )
 }
 
@@ -140,6 +147,7 @@ internal fun nhentaiHistoryEntry(entry: NhentaiHistoryEntry): UnifiedHistoryEntr
     total = entry.pages.coerceAtLeast(0),
     updatedAt = entry.timestamp,
     coverUrl = nhentaiCoverUrl(entry.thumbnail),
+    hasProgress = entry.lastPage > 0,
 )
 
 internal fun jmHistoryEntry(entry: JmHistoryEntry): UnifiedHistoryEntry = UnifiedHistoryEntry(
@@ -153,6 +161,8 @@ internal fun jmHistoryEntry(entry: JmHistoryEntry): UnifiedHistoryEntry = Unifie
     updatedAt = entry.timestamp,
     chapterId = entry.chapterId.takeIf { it > 0 }?.toString(),
     coverUrl = jmCoverUrl(entry.albumId),
+    hasProgress = entry.lastPage > 0,
+    chapterNumber = entry.chapterSort.takeIf { entry.chapters > 1 && it > 0 },
 )
 
 internal fun picacgHistoryEntry(entry: PicacgHistoryEntry): UnifiedHistoryEntry = UnifiedHistoryEntry(
@@ -165,6 +175,8 @@ internal fun picacgHistoryEntry(entry: PicacgHistoryEntry): UnifiedHistoryEntry 
     total = entry.pages.coerceAtLeast(0),
     updatedAt = entry.timestamp,
     chapterId = entry.chapter.takeIf { it.isNotBlank() },
+    hasProgress = entry.lastPage > 0,
+    chapterNumber = entry.chapter.toIntOrNull()?.takeIf { it > 1 },
 )
 
 /** [SiteKey] → app 的源序号。移到了 [Sites.indexOf]，两处聚合共用一份。 */

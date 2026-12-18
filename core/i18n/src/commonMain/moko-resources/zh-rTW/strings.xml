@@ -780,4 +780,34 @@
     <string name="settings_appearance">外觀</string>
     <string name="settings_dynamic_color">跟隨桌布取色</string>
     <string name="settings_dynamic_color_summary">用桌布取色代替品牌粉，預設關閉</string>
+    <!-- 統一歷史重做（#28） -->
+    <string name="history_all_sources">全部</string>
+    <string name="history_group_today">今天</string>
+    <string name="history_group_recent_seven_days">最近七天</string>
+    <string name="history_group_earlier">更早</string>
+    <string name="history_chapter_progress">第 %1$d 話 · %2$d/%3$d</string>
+    <string name="history_continue_reading">繼續閱讀</string>
+    <string name="history_recently_read">最近閱讀</string>
+    <string name="history_clear">清除</string>
+    <string name="history_clear_title">清除歷史紀錄？</string>
+    <string name="history_clear_all_body">將清除全部 %1$d 個來源的歷史紀錄（共 %2$d 筆）。</string>
+    <string name="history_clear_source_body">目前只顯示 %1$s 的歷史。</string>
+    <string name="history_clear_source_action">只清除 %1$s（%2$d 筆）</string>
+    <string name="history_clear_all_sources_action">清除全部來源（%1$d 筆）</string>
+    <string name="history_clear_all_confirm">清除全部</string>
+    <string name="history_cleared_all">已清除全部歷史</string>
+    <string name="history_cleared_source">已清除 %1$s 的歷史</string>
+    <string name="history_empty_title">還沒有閱讀紀錄</string>
+    <string name="history_empty_summary">看過的作品會出現在這裡</string>
+    <string name="history_source_empty">%1$s 還沒有閱讀紀錄</string>
+    <string name="history_show_all_sources">查看全部來源</string>
+    <string name="history_no_search_result">沒有找到相符的歷史</string>
+    <string name="history_clear_search">清除搜尋</string>
+    <string name="history_search">搜尋</string>
+    <string name="history_close_search">關閉搜尋</string>
+    <string name="history_search_placeholder">搜尋歷史</string>
+    <string name="history_cancel">取消</string>
+    <!-- 既有进度文案補齊（統一歷史的非多話本行會用到） -->
+    <string name="progress_resume">續讀 %1$d/%2$d</string>
+    <string name="progress_reread">重讀</string>
 </resources>

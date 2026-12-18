@@ -105,6 +105,7 @@ fun AnimatedVisibilityScope.UnifiedDownloadsScreen(navigator: DestinationsNaviga
                     selected = if (site in selected) selected - site else selected + site
                 },
                 onClear = { selected = emptySet() },
+                allLabel = stringResource(id = com.ehviewer.core.i18n.R.string.history_all_sources),
             )
             Box(modifier = Modifier.fillMaxSize()) {
                 when {

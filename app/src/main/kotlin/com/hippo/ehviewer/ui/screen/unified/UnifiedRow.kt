@@ -76,28 +76,11 @@ fun UnifiedRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .width(56.dp)
-                .height(76.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            val displayUrl = coverUrl?.takeIf { it.isNotBlank() } ?: coverImage?.primaryUrl
-            if (coverImage != null && coverImage.headers.isNotEmpty()) {
-                HitomiCover(
-                    image = coverImage,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else if (!displayUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = displayUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-        }
+        UnifiedCover(
+            coverUrl = coverUrl,
+            coverImage = coverImage,
+            modifier = Modifier.width(56.dp).height(76.dp),
+        )
         Column(
             modifier = Modifier.weight(1f).padding(start = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -128,6 +111,35 @@ fun UnifiedRow(
                     strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                 )
             }
+        }
+    }
+}
+
+/** 合并列表统一封面：普通源交给 Coil，带请求头的 hitomi 封面走 HitomiCover（带缓存）。 */
+@Composable
+fun UnifiedCover(
+    coverUrl: String?,
+    coverImage: SourceImage?,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        val displayUrl = coverUrl?.takeIf { it.isNotBlank() } ?: coverImage?.primaryUrl
+        if (coverImage != null && coverImage.headers.isNotEmpty()) {
+            HitomiCover(
+                image = coverImage,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (!displayUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = displayUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
         }
     }
 }
