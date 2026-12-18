@@ -133,6 +133,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
     vm: NhentaiListViewModel = viewModel(key = com.hippo.ehviewer.ui.main.LocalSectionKey.current) { NhentaiListViewModel(args) },
 ) = Screen(navigator) {
     val gridState = rememberLazyGridState()
+    com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { gridState.scrollToItem(0) }
     val searchFieldState = rememberTextFieldState()
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var showDateFilter by remember { mutableStateOf(false) }
@@ -142,13 +143,6 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
 
     LaunchedEffect(Unit) { NhentaiHistory.load() }
 
-    // 顶部收不收只看列表滚到哪：离开列表顶部超过一屏的 1/6 就收起，回到顶部附近就露出。
-    // 方向判据在快速甩动时会被回弹带偏（冒烟 S11 反复红），位置判据是确定的。
-    val headerHidden by remember {
-        derivedStateOf {
-            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 300
-        }
-    }
     // 转圈只跟「用户拉过」走，且带超时上限（不超过 8 秒）：绑 vm.loading 时源一卡住就会一直转，
     // PullToRefreshBox 会因此吞掉竖向手势（连上滑都不响应）。
     val pullRefresh = rememberPullRefresh(isLoading = { vm.loading }, onRefresh = { vm.reload() })
@@ -210,7 +204,6 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
         title = title,
         searchFieldHint = stringResource(R.string.nhentai_search_hint),
         searchFieldState = searchFieldState,
-        searchBarOffsetY = { if (headerHidden) -600 else 0 },
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
         topStrip = { SourceTabStrip() },
@@ -421,6 +414,8 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    val tagsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { tagsListState.scrollToItem(0) }
 
     LaunchedEffect(reloadKey) {
         loading = true
@@ -454,7 +449,7 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                else -> LazyColumn(state = tagsListState, modifier = Modifier.fillMaxSize()) {
                     items(tags, key = { it.id }) { tag ->
                         ListItem(
                             headlineContent = { Text(text = tag.name) },

@@ -93,6 +93,7 @@ private class FavoritePages : androidx.lifecycle.ViewModel() {
 @Composable
 fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     val gridState = rememberLazyGridState()
+    com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { gridState.scrollToItem(0) }
     val vm = androidx.lifecycle.viewmodel.compose.viewModel(key = "jm-favorites:${JmAuth.user?.uid}") { FavoritePages() }
     val items = vm.items
     val total = vm.total

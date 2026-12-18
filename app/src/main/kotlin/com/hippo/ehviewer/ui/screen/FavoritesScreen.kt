@@ -114,6 +114,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     var searchBarOffsetY by remember { mutableIntStateOf(0) }
     var fabExpanded by remember { mutableStateOf(false) }
     var fabHidden by remember { mutableStateOf(false) }
+    val favoriteDetailListState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val favoriteThumbListState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
 
     // Derived State
     val keyword = urlBuilder.keyword
@@ -204,6 +206,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         title = title,
         searchFieldHint = searchBarHint,
         localSearch = urlBuilder.isLocal,
+        collapseResetKey = urlBuilder,
         searchBarOffsetY = { searchBarOffsetY },
         trailingIcon = {},
         expandedTrailing = {
@@ -215,6 +218,9 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         topStrip = { SourceTabStrip() },
     ) { contentPadding ->
         val listMode by Settings.listMode.collectAsState()
+        com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect {
+            if (listMode == 0) favoriteDetailListState.scrollToItem(0) else favoriteThumbListState.scrollToItem(0)
+        }
         val height by collectListThumbSizeAsState()
         val showPages by Settings.showGalleryPages.collectAsState()
         val showProgress by Settings.showReadingProgress.collectAsState()
@@ -239,6 +245,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
             contentModifier = Modifier.nestedScroll(searchBarConnection),
             contentPadding = contentPadding,
             listMode = listMode,
+            detailListState = favoriteDetailListState,
+            thumbListState = favoriteThumbListState,
             detailItemContent = { info ->
                 val checked = info.gid in checkedInfoMap
                 CheckableItem(

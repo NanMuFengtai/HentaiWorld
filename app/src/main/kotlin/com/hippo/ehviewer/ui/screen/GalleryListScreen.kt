@@ -213,6 +213,9 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     ReportDrawnWhen { data.loadState.refresh !is LoadState.Loading }
     FavouriteStatusRouter.Observe(data)
     val listMode by Settings.listMode.collectAsState()
+    com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect {
+        if (listMode == 0) listState.scrollToItem(0) else gridState.scrollToItem(0)
+    }
 
     val entries = stringArrayResource(id = com.hippo.ehviewer.R.array.toplist_entries)
     val values = stringArrayResource(id = com.hippo.ehviewer.R.array.toplist_values)
@@ -514,6 +517,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             }.orEmpty()
         },
         localSearch = false,
+        collapseResetKey = urlBuilder,
         searchBarOffsetY = { searchBarOffsetY },
         // 折叠态一个按钮都不留（用户 12-12 的要求）：搜索已经直接进「全部源」结果页，
         // 换源这件事在结果页里做，不需要在这里再放一个按钮。
