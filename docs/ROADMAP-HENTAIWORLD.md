@@ -2,13 +2,13 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-19 03:25 · 线上 **1.0.310** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
+## 0. 现状基线（12-19 05:20 · 线上 **1.0.316** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.310**（#28 统一历史重做 + #24 下载状态筛选条 + #9 卡片信息规则）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.310`（12-19 03:18 CST 发布，附件 `HentaiWorld-1.0.310-10310.apk` 13,496,672 字节，sha256 `f0b1af7f55870a4b9c1971f4341909d76af10609e2e30472b4d199ac5c6abaf1`，`BUILD_TIME: 1797619702`、`COMMIT: 0ef317b`；digest/下载重算一致，notes `out/release-notes-1.0.310.md`）。上一版 `v1.0.303`（sha256 `22f553e9…3571`，`COMMIT: 73aa743`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236` |
-| 代码 | `main` = `0ef317b`（已推新仓，origin/main 同步）；1.0.310 = `59e217d`（#28 `feat/unified-history-redo`：`86abb9a`+`3b3b10b`）+ `0ef317b`（#24/#9 `fix/ops-batch6-downloads-cards`：`f346745`+`f898524`）；1.0.303 对应 `73aa743`；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
-| 测试 | app **123 suites / 800 tests**（含 `UnifiedHistoryPresentationTest` 7、`CardMetaTest` 7、`DownloadStatusFilterTest` 6 等）0 失败、core:common 32 suites / 316 tests 0 失败、`spotlessCheck` 通过（1.0.310，12-19 02:50）；1.0.303 时 app 120 / 780 |
+| 线上版 | **1.0.316**（#27 多选底部工具栏与删除范围 + #26 下载卡片「更多」菜单 + 下载 P3 + BUG-314-01 刷新修复；含 1.0.314 全部内容）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.316`（12-19 05:10 CST 发布，附件 `HentaiWorld-1.0.316-10316.apk` 13,519,636 字节，sha256 `538f582b7eaf5d0cfe1c95d440da1e52f2a3e35963678edfb398d0692c92b8a6`，`BUILD_TIME: 1797627161`、`COMMIT: e6b05e6`；digest/下载重算一致，notes `out/release-notes-1.0.316.md`）。上一版 `v1.0.310`（sha256 `f0b1af7f…6abaf1`，`COMMIT: 0ef317b`）；`v1.0.303`（sha256 `22f553e9…3571`，`COMMIT: 73aa743`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选 |
+| 代码 | `main` = `e6b05e6`（已推新仓，origin/main 同步）；1.0.316 = `f4aba1c`（#27/#26/P3 `fix/ops-batch7-downloads-actions`：`786c262`+`35d3704`）+ `e6b05e6`（BUG-314-01 `fix/download-refresh-version`：`bd6bcb5`）；1.0.310 对应 `0ef317b`（`59e217d` #28 `86abb9a`+`3b3b10b` + #24/#9 `f346745`+`f898524`）；1.0.303 对应 `73aa743`；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
+| 测试 | app **125 suites / 807 tests**（含 `DownloadItemActionsTest` 6、`DownloadRefreshVersionTest` 1、`UnifiedHistoryPresentationTest` 7、`CardMetaTest` 7 等）0 失败、core:common 32 suites / 316 tests 0 失败、`spotlessCheck` 通过（1.0.316，12-19 04:54）；1.0.310 时 app 123 / 800 |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
@@ -30,6 +30,13 @@
 - 巡检：`86abb9a` 可合并（低风险 8）；`f346745` 需修 1 个必须修（M1）→ `3b3b10b`/`f898524` 复核可接受；两支合并仅 4 份 strings 末尾 key 冲突（双方保留）。
 - 验收/发布：main `0ef317b`；app 123 suites / 800 tests、core:common 32/316、spotless 通过；质检 1.0.310（`out/qa-1.0.310/REPORT.md`）**可发布**（#28/#24/#9 优先项与回归实测通过；4 条 P3/P4 观察非阻断记入 KNOWN-ISSUES）；`v1.0.310` 12-19 03:18 CST 新仓 Latest（13,496,672 字节，sha256 `f0b1af7f…6abaf1`，`BUILD_TIME: 1797619702`，`COMMIT: 0ef317b`；digest/下载重算一致；旧仓仍 1.0.236）；notes `out/release-notes-1.0.310.md`。
 - 未验/后续：E 搜索·收藏·历史列表、E 网格角标、JM、搜索结果卡、nhentai 进度条、统一收藏行单位、大字体；#28 已读完重读/多话本章节/清空禁用等；#24 等待中·失败多数据/页内返回保留/顶栏收起跟随；#9 其余源进度与角标、圆角遮页数微调留后续。
+
+### 12-19 凌晨 · #27 多选底部工具栏 + #26 下载卡片更多菜单 + 下载 P3（1.0.316 已发布）
+
+- 码匠 `fix/ops-batch7-downloads-actions`：`786c262`（#27 多选底栏 开始/暂停/导出/移动/删除、顶栏 ×/已选 N 本/全选·取消全选、删除范围弹窗（删本地文件默认勾选、清进度默认不勾选、预计释放按实际目录）、等下载清理后再删目录、NonCancellable 删除；#26 列表/网格卡片 ⋮ 按状态列动作、重新下载确认、点已完成续读/未完成进详情；OBS-310-01 搜索词归一、OBS-310-02 状态筛选重算、OBS-310-03 回车/箭头同路提交）+ `35d3704`（巡检 4 条低风险：删除不可取消且失败不误报成功、删除前等清理、多选底部 inset 不双算、取消删本地文件时隐藏预计释放行）。
+- 巡检：`786c262` 可合并（8 条低风险，4 条并入 `35d3704`）→ `35d3704` 复核「可接受，无需再修」。
+- 验收/发布：1.0.314 候选（`f4aba1c`，app 124/806）质检 **需修** BUG-314-01（取消勾选删本地文件后删除，列表与计数不刷新；`invalidateKey = !invalidateKey` 同帧抵消，2/2 复现）→ 码匠 `bd6bcb5` 改单调递增 `refreshVersion` + 1 条单测 → 巡检复核可合并 → main `e6b05e6`（spotless 通过、app 125/807、core 32/316）→ 质检 1.0.316 定向复测 **可发布**（原路径连续 6 次删除均即时刷新、刷新链路回归、升级 1.0.314→1.0.316 保数据一致、冷启动 1536ms、logcat 24,280 行 FATAL/ANR=0）→ `v1.0.316` 12-19 05:10 CST 新仓 Latest（13,519,636 字节，sha256 `538f582b…b8a6`，`BUILD_TIME: 1797627161`，`COMMIT: e6b05e6`；digest/下载重算一致；旧仓仍 1.0.236）；notes `out/release-notes-1.0.316.md`；质检报告 `out/qa-1.0.314/REPORT.md`（需修）、`out/qa-1.0.316/REPORT.md`（可发布）。
+- 未验/后续：网格模式 ⋮、下载中/等待中 ⋮、导出 CBZ 实际执行、删除弹窗取消、删除确认后立即返回/旋屏、搜索 Enter 提交、等待中状态数据、360dp/大字体、跨站同 gid；非阻断观察（重新下载失败显示「CBZ 归档失败」；暂停后卡片「未启动」而计数「已暂停」；搜索状态返回需两次）与残余低风险记入 KNOWN-ISSUES；32 条清单其余项见 KNOWN-ISSUES「功能未做」。
 
 ### 12-18 晚–12-19 凌晨 · 32 条清单批次（1.0.303 已发布）
 
