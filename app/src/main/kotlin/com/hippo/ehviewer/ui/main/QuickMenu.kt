@@ -25,10 +25,15 @@ data class QuickMenuItem(
  *
  * 对照 1.0.172 的实际实现恢复：
  * - 用 core 里原来的 `FabLayout`：主按钮 + 沿竖直方向依次弹出的小 FAB，每个按钮各自独立，没有整块底板
- * - 保留原来的 300ms 位移/旋转动效与页面操作顺序
- * - 在「本页」四项之上叠加 历史 / 收藏 / 下载 / 设置 四个全局入口
+ * - 保留原来的 300ms 位移/旋转动效；站点操作放上面，历史 / 收藏 / 下载 / 设置放最下面（靠近主按钮）
  * - 不随滚动隐藏：四个全局入口只有这一条路
  */
+internal fun quickMenuOrder(
+    goItems: List<QuickMenuItem>,
+    pageItems: List<QuickMenuItem>,
+    extraItems: List<QuickMenuItem>,
+): List<QuickMenuItem> = pageItems + extraItems + goItems
+
 @Composable
 fun QuickMenu(
     scope: CoroutineScope,
@@ -47,7 +52,7 @@ fun QuickMenu(
                 onExpandChanged = { expanded = it },
                 autoCancel = true,
             ) {
-                (goItems + pageItems + extraItems).forEach { item ->
+                quickMenuOrder(goItems, pageItems, extraItems).forEach { item ->
                     onClick(item.icon, item.label) { item.onClick() }
                 }
             }

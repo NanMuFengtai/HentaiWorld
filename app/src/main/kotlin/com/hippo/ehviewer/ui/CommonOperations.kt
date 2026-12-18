@@ -567,7 +567,7 @@ suspend fun confirmRemoveDownload(info: GalleryInfo) {
     val text = appCtx.getString(R.string.download_remove_dialog_message, EhUtils.getSuitableTitle(info))
     val checked = confirmRemoveDownload(text)
     withIOContext {
-        DownloadManager.deleteDownload(info.gid, checked)
+        DownloadManager.deleteDownload(info.site, info.gid, checked)
     }
 }
 
@@ -577,7 +577,7 @@ suspend fun confirmRemoveDownloadRange(list: Collection<DownloadInfo>) {
     val checked = confirmRemoveDownload(text)
     withIOContext {
         // Delete
-        DownloadManager.deleteRangeDownload(list.mapToLongArray(DownloadInfo::gid))
+        DownloadManager.deleteRangeDownload(list.toList())
         // Delete image files
         if (checked) {
             list.forEach { info ->
