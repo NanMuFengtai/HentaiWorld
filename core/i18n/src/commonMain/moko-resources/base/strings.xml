@@ -1019,4 +1019,13 @@
     <string name="history_close_search">Close search</string>
     <string name="history_search_placeholder">Search history</string>
     <string name="history_cancel">Cancel</string>
+    <string name="unit_pages">p</string>
+    <string name="unit_chapters">ch</string>
+    <string name="download_chip_all">All</string>
+    <string name="download_chip_downloading">Downloading</string>
+    <string name="download_chip_waiting">Queued</string>
+    <string name="download_chip_paused">Paused</string>
+    <string name="download_chip_failed">Failed</string>
+    <string name="download_chip_finished">Completed</string>
+    <string name="download_chip_count">%1$s %2$d</string>
 </resources>

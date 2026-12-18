@@ -62,6 +62,9 @@ import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.source.DownloadChapterSummary
 import com.hippo.ehviewer.download.source.DownloadChapters
+import com.hippo.ehviewer.ui.common.hasVisibleRating
+import com.hippo.ehviewer.ui.common.pagesMetaText
+import com.hippo.ehviewer.ui.common.visibleUploader
 import com.hippo.ehviewer.util.FileUtils
 
 /** 卡片右侧主操作：按下载状态决定，已完成绝不能再走「开始下载」。 */
@@ -164,23 +167,36 @@ fun DownloadCard(
                         else -> stateFailed
                     }
                     DownloadInfo.STATE_FINISH -> {
+                        val pagesUnit = stringResource(R.string.unit_pages)
+                        val chaptersUnit = stringResource(R.string.unit_chapters)
                         val pageText = if (showProgress) {
                             val readProgress by remember { EhDB.getReadProgressFlow(info.site, info.gid) }.collectAsState(0)
-                            if (readProgress > 0) "${readProgress + 1}/${info.pages}P" else "${info.pages}P"
+                            if (readProgress > 0 && info.pages > 0) {
+                                "${readProgress + 1}/${info.pages} $pagesUnit"
+                            } else {
+                                pagesMetaText(pagesNow, null, pagesUnit, chaptersUnit)
+                            }
                         } else {
-                            "${pagesNow}P"
+                            pagesMetaText(pagesNow, null, pagesUnit, chaptersUnit)
                         }
                         // 多话本多给一眼「几话」，每话页数点这个位置看
-                        chapterSummary?.let { "${it.chapterCount} 话 · $pageText" } ?: pageText
+                        val summary = chapterSummary
+                        when {
+                            summary != null && pageText != null -> "${summary.chapterCount} $chaptersUnit · $pageText"
+                            summary != null -> "${summary.chapterCount} $chaptersUnit"
+                            else -> pageText
+                        } ?: stringResource(R.string.download_state_finish)
                     }
                     else -> null // The item has been removed and this will be disposed soon
                 }
                 ProvideTextStyle(MaterialTheme.typography.labelLarge) {
                     Row {
-                        Text(
-                            text = info.uploader.orEmpty(),
-                            modifier = Modifier.alignByBaseline().alpha(if (info.disowned) 0.5f else 1f),
-                        )
+                        visibleUploader(info.uploader)?.let {
+                            Text(
+                                text = it,
+                                modifier = Modifier.alignByBaseline().alpha(if (info.disowned) 0.5f else 1f),
+                            )
+                        }
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = stateText.orEmpty(),
@@ -224,7 +240,9 @@ fun DownloadCard(
             Row {
                 Column {
                     // Place the rating near the uploader text as there's more visual space
-                    GalleryListCardRating(rating = info.rating, modifier = Modifier.padding(top = 1.dp, bottom = 3.dp))
+                    if (hasVisibleRating(info.rating)) {
+                        GalleryListCardRating(rating = info.rating, modifier = Modifier.padding(top = 1.dp, bottom = 3.dp))
+                    }
                     // 分类位对非 E 站显示站点名：picacg 的 category 是 0，套 E 站分类枚举会显示 UNKNOWN
                     val isEh = info.site == SiteKey.EH
                     val categoryColor = if (isEh) EhUtils.getCategoryColor(info.category) else MaterialTheme.colorScheme.secondaryContainer

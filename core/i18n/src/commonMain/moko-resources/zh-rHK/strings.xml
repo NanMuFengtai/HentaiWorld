@@ -718,4 +718,13 @@
     <string name="history_close_search">關閉搜尋</string>
     <string name="history_search_placeholder">搜尋歷史</string>
     <string name="history_cancel">取消</string>
+    <string name="unit_pages">頁</string>
+    <string name="unit_chapters">話</string>
+    <string name="download_chip_all">全部</string>
+    <string name="download_chip_downloading">下載中</string>
+    <string name="download_chip_waiting">等待中</string>
+    <string name="download_chip_paused">已暫停</string>
+    <string name="download_chip_failed">失敗</string>
+    <string name="download_chip_finished">已完成</string>
+    <string name="download_chip_count">%1$s %2$d</string>
 </resources>

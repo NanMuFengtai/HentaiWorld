@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.htmanga
 
 import com.ehviewer.core.source.SourceGallery
+import com.hippo.ehviewer.ui.common.pagesMetaText
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -210,14 +211,12 @@ internal fun mergeCollectionPages(
 
 /**
  * 绅士漫画卡片第二行文案（列表/搜索共用）：
- * 合集已补到总页数 →「N 话 · X P」；只知话数 →「N 话」；普通本 →「X P」；全未知 → null（不显示 0P）。
+ * 合集已补到总页数 →「N 话 · X 页」；只知话数 →「N 话」；普通本 →「X 页」；全未知 → null（不显示 0P）。
+ * 单位由调用方传入本地化后的文案（中文 页/话，英文 p/ch），见 [pagesMetaText]。
  */
-internal fun htmangaCardMeta(pageCount: Int, chapterCount: Int?): String? {
-    val chapters = chapterCount ?: 0
-    return when {
-        chapters > 0 && pageCount > 0 -> "$chapters 话 · ${pageCount}P"
-        chapters > 0 -> "$chapters 话"
-        pageCount > 0 -> "${pageCount}P"
-        else -> null
-    }
-}
+internal fun htmangaCardMeta(
+    pageCount: Int,
+    chapterCount: Int?,
+    pagesUnit: String = "页",
+    chaptersUnit: String = "话",
+): String? = pagesMetaText(pageCount, chapterCount, pagesUnit, chaptersUnit)

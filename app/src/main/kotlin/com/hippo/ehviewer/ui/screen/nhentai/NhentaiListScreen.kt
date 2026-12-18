@@ -85,14 +85,19 @@ import com.hippo.ehviewer.nhentai.NhentaiHistory
 import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.CardReadState
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.cardReadProgress
+import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
+import com.hippo.ehviewer.ui.main.CardReadProgressBar
+import com.hippo.ehviewer.ui.main.CardStatusBadges
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.main.SourceTabStrip
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
@@ -384,24 +389,36 @@ private fun Centered(content: @Composable () -> Unit) {
 @Composable
 context(_: SharedTransitionScope, _: TransitionsVisibilityScope, _: SETNodeGenerator)
 private fun NhentaiCard(item: NhentaiApi.GalleryItem, progress: Int = 0, onClick: () -> Unit) {
+    val pagesUnit = stringResource(R.string.unit_pages)
+    val chaptersUnit = stringResource(R.string.unit_chapters)
     // 拼 URL 是纯计算，滚出滚进会反复执行，记住它别每次重组都新建字符串
     val thumbUrl = remember(item.thumbnail) { NhentaiCdn.thumb(item.thumbnail) }
+    val readState = cardReadProgress(progress, item.num_pages)
+    val pagesText = pagesMetaText(item.num_pages, null, pagesUnit, chaptersUnit)
     Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
-        SharedElementBox(key = nhentaiCoverKey(item.id), shape = ShapeDefaults.Medium) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                AsyncImage(
-                    model = thumbUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+        Box {
+            SharedElementBox(key = nhentaiCoverKey(item.id), shape = ShapeDefaults.Medium) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.72f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    AsyncImage(
+                        model = thumbUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
             }
+            CardReadProgressBar(readState, Modifier.align(Alignment.BottomStart))
+            CardStatusBadges(
+                downloaded = false,
+                readState = readState.state,
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+            )
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -410,15 +427,21 @@ private fun NhentaiCard(item: NhentaiApi.GalleryItem, progress: Int = 0, onClick
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = if (progress > 0) "${progress + 1}/${item.num_pages}P" else "${item.num_pages}P",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (progress > 0) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+        if (pagesText != null) {
+            Text(
+                text = if (readState.state != CardReadState.None) {
+                    "${progress + 1}/${item.num_pages} $pagesUnit"
+                } else {
+                    pagesText
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (readState.state != CardReadState.None) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
     }
 }
 

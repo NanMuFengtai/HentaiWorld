@@ -11,7 +11,7 @@ class HtmangaCardTextTest {
     @Test
     fun `合集有总页数时显示话数和总页数再加 kind`() {
         assertEquals(
-            "6 话 · 840P · 短篇",
+            "6 话 · 840 页 · 短篇",
             htmangaCardText(htmangaCardMeta(840, 6), "短篇"),
         )
     }
@@ -19,7 +19,8 @@ class HtmangaCardTextTest {
     @Test
     fun `合集未知总页数时只显示话数，普通本显示页数`() {
         assertEquals("6 话", htmangaCardText(htmangaCardMeta(0, 6), null))
-        assertEquals("62P · 短篇", htmangaCardText(htmangaCardMeta(62, null), "短篇"))
+        assertEquals("62 页 · 短篇", htmangaCardText(htmangaCardMeta(62, null), "短篇"))
+        assertEquals("6 ch · 840 p", htmangaCardText(htmangaCardMeta(840, 6, "p", "ch"), null))
     }
 
     @Test

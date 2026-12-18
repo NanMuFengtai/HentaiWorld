@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -227,7 +226,6 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect {
             if (listMode == 0) favoriteDetailListState.scrollToItem(0) else favoriteThumbListState.scrollToItem(0)
         }
-        val height by collectListThumbSizeAsState()
         val showPages by Settings.showGalleryPages.collectAsState()
         val showProgress by Settings.showReadingProgress.collectAsState()
         val searchBarConnection = remember {
@@ -277,7 +275,6 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
                         info = info,
                         showPages = showPages,
                         showProgress = showProgress,
-                        modifier = Modifier.height(height),
                         isInFavScene = true,
                         interactionSource = interactionSource,
                     )

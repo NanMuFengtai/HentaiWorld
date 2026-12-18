@@ -45,9 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.htmanga.HtmangaEndpoints
@@ -230,6 +232,8 @@ private fun Centered(content: @Composable () -> Unit) {
 
 @Composable
 private fun HtmangaCard(item: SourceGallery, onClick: () -> Unit) {
+    val pagesUnit = stringResource(R.string.unit_pages)
+    val chaptersUnit = stringResource(R.string.unit_chapters)
     Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
         HtmangaCover(
             image = item.cover,
@@ -245,7 +249,10 @@ private fun HtmangaCard(item: SourceGallery, onClick: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val metaText = htmangaCardText(htmangaCardMeta(item.pageCount, item.chapterCount), item.kind)
+        val metaText = htmangaCardText(
+            htmangaCardMeta(item.pageCount, item.chapterCount, pagesUnit, chaptersUnit),
+            item.kind,
+        )
         if (metaText != null) {
             Text(
                 text = metaText,

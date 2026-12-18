@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NewLabel
@@ -148,7 +147,6 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitInputText
 import com.hippo.ehviewer.ui.tools.awaitSelectAction
 import com.hippo.ehviewer.ui.tools.awaitSelectItemWithCheckBox
-import com.hippo.ehviewer.ui.tools.awaitSingleChoice
 import com.hippo.ehviewer.util.awaitActivityResult
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -292,27 +290,19 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         },
     )
     val hint = stringResource(R.string.search_bar_hint, title)
-    val list = if (DownloadManager.isInitialized) {
-        remember(filterState, invalidateKey) {
-            DownloadManager.downloadInfoList.filterTo(mutableStateListOf()) { info ->
-                filterState.take(info)
-            }.also {
-                launch {
-                    // 等启动对账跑完：卡片首帧就该是「已暂停 · 18/24」，
-                    // 而不是先画「未启动」等 notifyFlow 回来再跳。等不到也别拖白屏（400ms 上限）。
-                    var waited = 0
-                    while (!reconciled && waited < 400) {
-                        delay(16)
-                        waited += 16
-                    }
-                    delay(200)
-                    isLoading = false
-                }
-            }
+    // 「搜索词 + 标签/作者/自定义筛选」之后的列表，状态筛选条与计数都基于它；
+    // 切状态只收窄可见列表，不改变各状态计数。
+    val baseList = if (DownloadManager.isInitialized) {
+        remember(filterState.mode, filterState.label, filterState.keyword, invalidateKey) {
+            DownloadManager.downloadInfoList.filter { filterState.matchesBase(it) }
         }
     } else {
-        remember { mutableStateListOf() }
+        remember { emptyList() }
     }
+    val list = remember(baseList, filterState.status) {
+        baseList.filterTo(mutableStateListOf()) { filterState.status.matches(it) }
+    }
+    val statusCounts = remember(baseList, invalidateKey) { downloadStatusCounts(baseList) }
 
     // 打开下载页时对每条记录做一次「页数 vs 磁盘」对账：下载目录被外部删掉之后，
     // 卡片会一直写着旧的「6P」而点进去是空的。可重入、在 IO、只在进入页面时跑一次。
@@ -331,6 +321,18 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 }
             }
         }
+    }
+    LaunchedEffect(reconciled, invalidateKey) {
+        if (!isLoading) return@LaunchedEffect
+        // 等启动对账跑完：卡片首帧就该是「已暂停 · 18/24」，
+        // 而不是先画「未启动」等 notifyFlow 回来再跳。等不到也别拖白屏（400ms 上限）。
+        var waited = 0
+        while (!reconciled && waited < 400) {
+            delay(16)
+            waited += 16
+        }
+        delay(200)
+        isLoading = false
     }
 
     // 选中项只记 site:gid 复合键，取 DownloadInfo 永远以当前列表为准：过滤条件一变，
@@ -435,6 +437,14 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     }
     // 「全部」= 列表实际条数（含无标签），和 byLabel 各桶之和严格相等
     val totalCount = labelCounts.total
+    // 忽略状态/标签、只看搜索词的匹配数：用来区分「搜索无结果」与「筛选后无结果」。
+    val keywordMatchCount = remember(filterState.keyword, invalidateKey) {
+        if (filterState.keyword.isBlank()) {
+            totalCount
+        } else {
+            DownloadManager.downloadInfoList.count { filterState.matchesKeyword(it) }
+        }
+    }
 
     fun switchLabel(label: String?) {
         Settings.recentDownloadLabel.value = label
@@ -723,8 +733,22 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 EhDB.searchDownloadLabel(label, 10).map(::DownloadLabelSuggestion)
             }
         },
-        collapseResetKey = filterState,
+        // 只在搜索词/标签/模式变化时展开顶栏；点状态 chip 只收窄列表，不把收起的搜索条弹回来。
+        collapseResetKey = Triple(filterState.mode, filterState.label, filterState.keyword),
         searchBarOffsetY = { searchBarOffsetY },
+        topStrip = {
+            DownloadStatusFilterBar(
+                counts = statusCounts,
+                selected = filterState.status,
+                onSelected = { status ->
+                    if (status != filterState.status) {
+                        filterState = filterState.copy(status = status)
+                        // 进入多选后切状态 = 退出多选，避免隐藏的选中项被误删。
+                        exitSelection("statusFilter")
+                    }
+                },
+            )
+        },
         trailingIcon = {
             var expanded by remember { mutableStateOf(false) }
             val sideSheetState = LocalSideSheetState.current
@@ -958,7 +982,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 }
             }
         } else if (list.isEmpty()) {
-            val emptyKind = filterState.emptyKind(totalCount, list.size)
+            val emptyKind = filterState.emptyKind(totalCount, keywordMatchCount, list.size)
             Column(
                 modifier = Modifier
                     .padding(realPadding)
@@ -1026,7 +1050,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                         TextButton(
                             onClick = {
                                 Settings.recentDownloadLabel.value = ""
-                                filterState = filterState.copy(label = "", state = -1)
+                                filterState = filterState.copy(label = "", status = DownloadStatusFilter.ALL)
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
@@ -1080,15 +1104,6 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                     DownloadManager.sortDownloads(mode)
                     refreshDownloads()
                 }
-            }
-            onClick(Icons.Default.FilterList) {
-                val downloadStates = contextOf<Context>().resources.getStringArray(com.hippo.ehviewer.R.array.download_state).toList()
-                val state = awaitSingleChoice(
-                    downloadStates,
-                    filterState.state + 1,
-                    R.string.download_filter,
-                ) - 1
-                filterState = filterState.copy(state = state)
             }
         } else {
             onClick(Icons.Default.DoneAll, autoClose = false) {

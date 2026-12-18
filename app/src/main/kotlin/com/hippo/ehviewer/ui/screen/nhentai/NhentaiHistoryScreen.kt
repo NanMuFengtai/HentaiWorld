@@ -48,6 +48,8 @@ import com.hippo.ehviewer.nhentai.NhentaiHistory
 import com.hippo.ehviewer.nhentai.NhentaiHistoryEntry
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.joinMeta
+import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
@@ -132,6 +134,7 @@ fun AnimatedVisibilityScope.NhentaiHistoryScreen(navigator: DestinationsNavigato
 
 @Composable
 private fun NhentaiHistoryRow(entry: NhentaiHistoryEntry, onClick: () -> Unit, onRemove: () -> Unit) {
+    val pagesUnit = stringResource(R.string.unit_pages)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -164,20 +167,10 @@ private fun NhentaiHistoryRow(entry: NhentaiHistoryEntry, onClick: () -> Unit, o
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = buildString {
-                    val progress = entry.progressText()
-                    if (progress != null) {
-                        append(progress)
-                    } else {
-                        append(entry.pages)
-                        append("P")
-                    }
-                    val time = entry.timeText()
-                    if (time.isNotEmpty()) {
-                        append(" · ")
-                        append(time)
-                    }
-                },
+                text = joinMeta(
+                    entry.progressText() ?: pagesMetaText(entry.pages, null, pagesUnit, ""),
+                    entry.timeText(),
+                ).orEmpty(),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
