@@ -182,7 +182,9 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     var filterState by rememberSerializable {
         mutableStateOf(DownloadsFilterState(filterMode, initialDownloadLabel(Settings.recentDownloadLabel.value)))
     }
-    var invalidateKey by rememberSaveable { mutableStateOf(false) }
+    // 单调递增的刷新版本号：同一帧内多次 refreshDownloads() 也必须得到不同的值，
+    // 布尔取反会在同帧两次刷新时相互抵消，Compose 看不到变化就不重组。
+    var refreshVersion by rememberSaveable { mutableIntStateOf(0) }
     var downloadSignature by remember { mutableStateOf<Set<DownloadSignatureEntry>?>(null) }
     var isLoading by rememberSaveable { mutableStateOf(true) }
     // 启动对账是否已经跑完：跑完再显示卡片，否则首帧会先画「未启动」再跳成「已暂停」
@@ -202,13 +204,13 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
 
     /**
      * 列表成员 / 标签 / 状态变了之后统一走这里：先记下新签名，再切换快照键。
-     * `remember(filterState, invalidateKey)` 会重建可见列表，计数也在同一次重组里重算。
+     * `remember(filterState, refreshVersion)` 会重建可见列表，计数也在同一次重组里重算。
      */
     fun refreshDownloads() {
         if (DownloadManager.isInitialized) {
             downloadSignature = downloadSignatureOf(DownloadManager.downloadInfoList)
         }
-        invalidateKey = !invalidateKey
+        refreshVersion = nextDownloadRefreshVersion(refreshVersion)
     }
 
     val exportContext = LocalContext.current
@@ -302,18 +304,18 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     // 「搜索词 + 标签/作者/自定义筛选」之后的列表，状态筛选条与计数都基于它；
     // 切状态只收窄可见列表，不改变各状态计数。
     val baseList = if (DownloadManager.isInitialized) {
-        remember(filterState.mode, filterState.label, filterState.keyword, invalidateKey) {
+        remember(filterState.mode, filterState.label, filterState.keyword, refreshVersion) {
             DownloadManager.downloadInfoList.filter { filterState.matchesBase(it) }
         }
     } else {
         remember { emptyList() }
     }
-    // 必须带上 invalidateKey：baseList 是新 List，但状态原地变了之后元素引用与顺序不变，
+    // 必须带上 refreshVersion：baseList 是新 List，但状态原地变了之后元素引用与顺序不变，
     // remember 的 equals 会把新 List 当成旧值，导致停掉任务后卡片还留在旧状态筛选里。
-    val list = remember(baseList, filterState.status, invalidateKey) {
+    val list = remember(baseList, filterState.status, refreshVersion) {
         baseList.filterTo(mutableStateListOf()) { filterState.status.matches(it) }
     }
-    val statusCounts = remember(baseList, invalidateKey) { downloadStatusCounts(baseList) }
+    val statusCounts = remember(baseList, refreshVersion) { downloadStatusCounts(baseList) }
 
     // 打开下载页时对每条记录做一次「页数 vs 磁盘」对账：下载目录被外部删掉之后，
     // 卡片会一直写着旧的「6P」而点进去是空的。可重入、在 IO、只在进入页面时跑一次。
@@ -333,7 +335,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             }
         }
     }
-    LaunchedEffect(reconciled, invalidateKey) {
+    LaunchedEffect(reconciled, refreshVersion) {
         if (!isLoading) return@LaunchedEffect
         // 等启动对账跑完：卡片首帧就该是「已暂停 · 18/24」，
         // 而不是先画「未启动」等 notifyFlow 回来再跳。等不到也别拖白屏（400ms 上限）。
@@ -447,10 +449,10 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     val labelExists = stringResource(R.string.label_text_exist)
     // 计数只有一份口径：从**列表本身**算（含无标签的行），不再走数据库聚合。
     // 数据库那条 `GROUP BY LABEL` 数不到无标签的 8 本，于是「全部 [101]」和列表 109 对不上。
-    // 成员/标签/状态变化后由 refreshDownloads() 切换 invalidateKey 触发重算；
+    // 成员/标签/状态变化后由 refreshDownloads() 递增 refreshVersion 触发重算；
     // 不能只靠 derivedStateOf 读普通 MutableList——增删不会让它失效，空态就会卡在旧 totalCount。
-    val labelCounts = remember(invalidateKey) { downloadCounts(DownloadManager.downloadInfoList.toList()) }
-    val artistBuckets = remember(invalidateKey) { artistCounts(DownloadManager.downloadInfoList.toList()) }
+    val labelCounts = remember(refreshVersion) { downloadCounts(DownloadManager.downloadInfoList.toList()) }
+    val artistBuckets = remember(refreshVersion) { artistCounts(DownloadManager.downloadInfoList.toList()) }
     val downloadsCount = when (filterMode) {
         DownloadsFilterMode.CUSTOM -> labelCounts.byLabel
         DownloadsFilterMode.ARTIST -> artistBuckets
@@ -491,7 +493,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     // 「全部」= 列表实际条数（含无标签），和 byLabel 各桶之和严格相等
     val totalCount = labelCounts.total
     // 忽略状态/标签、只看搜索词的匹配数：用来区分「搜索无结果」与「筛选后无结果」。
-    val keywordMatchCount = remember(filterState.keyword, invalidateKey) {
+    val keywordMatchCount = remember(filterState.keyword, refreshVersion) {
         if (filterState.keyword.isBlank()) {
             totalCount
         } else {
@@ -1310,3 +1312,6 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
 }
 
 private const val LABEL_PREFIX = "label:"
+
+/** 刷新版本号单调递增：同一帧内多次刷新也得到不同值，不会像布尔取反那样相互抵消。 */
+internal fun nextDownloadRefreshVersion(current: Int): Int = current + 1
