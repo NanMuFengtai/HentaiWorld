@@ -702,6 +702,7 @@ object EhDB {
                                 token = stmt.textOrNull(6),
                                 thumb = stmt.textOrNull(7),
                                 gidText = stmt.textOrNull(8),
+                                hasProgress = stmt.getLong(9) != 0L,
                             ),
                         )
                     }

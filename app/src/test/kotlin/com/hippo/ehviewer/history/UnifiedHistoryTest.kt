@@ -270,6 +270,8 @@ class UnifiedHistoryTest {
         assertEquals(5, j.page)
         assertEquals(40, j.total)
         assertEquals("https://cdn-msp3.18comic.vip/media/albums/202.jpg", j.coverUrl)
+        assertEquals(7, j.chapterNumber)
+        assertTrue(j.hasProgress)
 
         val p = readPicacgHistory(picacg).single()
         assertEquals(SiteKey.PICACG, p.source)
@@ -279,6 +281,8 @@ class UnifiedHistoryTest {
         assertEquals("2", p.chapterId)
         assertEquals(1, p.page)
         assertNull(p.coverUrl)
+        assertEquals(2, p.chapterNumber)
+        assertTrue(p.hasProgress)
     }
 
     @Test
@@ -354,6 +358,8 @@ class UnifiedHistoryTest {
         assertEquals("tok100", entries[2].token)
         assertNull(entries[2].coverUrl)
         assertEquals("ehkey.webp", entries[2].thumbKey)
+        assertTrue(entries[2].hasProgress)
+        assertFalse(entries[0].hasProgress)
         // hitomi 写入的完整封面 URL 归 coverUrl，不再当成 E 站的相对 key
         assertEquals("https://tn.hitomi.la/100.webp", entries[0].coverUrl)
         assertNull(entries[0].thumbKey)
@@ -449,6 +455,7 @@ class UnifiedHistoryTest {
                         token = rs.getString("TOKEN"),
                         thumb = rs.getString("THUMB"),
                         gidText = rs.getString("GID_TEXT"),
+                        hasProgress = rs.getBoolean("HAS_PROGRESS"),
                     )
                 }
             }
