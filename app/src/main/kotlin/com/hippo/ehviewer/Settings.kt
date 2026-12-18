@@ -274,6 +274,9 @@ object Settings : DataStorePreferences(null) {
     var defaultDownloadLabel by stringOrNullPref("default_download_label")
     var lastUpdateTime by longPref("last_update_time", BuildConfig.COMMIT_TIME)
 
+    /** 最近一次自动检查的尝试时间（失败也写，用来做 30 分钟退避；成功检查才写 lastUpdateTime）。 */
+    var lastUpdateAttemptTime by longPref("last_update_attempt", 0L)
+
     // Reader
     val cropBorder = boolPref("crop_borders", false)
     val colorFilter = boolPref("pref_color_filter_key", false)

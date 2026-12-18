@@ -17,9 +17,6 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -27,6 +24,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+
+internal const val GITHUB_RATE_LIMIT_MESSAGE = "GitHub 接口限流，请稍后再试"
+
+internal fun isGitHubRateLimitStatus(code: Int): Boolean = code == 403 || code == 429
 
 /**
  * 自更新：读 GitHub Release，拿最新 APK，校验后交给系统安装器。
@@ -128,6 +129,7 @@ object Updater {
         client.newCall(request).execute().use { response ->
             val text = response.body.string()
             if (response.code == 404) return@withContext null
+            if (isGitHubRateLimitStatus(response.code)) throw IOException(GITHUB_RATE_LIMIT_MESSAGE)
             if (!response.isSuccessful) throw IOException("GitHub ${response.code}")
             val releases = json.decodeFromString<List<ApiRelease>>(text)
             val picked = pickNewest(releases) ?: return@withContext null
@@ -145,22 +147,26 @@ object Updater {
     }
 
     /**
-     * 并发检查多个仓库，返回其中最新的发布。
-     * 单仓失败/404/无 release 不影响其它仓；只有所有仓库都失败才抛错。
+     * 按顺序检查仓库（新仓在前）：拿到发布就短路，不再查旧仓；只有失败/404/无 release
+     * 才继续下一个。所有仓库都失败才抛错，有仓库正常应答但没发布返回 null。
      */
-    suspend fun checkLatestFrom(repos: List<String>): Release? = coroutineScope {
-        val outcomes = repos.distinct().map { repo ->
-            async {
-                try {
-                    RepoOutcome(repo, release = checkLatest(repo))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (t: Throwable) {
-                    RepoOutcome(repo, failure = t)
-                }
+    suspend fun checkLatestFrom(repos: List<String>): Release? {
+        if (repos.isEmpty()) return null
+        var lastFailure: Throwable? = null
+        var anyResponded = false
+        for (repo in repos.distinct()) {
+            try {
+                val release = checkLatest(repo)
+                anyResponded = true
+                if (release != null) return release
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                lastFailure = t
             }
-        }.awaitAll()
-        selectRelease(outcomes)
+        }
+        if (!anyResponded) throw lastFailure ?: IOException("GitHub 更新检查失败")
+        return null
     }
 
     /**
