@@ -12,11 +12,13 @@ import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
 import com.hippo.ehviewer.htmanga.HtmangaRepository
 import com.hippo.ehviewer.htmanga.htmangaErrorText
+import com.hippo.ehviewer.htmanga.mergeCollectionPages
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private const val TAG = "HtmangaList"
+private const val COLLECTION_ENRICH_WAIT_MS = 10_000L
 
 /**
  * 列表分页合并：按作品 id 去重（保留首次出现的位置）。
@@ -103,6 +105,7 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
                 hasMore = result.hasMore
                 error = null
                 AppLog.i(TAG, "page $next loaded ${result.galleries.size} more=${result.hasMore}")
+                enrichCollectionsInBackground(result.galleries)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -111,6 +114,19 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
             } finally {
                 loading = false
             }
+        }
+    }
+
+    /**
+     * 合集本在列表里只带话数、不带总页数；先出列表再后台补。
+     * 补到的页数按 id 合并回当前列表，拿不到就保持原样（UI 展示话数，不显示 0P）。
+     */
+    private fun enrichCollectionsInBackground(galleries: List<SourceGallery>) {
+        if (galleries.none { it.pageCount <= 0 && (it.chapterCount ?: 0) > 0 }) return
+        viewModelScope.launch {
+            // 首屏已先出；这里只是后台补页，可以等慢请求回写当前列表，别只停在「N 话」
+            val enriched = HtmangaRepository.enrichCollectionPages(galleries, budgetMs = COLLECTION_ENRICH_WAIT_MS)
+            items = mergeCollectionPages(items, enriched)
         }
     }
 

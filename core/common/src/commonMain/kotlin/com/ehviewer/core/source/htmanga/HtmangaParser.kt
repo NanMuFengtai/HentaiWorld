@@ -11,6 +11,7 @@ object HtmangaParser {
 
     private val aidRegex = Regex("""-aid-(\d+)""")
     private val pagesRegex = Regex("""(\d+)\s*(?:張|张|頁|页|P)""")
+    private val chapterCountRegex = Regex("""(\d+)\s*[話话]""")
     private val postedRegex = Regex(
         """(?:創建於|创建于|上傳於|上传于|更新於|更新于)\s*(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?)""",
     )
@@ -28,6 +29,7 @@ object HtmangaParser {
         """//[A-Za-z0-9.\-]+/data/\d+/\d+/[A-Za-z0-9_.-]+\.(?:webp|jpg|jpeg|png|gif)(?:\?verify=[^"'\\\s]*)?""",
     )
     private val chapterHrefRegex = Regex("""/photos-slide-aid-(\d+)-sid-\d+\.html""")
+    private val chapterPagesRegex = Regex("""(?:^|\s)(\d+)\s*[Pp]\s*(?:\d{4}-\d{2}-\d{2})?\s*$""")
 
     fun parseList(html: String, baseUrl: String = DEFAULT_BASE_URL): HtmangaListPage {
         val doc = HtmlNode.parse(html)
@@ -78,6 +80,8 @@ object HtmangaParser {
             .mapNotNull { box -> box.descendants("img").firstOrNull()?.attr("src")?.let { resolveUrl(it, baseUrl) } }
             .toList()
         val thumbPage = doc.descendantsByClass("thispage").firstOrNull()?.text()?.trim()?.toIntOrNull() ?: 1
+        val chapterCount = labels.firstOrNull { it.startsWith("章節") || it.startsWith("章节") }
+            ?.let { digitRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
         return HtmangaDetail(
             id = id.orEmpty(),
             title = title,
@@ -90,6 +94,7 @@ object HtmangaParser {
             thumbnails = thumbnails,
             thumbPage = thumbPage,
             thumbLastPage = lastPageOf(doc),
+            chapterCount = chapterCount,
         )
     }
 
@@ -113,17 +118,48 @@ object HtmangaParser {
      * 每个章节是一个 `a.tagshow[data-chid][href=/photos-slide-aid-<章节>-sid-<合集>.html]`，
      * 真正图片表要再请求 `photos-item-aid-<章节>.html`（见 HtmangaSource）。
      */
-    fun parseChapterIds(html: String): List<String> {
-        val doc = HtmlNode.parse(html)
-        val ids = LinkedHashSet<String>()
+    fun parseChapterIds(html: String): List<String> = parseChapters(html).map { it.id }
+
+    /**
+     * 合集本详情页上的各话：按页面顺序返回章节 id 与 title 里的页数（如「239P」）。
+     * 单本或标题不带页数时 [HtmangaChapter.pages] 为 null。
+     */
+    fun parseChapters(html: String): List<HtmangaChapter> = parseChapters(HtmlNode.parse(html))
+
+    private fun parseChapters(doc: HtmlNode): List<HtmangaChapter> {
+        val chapters = LinkedHashMap<String, HtmangaChapter>()
         for (node in doc.descendants()) {
             if (node.tag != "a") continue
             val chid = node.attr("data-chid")?.trim()?.toLongOrNull() ?: continue
             val href = node.attr("href") ?: continue
             val linked = chapterHrefRegex.find(href)?.groupValues?.get(1)?.toLongOrNull() ?: continue
-            if (linked == chid) ids += chid.toString()
+            if (linked != chid) continue
+            val id = chid.toString()
+            if (id in chapters) continue
+            val pages = node.attr("title")
+                ?.let { chapterPagesRegex.find(it.trim())?.groupValues?.get(1)?.toIntOrNull() }
+                ?.takeIf { it > 0 }
+            chapters[id] = HtmangaChapter(id = id, pages = pages)
         }
-        return ids.toList()
+        return chapters.values.toList()
+    }
+
+    /**
+     * 合集本总页数：详情页「章節：N 話」的话数、可解析章节数、各话带页数的章节数三者必须一致，
+     * 任何一话缺页数或章节对不上都返回 null（拿不到就别硬凑，别显示错页数）。
+     */
+    fun parseChapterTotalPages(html: String): Int? {
+        val doc = HtmlNode.parse(html)
+        val declared = doc.descendants("label")
+            .map { it.text().trim() }
+            .firstOrNull { it.startsWith("章節") || it.startsWith("章节") }
+            ?.let { digitRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+            ?: return null
+        if (declared <= 0) return null
+        val chapters = parseChapters(doc)
+        if (chapters.size != declared) return null
+        val total = chapters.sumOf { it.pages ?: return null }
+        return total.takeIf { it > 0 }
     }
 
     /**
@@ -164,6 +200,9 @@ object HtmangaParser {
             ?: link.attr("title")
             ?: link.text()
         val infoText = li.descendantsByClass("info_col").firstOrNull()?.text().orEmpty()
+        val chapterCount = chapterCountRegex.find(infoText)
+            ?.groupValues?.get(1)?.toIntOrNull()
+            ?.takeIf { it > 0 }
         return HtmangaComic(
             id = id,
             title = cleanTitle(rawTitle),
@@ -171,6 +210,7 @@ object HtmangaParser {
             pages = pagesRegex.find(infoText)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
             postedAt = postedRegex.find(infoText)?.groupValues?.get(1)?.trim(),
             path = href,
+            chapterCount = chapterCount,
         )
     }
 

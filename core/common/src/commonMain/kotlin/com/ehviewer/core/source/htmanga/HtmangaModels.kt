@@ -11,6 +11,8 @@ data class HtmangaComic(
     val postedAt: String?,
     /** 列表链接的相对路径，详情请求直接用。 */
     val path: String?,
+    /** 合集本的话数，来自「6話」；单本或解析不到时为 null。 */
+    val chapterCount: Int? = null,
 )
 
 data class HtmangaListPage(
@@ -34,9 +36,17 @@ data class HtmangaDetail(
     val thumbnails: List<String>,
     val thumbPage: Int,
     val thumbLastPage: Int?,
+    /** 合集本的话数（详情页「章節：6 話」）；单本为 0。 */
+    val chapterCount: Int = 0,
 )
 
 /** 阅读页解析出来的整本图片地址（带 verify 签名）。 */
 data class HtmangaGallery(
     val images: List<String>,
+)
+
+/** 合集本详情页里的一话：章节 aid + 标题里标注的页数（「239P」）。 */
+data class HtmangaChapter(
+    val id: String,
+    val pages: Int?,
 )

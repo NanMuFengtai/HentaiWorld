@@ -34,6 +34,8 @@ data class ResearchItem(
     val pages: Int,
     val language: String?,
     val payload: Any,
+    /** 合集本的话数（目前只有绅士漫画的合集列表条目有）；单本为 null。 */
+    val chapterCount: Int? = null,
 ) {
     /** 两站同 id 不会撞 key。 */
     val key: String get() = "${source.siteKey}:$id"

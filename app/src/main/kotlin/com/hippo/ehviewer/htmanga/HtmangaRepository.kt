@@ -3,11 +3,18 @@ package com.hippo.ehviewer.htmanga
 import com.ehviewer.core.source.SourceException
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceGalleryDetail
+import com.ehviewer.core.source.SourceHttp
 import com.ehviewer.core.source.SourcePage
 import com.ehviewer.core.source.SourceQuery
+import com.ehviewer.core.source.SourceResponse
 import com.ehviewer.core.source.htmanga.HtmangaEndpoints
 import com.ehviewer.core.source.htmanga.HtmangaSource
 import com.hippo.ehviewer.Settings
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import splitties.init.appCtx
 
 /**
  * 绅士漫画源的单例。
@@ -17,6 +24,8 @@ import com.hippo.ehviewer.Settings
  */
 object HtmangaRepository {
     private val lock = Any()
+    private const val COLLECTION_PAGE_BUDGET_MS = 1_500L
+    private const val COLLECTION_HTTP_TIMEOUT_MS = 8_000L
 
     @Volatile
     private var cached: HtmangaSource? = null
@@ -24,8 +33,25 @@ object HtmangaRepository {
     @Volatile
     private var cachedBaseUrl: String? = null
 
+    private fun configuredBaseUrl(): String = Settings.htmangaBaseUrl.value.trim().ifBlank { HtmangaEndpoints.DEFAULT_BASE_URL }
+
+    private val collectionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val collectionStore by lazy {
+        HtmangaCollectionPageStore(File(appCtx.cacheDir, "htmanga/collection-pages.tsv"))
+    }
+    private val timedCollectionHttp = object : SourceHttp {
+        override suspend fun get(url: String, headers: Map<String, String>, range: LongRange?): SourceResponse = HtmangaHttp.getWithTimeout(url, headers, range, COLLECTION_HTTP_TIMEOUT_MS)
+    }
+    private val collectionEnricher by lazy {
+        HtmangaCollectionEnricher(
+            store = collectionStore,
+            scope = collectionScope,
+            fetch = { id -> HtmangaSource(timedCollectionHttp, configuredBaseUrl()).collectionTotalPages(id) },
+        )
+    }
+
     fun source(): HtmangaSource {
-        val baseUrl = Settings.htmangaBaseUrl.value.trim().ifBlank { HtmangaEndpoints.DEFAULT_BASE_URL }
+        val baseUrl = configuredBaseUrl()
         val current = cached
         if (current != null && baseUrl == cachedBaseUrl) return current
         return synchronized(lock) {
@@ -42,6 +68,15 @@ object HtmangaRepository {
     }
 
     suspend fun list(query: SourceQuery): SourcePage = source().list(query)
+
+    /**
+     * 列表/搜索页的合集条目补真实总页数（只补 pageCount=0 且有话数的条目）。
+     * 每次最多等 [budgetMs]，没跑完的在后台继续，结果进缓存。
+     */
+    suspend fun enrichCollectionPages(
+        galleries: List<SourceGallery>,
+        budgetMs: Long = COLLECTION_PAGE_BUDGET_MS,
+    ): List<SourceGallery> = collectionEnricher.enrich(galleries, budgetMs)
 
     /** 详情（含整本图片表）。注意图片 URL 的 verify 签名按天有效，别缓存跨天。 */
     suspend fun detail(id: String): SourceGalleryDetail = source().detail(id)

@@ -24,6 +24,26 @@ class HtmangaParserTest {
 
         assertEquals("410061", page.comics[1].id)
         assertEquals(52, page.comics[1].pages)
+        assertNull(first.chapterCount)
+    }
+
+    @Test
+    fun listParsesCollectionChapterCountWithoutFakingPages() {
+        val html = """
+            <li class="li gallary_item">
+              <div class="pic_box cate-9">
+                <a href="/photos-index-aid-404191.html" title="AI-jison"><img src="//t4.qy0.ru/data/t/3718/71/x.webp" /><span class="sr_tags"><span class="sr_ctag">合集</span></span></a>
+              </div>
+              <div class="info">
+                <div class="title"><a href="/photos-index-aid-404191.html" title="AI-jison">AI-jison</a></div>
+                <div class="info_col">6話，更新於2026-12-16</div>
+              </div>
+            </li>
+        """.trimIndent()
+        val comic = HtmangaParser.parseList(html).comics.single()
+        assertEquals("404191", comic.id)
+        assertEquals(0, comic.pages)
+        assertEquals(6, comic.chapterCount)
     }
 
     @Test
@@ -149,6 +169,55 @@ class HtmangaParserTest {
             </div>
         """.trimIndent()
         assertEquals(listOf("371871", "363142"), HtmangaParser.parseChapterIds(html))
+    }
+
+    @Test
+    fun collectionDetailParsesChapterPagesAndTotal() {
+        // 2026-12-18 实抓 404191 详情页的章节链接（标题带「N P + 日期」）
+        val html = """
+            <div class="userwrap">
+              <div class="uwconn">
+                <label>分類：單行本／漢化／合集</label><label>章節：6 話</label>
+              </div>
+              <a class="tagshow" data-chid="371871" href="/photos-slide-aid-371871-sid-404191.html" title="第1話《[AI-jison] Part1~2》 239P 2026-07-17">第1話</a>
+              <a class="tagshow" data-chid="363142" href="/photos-slide-aid-363142-sid-404191.html" title="第2話《[AI-jison] SEX》 81P 2026-06-01">第2話</a>
+              <a class="tagshow" data-chid="363143" href="/photos-slide-aid-363143-sid-404191.html" title="第3話《[AI-jison] 部屋》 96P 2026-06-01">第3話</a>
+              <a class="tagshow" data-chid="362259" href="/photos-slide-aid-362259-sid-404191.html" title="第4話《[AI-jison] 卒業》 84P 2026-05-26">第4話</a>
+              <a class="tagshow" data-chid="362260" href="/photos-slide-aid-362260-sid-404191.html" title="第5話《[AI-jison] 廊下》 222P 2026-05-26">第5話</a>
+              <a class="tagshow" data-chid="354116" href="/photos-slide-aid-354116-sid-404191.html" title="第6話《[AI-jison] 妹》 118P 2026-04-04">第6話</a>
+            </div>
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                HtmangaChapter("371871", 239),
+                HtmangaChapter("363142", 81),
+                HtmangaChapter("363143", 96),
+                HtmangaChapter("362259", 84),
+                HtmangaChapter("362260", 222),
+                HtmangaChapter("354116", 118),
+            ),
+            HtmangaParser.parseChapters(html),
+        )
+        assertEquals(840, HtmangaParser.parseChapterTotalPages(html))
+    }
+
+    @Test
+    fun chapterTotalRefusesIncompleteOrUnpagedCollections() {
+        val missingOneChapter = """
+            <label>章節：3 話</label>
+            <a class="tagshow" data-chid="1" href="/photos-slide-aid-1-sid-9.html" title="第1話 10P 2026-01-01">a</a>
+            <a class="tagshow" data-chid="2" href="/photos-slide-aid-2-sid-9.html" title="第2話 20P 2026-01-02">b</a>
+        """.trimIndent()
+        assertNull(HtmangaParser.parseChapterTotalPages(missingOneChapter))
+
+        val oneChapterWithoutPages = """
+            <label>章節：2 話</label>
+            <a class="tagshow" data-chid="1" href="/photos-slide-aid-1-sid-9.html" title="第1話 10P 2026-01-01">a</a>
+            <a class="tagshow" data-chid="2" href="/photos-slide-aid-2-sid-9.html" title="第2話">b</a>
+        """.trimIndent()
+        assertNull(HtmangaParser.parseChapterTotalPages(oneChapterWithoutPages))
+
+        assertNull(HtmangaParser.parseChapterTotalPages(DETAIL_HTML))
     }
 
     @Test

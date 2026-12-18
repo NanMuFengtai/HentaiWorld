@@ -27,11 +27,28 @@ object HtmangaHttp : SourceHttp {
         url: String,
         headers: Map<String, String>,
         range: LongRange?,
+    ): SourceResponse = execute(url, headers, range, callTimeoutMs = null)
+
+    /** 合集总页数补全用：给这一次 call 设短超时，慢站不占着并发槽位太久。 */
+    suspend fun getWithTimeout(
+        url: String,
+        headers: Map<String, String>,
+        range: LongRange?,
+        callTimeoutMs: Long,
+    ): SourceResponse = execute(url, headers, range, callTimeoutMs)
+
+    private suspend fun execute(
+        url: String,
+        headers: Map<String, String>,
+        range: LongRange?,
+        callTimeoutMs: Long?,
     ): SourceResponse = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url(url)
         headers.forEach { (key, value) -> builder.header(key, value) }
         if (range != null) builder.header("Range", "bytes=${range.first}-${range.last}")
-        client.newCall(builder.build()).execute().use { response ->
+        val call = client.newCall(builder.build())
+        if (callTimeoutMs != null) call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
+        call.execute().use { response ->
             val mapped = buildMap {
                 response.headers.names().forEach { name ->
                     put(name.lowercase(), response.header(name).orEmpty())

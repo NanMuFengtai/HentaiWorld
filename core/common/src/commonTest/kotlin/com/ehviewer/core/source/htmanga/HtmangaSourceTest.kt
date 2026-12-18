@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.datetime.Instant
 
@@ -53,8 +54,26 @@ class HtmangaSourceTest {
         assertEquals("(C93) [まりも屋 (もりまりも)] 聖女ジャンヌメイドでご奉仕 (Fate／Grand Order) [中国翻訳]", first.title)
         assertEquals("https://t4.qy0.ru/data/t/4100/62/17964921136819586.webp", first.cover?.primaryUrl)
         assertEquals(26, first.pageCount)
+        assertNull(first.chapterCount)
         assertEquals(Instant.parse("2026-12-06T00:00:00Z"), first.publishedAt)
         assertTrue(page.hasMore)
+    }
+
+    @Test
+    fun latestPageKeepsCollectionChapterCountWithoutInventingPages() = runHtmangaTest {
+        val list = """
+            <li class="li gallary_item">
+              <div class="pic_box"><a href="/photos-index-aid-404191.html"><img src="//t4.qy0.ru/data/t/1.webp" /></a></div>
+              <div class="info">
+                <div class="title"><a href="/photos-index-aid-404191.html" title="AI-jison">AI-jison</a></div>
+                <div class="info_col">6話，更新於2026-12-16</div>
+              </div>
+            </li>
+        """.trimIndent()
+        val source = source { htmlResponse(list) }
+        val gallery = source.list(SourceQuery(mode = QueryMode.LATEST)).galleries.single()
+        assertEquals(0, gallery.pageCount)
+        assertEquals(6, gallery.chapterCount)
     }
 
     @Test
@@ -145,6 +164,20 @@ class HtmangaSourceTest {
         // 没有防盗链，别给阅读器塞 Referer
         assertTrue(detail.pages.all { it.headers.isEmpty() })
         assertTrue(detail.gallery.tags.any { it.name == "プラウドバナナ" })
+    }
+
+    @Test
+    fun collectionTotalPagesUsesOneDetailRequest() = runHtmangaTest {
+        val source = source { htmlResponse(collectionDetail) }
+        assertEquals(4, source.collectionTotalPages("404191"))
+        assertEquals(listOf("$BASE/photos-index-page-1-aid-404191.html"), http.urls)
+    }
+
+    @Test
+    fun collectionTotalPagesIsNullForSingleBook() = runHtmangaTest {
+        val source = source { htmlResponse(DETAIL_HTML) }
+        assertNull(source.collectionTotalPages("410084"))
+        assertEquals(listOf("$BASE/photos-index-page-1-aid-410084.html"), http.urls)
     }
 
     @Test
