@@ -143,6 +143,8 @@ fun SearchBarScreen(
     localSearch: Boolean = true,
     searchBarOffsetY: () -> Int = { 0 },
     trailingIcon: @Composable () -> Unit = {},
+    /** 折叠态搜索条左侧的额外入口（例如多选态的退出按钮）；展开态仍用返回箭头。 */
+    collapsedLeadingIcon: (@Composable () -> Unit)? = null,
     /** 搜索展开态右侧的额外按钮（快速搜索之类），折叠态不占位——搜索条要极简。 */
     expandedTrailing: @Composable () -> Unit = {},
     /** 搜索条下方常驻的一行（源标签条）。传了就计入顶部占位高度，列表不会被压住。 */
@@ -486,6 +488,8 @@ fun SearchBarScreen(
                                 IconButton(onClick = { hideSearchView() }) {
                                     Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
                                 }
+                            } else {
+                                collapsedLeadingIcon?.invoke()
                             }
                         },
                         trailingIcon = {
@@ -493,7 +497,11 @@ fun SearchBarScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     // 展开态的「去搜」：有些输入法不把回车交回来，留一个明确的执行入口
                                     if (searchFieldState.text.isNotEmpty()) {
-                                        IconButton(onClick = { onApplySearch() }) {
+                                        // 与键盘回车走同一条路径：先收起搜索框再提交，用户立刻看到结果列表
+                                        IconButton(onClick = {
+                                            hideSearchView()
+                                            onApplySearch()
+                                        }) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Default.ArrowForward,
                                                 contentDescription = stringResource(id = R.string.search_go),
