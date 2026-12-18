@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.progress
 
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -60,12 +61,17 @@ object ProgressStore {
         prettyPrint = false
     }
     private val lock = Any()
+
+    /** 保护写盘顺序：快照在 [lock] 里取号，磁盘写入按号单调，旧快照不能盖住新快照。 */
+    private val fileLock = Any()
     private val io = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "progress-store") }
 
     private var file: File? = null
     private var loaded = false
     private val entries = HashMap<String, Entry>()
     private var pendingFlush: ScheduledFuture<*>? = null
+    private var snapshotSeq = 0L
+    private var writtenSeq = 0L
 
     /** 内存里有还没落到磁盘的改动。写盘期间又翻页时靠它决定要不要再写一次。 */
     private var dirty = false
@@ -83,6 +89,8 @@ object ProgressStore {
             loaded = false
             entries.clear()
             dirty = false
+            snapshotSeq = 0L
+            synchronized(fileLock) { writtenSeq = 0L }
         }
     }
 
@@ -132,15 +140,28 @@ object ProgressStore {
         scheduleFlush()
     }
 
+    /** 删掉一本的进度（同步墓碑 / 重置已下载画廊进度用）；有改动才会落盘并通知订阅者。 */
+    fun remove(site: String, id: String): Boolean {
+        val removed = synchronized(lock) {
+            ensureLoadedLocked()
+            entries.remove(keyOf(site, id)) != null
+        }
+        if (removed) {
+            _version.value += 1
+            scheduleFlush()
+        }
+        return removed
+    }
+
     /** 立刻落盘（退出阅读器、进后台时用）：把当前内存状态同步写到磁盘。 */
     fun flush() {
-        val snapshot = synchronized(lock) {
+        val (seq, snapshot) = synchronized(lock) {
             pendingFlush?.cancel(false)
             pendingFlush = null
             dirty = false
-            Snapshot(entries = HashMap(entries))
+            nextSnapshotLocked()
         }
-        writeSnapshot(snapshot)
+        writeSnapshot(seq, snapshot)
     }
 
     /**
@@ -159,11 +180,11 @@ object ProgressStore {
 
     private fun drain() {
         while (true) {
-            val snapshot = synchronized(lock) {
+            val (seq, snapshot) = synchronized(lock) {
                 dirty = false
-                Snapshot(entries = HashMap(entries))
+                nextSnapshotLocked()
             }
-            writeSnapshot(snapshot)
+            writeSnapshot(seq, snapshot)
             val more = synchronized(lock) {
                 if (dirty) {
                     true
@@ -188,18 +209,23 @@ object ProgressStore {
         }.onFailure { AppLog.w(TAG, "read failed, start empty", it) }
     }
 
-    private fun writeSnapshot(snapshot: Snapshot) {
+    private fun nextSnapshotLocked(): Pair<Long, Snapshot> {
+        snapshotSeq += 1
+        return snapshotSeq to Snapshot(entries = HashMap(entries))
+    }
+
+    private fun writeSnapshot(seq: Long, snapshot: Snapshot) {
         val target = file ?: return
-        runCatching {
-            target.parentFile?.mkdirs()
-            val text = json.encodeToString(snapshot)
-            val tmp = File(target.parentFile, "${target.name}.tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(target)) {
-                target.writeText(text)
-                tmp.delete()
+        val text = json.encodeToString(snapshot)
+        synchronized(fileLock) {
+            // 两个写者（flush 与 drain）可能乱序拿到 fileLock：序号小的晚到了就跳过。
+            if (seq <= writtenSeq) return
+            if (AtomicFiles.writeText(target, text)) {
+                writtenSeq = seq
+            } else {
+                AppLog.w(TAG, "write failed")
             }
-        }.onFailure { AppLog.w(TAG, "write failed", it) }
+        }
     }
 
     /** 测试用：清空内存与磁盘，别把上一个用例的数据带进来。 */
@@ -211,6 +237,8 @@ object ProgressStore {
             entries.clear()
             dirty = false
             file?.delete()
+            snapshotSeq = 0L
+            synchronized(fileLock) { writtenSeq = 0L }
         }
     }
 

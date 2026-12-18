@@ -1,11 +1,14 @@
 package com.hippo.ehviewer.updater
 
+import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import com.hippo.ehviewer.update.Updater
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import tachiyomi.data.release.GitHubAssets
 import tachiyomi.data.release.GithubRelease
@@ -205,6 +208,81 @@ class DualRepoUpdateTest {
                 listOf(stableOutcome(newRepo, "v1.0.233"), stableOutcome(legacyRepo, "v1.0.232")),
             ),
         )
+    }
+
+    @Test
+    fun stableChannelNewRepoFailureIsNotMaskedByLegacyNoUpdate() {
+        val firstError = IOException("Client request invalid: 403 Forbidden")
+        val error = assertThrows(IOException::class.java) {
+            selectStableUpdate(
+                "1.0.232",
+                listOf(
+                    StableRepoOutcome(newRepo, failure = firstError),
+                    stableOutcome(legacyRepo, "v1.0.232"),
+                ),
+            )
+        }
+        assertSame(firstError, error)
+
+        // 回退仓确实给出更新时照常返回
+        val updated = selectStableUpdate(
+            "1.0.232",
+            listOf(
+                StableRepoOutcome(newRepo, failure = IOException("new down")),
+                stableOutcome(legacyRepo, "v1.0.233"),
+            ),
+        )
+        assertEquals(legacyRepo, updated?.repo)
+
+        // 第一个仓正常应答且无更新，才是真正的成功无更新
+        assertNull(
+            selectStableUpdate(
+                "1.0.232",
+                listOf(stableOutcome(newRepo, "v1.0.232"), stableOutcome(legacyRepo, "v1.0.232")),
+            ),
+        )
+    }
+
+    @Test
+    fun sequentialStableFallbackNoUpdateIsNotMasked() {
+        val firstError = IOException("Client request invalid: 403 Forbidden")
+        val error = assertThrows(IOException::class.java) {
+            Updater.selectLatestFromOutcomes(
+                listOf(
+                    Updater.RepoOutcome(newRepo, failure = firstError),
+                    Updater.RepoOutcome(legacyRepo, release = null),
+                ),
+            )
+        }
+        assertSame(firstError, error)
+
+        // 第一个仓正常 404/无发布即无更新成功；旧仓失败不把它改写成失败
+        assertNull(
+            Updater.selectLatestFromOutcomes(
+                listOf(
+                    Updater.RepoOutcome(newRepo, release = null),
+                    Updater.RepoOutcome(legacyRepo, failure = IOException("old down")),
+                ),
+            ),
+        )
+        // 新仓失败、旧仓给出发布照常回退
+        val fallback = Updater.selectLatestFromOutcomes(
+            listOf(
+                Updater.RepoOutcome(newRepo, failure = IOException("new down")),
+                outcome(legacyRepo, "v1.0.232"),
+            ),
+        )
+        assertEquals("$legacyRepo@v1.0.232", fallback?.title)
+        // 两仓都失败时限流优先
+        val limited = assertThrows(IOException::class.java) {
+            Updater.selectLatestFromOutcomes(
+                listOf(
+                    Updater.RepoOutcome(newRepo, failure = IOException("connection reset")),
+                    Updater.RepoOutcome(legacyRepo, failure = IOException(GITHUB_RATE_LIMIT_MESSAGE)),
+                ),
+            )
+        }
+        assertTrue(isRateLimitFailure(limited))
     }
 
     @Test

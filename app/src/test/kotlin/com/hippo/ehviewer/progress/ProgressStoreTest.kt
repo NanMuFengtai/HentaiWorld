@@ -1,7 +1,10 @@
 package com.hippo.ehviewer.progress
 
 import java.io.File
+import java.nio.file.Files
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -128,5 +131,45 @@ class ProgressStoreTest {
             Thread.sleep(20)
         }
         assertTrue("翻页后 1 秒内应已落盘，否则强退会丢这一页", landed)
+    }
+
+    /**
+     * ② 写盘并发：多个写者同时 set + flush（主线程退出 flush 与后台 drain 重叠的场景）
+     * 之后文件仍是完整 JSON、没有 .tmp 残留，且每本的最后值在合法范围。
+     */
+    @Test
+    fun concurrentSetAndFlushKeepsFileWholeAndOrdered() {
+        val writers = (0 until 6).map { writer ->
+            thread(name = "progress-writer-$writer") {
+                repeat(150) { page ->
+                    ProgressStore.set("eh", (page % 5).toString(), page, 200)
+                    if (page % 13 == 0) ProgressStore.flush()
+                }
+            }
+        }
+        writers.forEach { it.join(30_000) }
+        ProgressStore.flush()
+        val parsed = kotlinx.serialization.json.Json.parseToJsonElement(file.readText())
+        assertTrue(parsed is kotlinx.serialization.json.JsonObject)
+        for (id in 0 until 5) {
+            val page = ProgressStore.pageOf("eh", id.toString())
+            assertTrue("page $page out of range", page != null && page in 0..149)
+        }
+        assertTrue(!Files.exists(file.toPath().resolveSibling(file.name + ".tmp")))
+    }
+
+    @Test
+    fun removeDeletesOnlyOneGalleryAndPersists() {
+        ProgressStore.set("eh", "1", 5, 10)
+        ProgressStore.set("eh", "2", 7, 20)
+        ProgressStore.set("hitomi", "1", 3, 30)
+        ProgressStore.flush()
+        assertTrue(ProgressStore.remove("eh", "1"))
+        assertFalse(ProgressStore.remove("eh", "does-not-exist"))
+        ProgressStore.flush()
+        ProgressStore.bind(file)
+        assertNull(ProgressStore.pageOf("eh", "1"))
+        assertEquals(7, ProgressStore.pageOf("eh", "2"))
+        assertEquals(3, ProgressStore.pageOf("hitomi", "1"))
     }
 }

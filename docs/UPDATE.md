@@ -7,19 +7,21 @@ HentaiWorld 的自更新链路：App 读 GitHub Release → 下载 APK → 校�
 - **新仓（HentaiWorld，优先）**：`https://github.com/NanMuFengtai/HentaiWorld`
 - **旧仓（legacy，过渡保留）**：`https://github.com/NanMuFengtai/ehviewer-pro-apk`
 - 默认值：`Updater.DEFAULT_REPO = NanMuFengtai/HentaiWorld`；`Settings.updateRepo` 仍用 `update_repo` 键。
-- 行为：默认值、新仓值、旧默认值 `NanMuFengtai/ehviewer-pro-apk` 都同时并发检查两个仓库。
+- 行为：默认值、新仓值、旧默认值 `NanMuFengtai/ehviewer-pro-apk` 都按「新仓优先、需要时回退旧仓」检查：先查新仓，新仓正常拿到发布就短路、不再查旧仓；只有新仓失败 / 404 / 无发布才回退旧仓。
   - 两边都有可用更新时取版本更高者；版本相同优先 HentaiWorld。
   - 只有一边有更新就用那一边。
   - 一边失败 / 404 / 没有 release 不影响另一边；只有两个仓库都失败才算检查失败。
   - 若 `Settings.updateRepo` 被设成其它自定义 `owner/repo`，则只查那个自定义源。
-- 启动自动检查与关于页「检查更新」（`AppUpdater` 稳定通道）同样走双源、同一优先规则；下载只接受这两个仓库的 GitHub Release 附件 URL，不放宽到任意域名/仓库。快照 / CI 通道（`useCIUpdateChannel`）不变。
+- 启动自动检查与关于页「检查更新」（`AppUpdater` 稳定通道）同样新仓优先、必要时回退旧仓，同一版本优先规则；下载只接受这两个仓库的 GitHub Release 附件 URL，不放宽到任意域名/仓库。快照 / CI 通道（`useCIUpdateChannel`）不变。
+- 自动检查只有成功后（含「没有新版本」）才写 `last_update_time`；失败保留原成功时间并记录 `last_update_attempt`，30 分钟内下次启动不重复自动请求，满 30 分钟后下一次启动重试；手动「检查更新」随时可重试。
+- GitHub 返回 403 / 429 时提示「GitHub 接口限流，请稍后再试」（不暴露原始状态串）；两仓都失败且其中一个限流时优先显示限流文案。
 - 过渡期结束（旧仓冻结）后，从双源常量与 `reposForSetting` 的兼容分支里移除旧仓即可。
 
 ## 组成
 
 | 文件 | 作用 |
 | --- | --- |
-| `app/src/main/kotlin/com/hippo/ehviewer/update/Updater.kt` | 单仓 / 双源并发检查更新、下载、sha256 校验、调安装器；`DEFAULT_REPO`、`LEGACY_REPO`、`TRANSITION_REPOS` |
+| `app/src/main/kotlin/com/hippo/ehviewer/update/Updater.kt` | 单仓 / 顺序回退双源检查更新、下载、sha256 校验、调安装器；`DEFAULT_REPO`、`LEGACY_REPO`、`TRANSITION_REPOS` |
 | `app/src/main/kotlin/com/hippo/ehviewer/updater/AppUpdater.kt` | 启动自动检查与关于页稳定通道（双源），CI 快照通道（不变） |
 | `app/src/main/kotlin/com/hippo/ehviewer/ui/screen/UpdateScreen.kt` | 「检查更新」页：版本信息、双源检查、下载进度 |
 | `tools/publish-release.ps1` | 旧式发布脚本；默认 `-Repo` 已改为 `NanMuFengtai/HentaiWorld`，过渡版可用 `-Repo` 指定旧仓 |
@@ -59,7 +61,7 @@ gh release create vX.Y.Z .\out\HentaiWorld-<version>-<versionCode>.apk `
 ## App 侧流程
 
 1. 设置 → 检查更新 → 「检查更新」
-2. `GET https://api.github.com/repos/<repo>/releases?per_page=30`（匿名，限流 60 次/小时；双源各一次）
+2. `GET https://api.github.com/repos/<repo>/releases?per_page=30`（匿名，限流 60 次/小时；新仓正常有发布时只查 1 次，回退旧仓时 2 次）
    - 不能改用 `/releases/latest`：它会排除所有 pre-release，而 CI 每晚发的 `-preview` 就会被永远判成「已是最新」。
    - 选发布时忽略 draft、忽略没有 APK 的发布；pre-release 也算候选（`Updater`）；稳定通道 `AppUpdater` 则跳过 draft / prerelease。
 3. 有新版本 → 显示标题、更新时间、更新说明、包大小
@@ -80,5 +82,5 @@ gh release create vX.Y.Z .\out\HentaiWorld-<version>-<versionCode>.apk `
 - **签名必须一致**：换正式签名必须先卸载重装；debug 签名不能覆盖正式签名包。
 - **国内网络**：`api.github.com` 和 release 下载可能慢或被墙。更新源可在设置里改成
   任意 `owner/repo`（此时只查自定义源）。
-- **匿名限流**：每小时 60 次；双源检查每次消耗 2 次，正常使用（一天查几次）碰不到。
-- **过渡期双源**：每轮检查会并发请求两个仓库，旧仓冻结后按上文移除即可。
+- **匿名限流**：每小时 60 次；新仓优先后通常只消耗 1 次，回退旧仓才 2 次，正常使用（一天查几次）碰不到。
+- **过渡期双源**：先查新仓，失败/无发布才回退旧仓；旧仓冻结后按上文移除即可。

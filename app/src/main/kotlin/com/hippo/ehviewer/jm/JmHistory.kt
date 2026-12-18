@@ -1,13 +1,15 @@
 package com.hippo.ehviewer.jm
 
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -48,13 +50,20 @@ data class JmHistoryEntry(
     }
 }
 
+/** 同步批量写一条进度：只改已有历史条目，不新建条目。 */
+internal data class JmProgressUpdate(val lastPage: Int, val chapterId: Long? = null)
+
 object JmHistory {
     private const val MAX = 500
 
     private val json = Json { ignoreUnknownKeys = true }
     private val file = File(appCtx.filesDir, "jm/history.json")
     private val mutex = Mutex()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Executors.newSingleThreadExecutor { r ->
+            Thread(r, "jm-history").apply { isDaemon = true }
+        }.asCoroutineDispatcher(),
+    )
     private val mutableEntries = MutableStateFlow<List<JmHistoryEntry>>(emptyList())
 
     @Volatile
@@ -150,6 +159,54 @@ object JmHistory {
         }
     }
 
+    /** 清掉一本的阅读进度但保留历史条目（重置已下载/同步删除进度）。 */
+    suspend fun clearProgress(albumId: Long) = applyProgressBatch(emptyMap(), setOf(albumId))
+
+    /** 同步进度写到已有历史条目（章节可选；远端旧数据只有页码时保留本地话号）。 */
+    suspend fun syncProgress(albumId: Long, lastPage: Int, chapterId: Long? = null) = applyProgressBatch(mapOf(albumId to JmProgressUpdate(lastPage, chapterId)), emptySet())
+
+    /**
+     * 同步批量：同一次同步里的多条进度/删除在一把锁、一次落盘里做完。
+     * 先应用更新再清页/清章（墓碑优先）；没有变化不写盘，失败异常照常交给调用方。
+     */
+    internal suspend fun applyProgressBatch(updates: Map<Long, JmProgressUpdate>, clears: Set<Long>) {
+        if (updates.isEmpty() && clears.isEmpty()) return
+        mutex.withLock {
+            loadLocked()
+            var current = mutableEntries.value
+            var changed = false
+            if (updates.isNotEmpty()) {
+                current = current.map { entry ->
+                    val update = updates[entry.albumId] ?: return@map entry
+                    val nextChapter = update.chapterId?.takeIf { it > 0 } ?: entry.chapterId
+                    val merged = entry.copy(
+                        lastPage = update.lastPage.coerceAtLeast(0),
+                        chapterId = nextChapter,
+                    )
+                    if (merged != entry) {
+                        changed = true
+                        merged
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (clears.isNotEmpty()) {
+                current = current.map { entry ->
+                    if (entry.albumId in clears && entry.lastPage != 0) {
+                        changed = true
+                        entry.copy(lastPage = 0, chapterId = 0)
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (!changed) return@withLock
+            mutableEntries.value = current
+            persist(current)
+        }
+    }
+
     private suspend fun loadLocked() {
         if (loaded) return
         mutableEntries.value = runCatching {
@@ -159,9 +216,8 @@ object JmHistory {
     }
 
     private fun persist(list: List<JmHistoryEntry>) {
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json.encodeToString(list))
-        }.onFailure { AppLog.w(TAG, "history write failed", it) }
+        if (!AtomicFiles.writeText(file, json.encodeToString(list))) {
+            AppLog.w(TAG, "history write failed")
+        }
     }
 }

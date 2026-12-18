@@ -7,12 +7,18 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.FavouriteStatusRouter
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "LocalMirror"
 
@@ -41,6 +47,15 @@ data class LocalMirrorState(
 }
 
 /**
+ * 观察流的原始信号：收藏事件没有 [downloaded]（null）；下载事件带上「本机当前是否算已下载」，
+ * 用来把每页成功/失败、测速、总页数这类不改下载归属的 notify 过滤掉。
+ */
+internal data class MirrorSignal(
+    val key: GalleryKey,
+    val downloaded: Boolean? = null,
+)
+
+/**
  * 跨源搜索结果的「本地收藏 / 已下载」标记。
  *
  * **只读**：只查 `LOCAL_FAVORITES` 与 `DOWNLOADS`，不写、不改表结构、不碰迁移。
@@ -63,11 +78,20 @@ object LocalMirror {
     fun observe(keys: Collection<GalleryKey>): Flow<Map<GalleryKey, LocalMirrorState>> = observeFrom(
         keys = keys,
         signals = merge(
-            FavouriteStatusRouter.globalFlow.map { },
-            DownloadManager.notifyFlow.map { },
+            FavouriteStatusRouter.globalFlow.map { info -> MirrorSignal(GalleryKey(info.site, info.gid)) },
+            DownloadManager.notifyFlow.map { info ->
+                MirrorSignal(
+                    key = GalleryKey(info.site, info.gid),
+                    downloaded = DownloadManager.getDownloadState(info.site, info.gid) != DownloadInfo.STATE_INVALID,
+                )
+            },
         ),
-        query = { lookup(it) },
     )
+
+    private fun observeFrom(
+        keys: Collection<GalleryKey>,
+        signals: Flow<MirrorSignal>,
+    ): Flow<Map<GalleryKey, LocalMirrorState>> = observeFromSignals(keys, signals) { lookup(it) }
 
     /**
      * 从「站点 + id 文本」造 key。
@@ -122,6 +146,74 @@ object LocalMirror {
             .onStart { emit(Unit) }
             .mapLatest { query(snapshot) }
             .distinctUntilChanged()
+    }
+
+    /**
+     * 按 key 增量刷新 + 150ms 合窗节流：
+     * - 只处理当前结果页里的 key，事件与结果页无关直接忽略；
+     * - 下载事件只有「已下载」归属变化才查库（每页成功/测速通知不再触发查询）；
+     * - 只重查变动的那几条 key，而不是把整页/所有站点重新查一遍；
+     * - 短窗口内多个 key 合并成一次批量查询；结果与上次相同不发。
+     */
+    internal fun observeFromSignals(
+        keys: Collection<GalleryKey>,
+        signals: Flow<MirrorSignal>,
+        windowMs: Long = 150L,
+        query: suspend (Collection<GalleryKey>) -> Map<GalleryKey, LocalMirrorState>,
+    ): Flow<Map<GalleryKey, LocalMirrorState>> = flow {
+        val snapshot = keys.distinct().toList()
+        val wanted = snapshot.toSet()
+        coroutineScope {
+            val inbox = Channel<MirrorSignal>(Channel.UNLIMITED)
+            // 先订阅再查初始状态：初始 query 期间的收藏/下载事件也要进 inbox，
+            // 不能因为订阅晚一步就被 replay=0 的 SharedFlow 丢掉。
+            val feeder = launch(start = CoroutineStart.UNDISPATCHED) {
+                signals.collect { if (it.key in wanted) inbox.send(it) }
+            }
+            feeder.invokeOnCompletion { inbox.close() }
+            try {
+                var current = LinkedHashMap(query(snapshot))
+                emit(current)
+                while (true) {
+                    val first = inbox.receiveCatching().getOrNull() ?: break
+                    val dirty = LinkedHashSet<MirrorSignal>()
+                    dirty += first
+                    if (windowMs <= 0L) {
+                        while (true) {
+                            val next = inbox.tryReceive().getOrNull() ?: break
+                            dirty += next
+                        }
+                    } else {
+                        withTimeoutOrNull(windowMs) {
+                            while (true) {
+                                val next = inbox.receiveCatching().getOrNull() ?: break
+                                dirty += next
+                            }
+                        }
+                    }
+                    val queryKeys = dirty.asSequence()
+                        .filter { sig ->
+                            if (sig.key !in wanted) return@filter false
+                            if (sig.downloaded == null) return@filter true
+                            current[sig.key]?.downloaded != sig.downloaded
+                        }
+                        .map { it.key }
+                        .distinct()
+                        .toList()
+                    if (queryKeys.isEmpty()) continue
+                    val patch = query(queryKeys)
+                    val next = LinkedHashMap(current)
+                    next.putAll(patch)
+                    if (next != current) {
+                        current = next
+                        emit(next)
+                    }
+                }
+            } finally {
+                feeder.cancel()
+                inbox.close()
+            }
+        }
     }
 }
 

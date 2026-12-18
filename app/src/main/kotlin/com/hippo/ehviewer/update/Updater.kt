@@ -17,9 +17,6 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -27,6 +24,22 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+
+internal const val GITHUB_RATE_LIMIT_MESSAGE = "GitHub 接口限流，请稍后再试"
+
+internal fun isGitHubRateLimitStatus(code: Int): Boolean = code == 403 || code == 429
+
+internal fun isRateLimitFailure(t: Throwable): Boolean {
+    var cur: Throwable? = t
+    while (cur != null) {
+        val msg = cur.message.orEmpty()
+        if (msg == GITHUB_RATE_LIMIT_MESSAGE) return true
+        if (Regex("""\b(?:403|429)\b""").containsMatchIn(msg)) return true
+        if (msg.contains("rate limit", ignoreCase = true)) return true
+        cur = cur.cause
+    }
+    return false
+}
 
 /**
  * 自更新：读 GitHub Release，拿最新 APK，校验后交给系统安装器。
@@ -128,6 +141,7 @@ object Updater {
         client.newCall(request).execute().use { response ->
             val text = response.body.string()
             if (response.code == 404) return@withContext null
+            if (isGitHubRateLimitStatus(response.code)) throw IOException(GITHUB_RATE_LIMIT_MESSAGE)
             if (!response.isSuccessful) throw IOException("GitHub ${response.code}")
             val releases = json.decodeFromString<List<ApiRelease>>(text)
             val picked = pickNewest(releases) ?: return@withContext null
@@ -145,22 +159,40 @@ object Updater {
     }
 
     /**
-     * 并发检查多个仓库，返回其中最新的发布。
-     * 单仓失败/404/无 release 不影响其它仓；只有所有仓库都失败才抛错。
+     * 按顺序检查仓库（新仓在前）：拿到发布就短路，不再查旧仓；只有失败/404/无 release
+     * 才继续下一个。所有仓库都失败才抛错，有仓库正常应答但没发布返回 null。
      */
-    suspend fun checkLatestFrom(repos: List<String>): Release? = coroutineScope {
-        val outcomes = repos.distinct().map { repo ->
-            async {
-                try {
-                    RepoOutcome(repo, release = checkLatest(repo))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (t: Throwable) {
-                    RepoOutcome(repo, failure = t)
-                }
+    suspend fun checkLatestFrom(repos: List<String>): Release? {
+        val distinct = repos.distinct()
+        if (distinct.isEmpty()) return null
+        val outcomes = ArrayList<RepoOutcome>(distinct.size)
+        for (repo in distinct) {
+            val outcome = try {
+                RepoOutcome(repo, checkLatest(repo))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                RepoOutcome(repo, failure = t)
             }
-        }.awaitAll()
-        selectRelease(outcomes)
+            outcomes += outcome
+            if (outcome.release != null) break
+        }
+        return selectLatestFromOutcomes(outcomes)
+    }
+
+    /**
+     * 顺序检查的收口（不联网，单测直接钉）：
+     * - 有任一仓给出 release 就用最先拿到的；
+     * - 新仓（第一个）失败、后面的仓也没给出 release（null/404）时，抛前面的 failure，
+     *   不能把新仓限流/失败伪装成「已是最新」；多仓失败时限流错误优先；
+     * - 第一个仓正常应答且无 release 才返回 null（成功无更新）。
+     */
+    internal fun selectLatestFromOutcomes(outcomes: List<RepoOutcome>): Release? {
+        if (outcomes.isEmpty()) return null
+        outcomes.firstOrNull { it.release != null }?.let { return it.release }
+        val firstFailure = outcomes.first().failure ?: return null
+        val failures = outcomes.mapNotNull { it.failure }
+        throw failures.firstOrNull(::isRateLimitFailure) ?: firstFailure
     }
 
     /**

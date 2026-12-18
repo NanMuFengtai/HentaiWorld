@@ -1,13 +1,15 @@
 package com.hippo.ehviewer.nhentai
 
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -40,6 +42,9 @@ data class NhentaiHistoryEntry(
     fun progressText(): String? = if (lastPage > 0 && pages > 0) "${lastPage + 1}/$pages" else null
 }
 
+/** 同步批量写一条进度：只改已有历史条目，不新建条目。 */
+internal data class NhentaiProgressUpdate(val lastPage: Int, val pages: Int = 0)
+
 /**
  * nhentai 的浏览历史。
  *
@@ -52,7 +57,11 @@ object NhentaiHistory {
     private val json = Json { ignoreUnknownKeys = true }
     private val file = File(appCtx.filesDir, "nhentai/history.json")
     private val mutex = Mutex()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Executors.newSingleThreadExecutor { r ->
+            Thread(r, "nhentai-history").apply { isDaemon = true }
+        }.asCoroutineDispatcher(),
+    )
     private val mutableEntries = MutableStateFlow<List<NhentaiHistoryEntry>>(emptyList())
 
     @Volatile
@@ -141,6 +150,56 @@ object NhentaiHistory {
         }
     }
 
+    /** 清掉一本的阅读进度但保留浏览历史条目（重置已下载画廊进度 / 同步删除进度用）。 */
+    suspend fun clearProgress(id: Long) = applyProgressBatch(emptyMap(), setOf(id))
+
+    /**
+     * 同步进度写到已有历史条目上（不新建条目：远端进度不带标题/缩略图，乱造一条会污染历史页）。
+     * 没有条目时详情页仍会从 ProgressStore 读到续读位置。
+     */
+    suspend fun syncProgress(id: Long, lastPage: Int, pages: Int = 0) = applyProgressBatch(mapOf(id to NhentaiProgressUpdate(lastPage, pages)), emptySet())
+
+    /**
+     * 同步批量：同一次同步里的多条进度/删除在一把锁、一次落盘里做完。
+     * 先应用更新再清页（墓碑优先）；没有变化不写盘，失败异常照常交给调用方。
+     */
+    internal suspend fun applyProgressBatch(updates: Map<Long, NhentaiProgressUpdate>, clears: Set<Long>) {
+        if (updates.isEmpty() && clears.isEmpty()) return
+        mutex.withLock {
+            loadLocked()
+            var current = mutableEntries.value
+            var changed = false
+            if (updates.isNotEmpty()) {
+                current = current.map { entry ->
+                    val update = updates[entry.id] ?: return@map entry
+                    val merged = entry.copy(
+                        lastPage = update.lastPage.coerceAtLeast(0),
+                        pages = if (update.pages > 0) update.pages else entry.pages,
+                    )
+                    if (merged != entry) {
+                        changed = true
+                        merged
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (clears.isNotEmpty()) {
+                current = current.map { entry ->
+                    if (entry.id in clears && entry.lastPage != 0) {
+                        changed = true
+                        entry.copy(lastPage = 0)
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (!changed) return@withLock
+            mutableEntries.value = current
+            persist(current)
+        }
+    }
+
     private suspend fun loadLocked() {
         if (loaded) return
         mutableEntries.value = runCatching {
@@ -150,9 +209,8 @@ object NhentaiHistory {
     }
 
     private fun persist(list: List<NhentaiHistoryEntry>) {
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json.encodeToString(list))
-        }.onFailure { AppLog.w(TAG, "history write failed", it) }
+        if (!AtomicFiles.writeText(file, json.encodeToString(list))) {
+            AppLog.w(TAG, "history write failed")
+        }
     }
 }

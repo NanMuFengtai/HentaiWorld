@@ -53,7 +53,9 @@ object FavouriteStatusRouter {
     @Stable
     @Composable
     inline fun <R> collectAsState(initial: GalleryInfo, crossinline transform: @DisallowComposableCalls (GalleryInfo) -> R) = remember {
-        globalFlow.transform { info -> if (initial.gid == info.gid) emit(transform(info)) }
+        globalFlow.transform { info ->
+            if (favouriteKeyMatches(initial.site, initial.gid, info.site, info.gid)) emit(transform(info))
+        }
     }.collectAsState(transform(initial))
 
     @Composable
@@ -62,7 +64,7 @@ object FavouriteStatusRouter {
         launchInVM {
             collect { info ->
                 realList.forEach { item ->
-                    if (item.gid == info.gid) {
+                    if (favouriteKeyMatches(item.site, item.gid, info.site, info.gid)) {
                         item.favoriteSlot = info.favoriteSlot
                         item.localFavorited = info.localFavorited
                     }
@@ -71,3 +73,11 @@ object FavouriteStatusRouter {
         }
     }
 }
+
+/** 收藏状态事件只影响同站点同 gid（不同源 gid 撞号不能串）。 */
+fun favouriteKeyMatches(
+    itemSite: String,
+    itemGid: Long,
+    eventSite: String,
+    eventGid: Long,
+): Boolean = itemSite == eventSite && itemGid == eventGid

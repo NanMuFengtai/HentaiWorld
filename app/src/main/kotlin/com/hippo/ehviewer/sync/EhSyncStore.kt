@@ -8,6 +8,7 @@ import com.ehviewer.core.sync.SyncSource
 import com.ehviewer.core.sync.parseGallerySyncKey
 import com.ehviewer.core.sync.syncSlot
 import com.hippo.ehviewer.EhDB
+import com.hippo.ehviewer.progress.ProgressStore
 
 /**
  * 把库里的数据变成同步记录，再把合并结果写回库。
@@ -28,8 +29,8 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
             .sortedByDescending { it.time }
             .take(historyLimit)
             .associate { item -> syncSlot(entity, item.site, item.gid) to mapOf("time" to item.time) }
-        SyncEntity.PROGRESS -> EhDB.syncProgressRows().associate { item ->
-            syncSlot(entity, item.site, item.gid) to mapOf("page" to item.page)
+        SyncEntity.PROGRESS -> SyncProgressMirror.progressSnapshot().entries.associate { (key, entry) ->
+            syncSlot(entity, key.first, key.second) to entry.payload()
         }
         else -> emptyMap()
     }
@@ -67,15 +68,27 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
                 }
             }
             SyncEntity.PROGRESS -> {
-                live.values.forEach { op ->
-                    val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
-                    if (!EhDB.syncGalleryExists(site, gid)) return@forEach
-                    EhDB.syncPutProgress(site, gid, op.d.longOf("page").toInt())
+                val historyOps = ArrayList<SyncProgressMirror.HistoryOp>()
+                val liveParsed = live.values.mapNotNull { op ->
+                    val (site, gid) = parseGallerySyncKey(op.k) ?: return@mapNotNull null
+                    Triple(site, gid, op.d)
+                }
+                if (liveParsed.isNotEmpty()) {
+                    val existing = HashSet<Pair<String, Long>>()
+                    liveParsed.groupBy({ it.first }, { it.second }).forEach { (site, gids) ->
+                        EhDB.syncGalleryExistingGids(site, gids).forEach { existing += site to it }
+                    }
+                    for ((site, gid, payload) in liveParsed) {
+                        if ((site to gid) !in existing) continue
+                        SyncProgressMirror.applyLive(site, gid, payload)?.let(historyOps::add)
+                    }
                 }
                 tombstones.values.forEach { op ->
                     val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
-                    EhDB.syncDeleteProgress(site, gid)
+                    SyncProgressMirror.applyDelete(site, gid)?.let(historyOps::add)
                 }
+                SyncProgressMirror.applyHistoryOps(historyOps)
+                if (live.isNotEmpty() || tombstones.isNotEmpty()) ProgressStore.flush()
             }
         }
     }

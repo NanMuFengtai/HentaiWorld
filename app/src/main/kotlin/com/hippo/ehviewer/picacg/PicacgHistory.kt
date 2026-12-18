@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.picacg
 
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,9 @@ data class PicacgHistoryEntry(
 ) {
     val key: String get() = "$id#$chapter"
 }
+
+/** 同步批量写一条进度：chapter 为空时写该本最近读过的一话。 */
+internal data class PicacgProgressUpdate(val chapter: String?, val lastPage: Int)
 
 object PicacgHistory {
 
@@ -97,6 +101,62 @@ object PicacgHistory {
      */
     fun latestChapter(id: String): String? = mutableEntries.value.filter { it.id == id }.maxByOrNull { it.timestamp }?.chapter
 
+    /** 清掉一本所有话的页码（保留历史条目；重置已下载/同步删除进度用）。 */
+    suspend fun clearProgress(id: String) = applyProgressBatch(emptyMap(), setOf(id))
+
+    /**
+     * 同步进度写到已有条目：带 chapter 就写那一话，否则写这本最近读的那一话。
+     * 不新建条目（远端没有标题/话名）。
+     */
+    suspend fun syncProgress(id: String, chapter: String?, lastPage: Int) = applyProgressBatch(mapOf(id to PicacgProgressUpdate(chapter, lastPage)), emptySet())
+
+    /**
+     * 同步批量：同一把锁里合完再落一次盘，避免每条进度重写整个 history.json。
+     * 先应用更新再清页（墓碑优先）；没有变化不写盘，失败异常照常交给调用方。
+     */
+    internal suspend fun applyProgressBatch(updates: Map<String, PicacgProgressUpdate>, clears: Set<String>) {
+        if (updates.isEmpty() && clears.isEmpty()) return
+        mutex.withLock {
+            loadLocked()
+            var current = mutableEntries.value
+            var changed = false
+            if (updates.isNotEmpty()) {
+                val targets = HashMap<String, PicacgProgressUpdate>()
+                for ((id, update) in updates) {
+                    val target = if (!update.chapter.isNullOrBlank()) {
+                        current.firstOrNull { it.id == id && it.chapter == update.chapter }
+                    } else {
+                        current.filter { it.id == id }.maxByOrNull { it.timestamp }
+                    } ?: continue
+                    targets[target.key] = update
+                }
+                current = current.map { entry ->
+                    val update = targets[entry.key] ?: return@map entry
+                    val merged = entry.copy(lastPage = update.lastPage.coerceAtLeast(0))
+                    if (merged != entry) {
+                        changed = true
+                        merged
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (clears.isNotEmpty()) {
+                current = current.map { entry ->
+                    if (entry.id in clears && entry.lastPage != 0) {
+                        changed = true
+                        entry.copy(lastPage = 0)
+                    } else {
+                        entry
+                    }
+                }
+            }
+            if (!changed) return@withLock
+            mutableEntries.value = current
+            saveLocked()
+        }
+    }
+
     private fun loadLocked() {
         if (loaded) return
         loaded = true
@@ -107,17 +167,8 @@ object PicacgHistory {
     }
 
     private fun saveLocked() {
-        runCatching {
-            file.parentFile?.mkdirs()
-            val part = File(file.parentFile, file.name + ".part")
-            part.writeText(json.encodeToString(mutableEntries.value))
-            if (!part.renameTo(file)) {
-                file.delete()
-                if (!part.renameTo(file)) {
-                    part.copyTo(file, overwrite = true)
-                    part.delete()
-                }
-            }
-        }.onFailure { AppLog.w(TAG, "保存历史失败", it) }
+        if (!AtomicFiles.writeText(file, json.encodeToString(mutableEntries.value))) {
+            AppLog.w(TAG, "保存历史失败")
+        }
     }
 }

@@ -5,6 +5,7 @@ import com.hippo.ehviewer.EhApplication.Companion.ktorClient
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.executeAndParseAs
 import com.hippo.ehviewer.spider.timeoutBySpeed
+import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import com.hippo.ehviewer.update.Updater
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.copyTo
@@ -13,12 +14,9 @@ import io.ktor.client.request.accept
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
+import java.io.IOException
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import okio.Path
 import tachiyomi.data.release.GithubArtifacts
@@ -33,50 +31,66 @@ private fun releasesUrl(repo: String) = "https://api.github.com/repos/$repo/rele
 
 object AppUpdater {
     suspend fun checkForUpdate(forceCheck: Boolean = false): Release? {
-        val now = Clock.System.now()
-        val last = Instant.fromEpochSeconds(Settings.lastUpdateTime)
+        val now = Clock.System.now().epochSeconds
+        val last = Settings.lastUpdateTime
         val interval = Settings.updateIntervalDays.value
-        if (forceCheck || interval != 0 && now > last + interval.days) {
-            Settings.lastUpdateTime = now.epochSeconds
+        if (!shouldCheckForUpdate(now, last, Settings.lastUpdateAttemptTime, interval, forceCheck)) {
+            return null
+        }
+        // 先记尝试时间（失败也留痕，30 分钟内不再自动重试）；lastUpdateTime 只在成功后写。
+        Settings.lastUpdateAttemptTime = now
+        val result = try {
             if (Settings.useCIUpdateChannel.value) {
                 val runs = ghStatement("$API_URL/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100").executeAndParseAs<GithubWorkflowRuns>()
-                return findSnapshotUpdate(BuildConfig.COMMIT_SHA, BuildConfig.REPO_NAME, runs.runs, AppConfig::matchVariant, { id ->
+                findSnapshotUpdate(BuildConfig.COMMIT_SHA, BuildConfig.REPO_NAME, runs.runs, AppConfig::matchVariant, { id ->
                     ghStatement("$API_URL/actions/runs/$id/artifacts?per_page=100").executeAndParseAs<GithubArtifacts>()
                 }) { from, to ->
                     ghStatement("$API_URL/compare/$from...$to").executeAndParseAs<GithubCommitComparison>()
                 }
             } else {
-                return coroutineScope {
-                    val curVersion = BuildConfig.RAW_VERSION_NAME
-                    val outcomes = Updater.TRANSITION_REPOS.map { repo ->
-                        async {
-                            try {
-                                val releases = ghStatement(releasesUrl(repo)).executeAndParseAs<List<GithubRelease>>()
-                                val picked = pickStableRelease(releases)
-                                if (picked == null) {
-                                    StableRepoOutcome(repo)
-                                } else {
-                                    StableRepoOutcome(repo, picked, picked.getDownloadLink(repo))
-                                }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                StableRepoOutcome(repo, failure = t)
-                            }
-                        }
-                    }.awaitAll()
-                    val picked = selectStableUpdate(curVersion, outcomes) ?: return@coroutineScope null
-                    val release = picked.release ?: return@coroutineScope null
-                    val link = picked.downloadLink ?: return@coroutineScope null
-                    Release(
-                        release.version.removePrefix("v"),
-                        release.info.orEmpty(),
-                        link,
-                    )
-                }
+                checkStableRelease()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            throw translateRateLimit(t)
         }
-        return null
+        Settings.lastUpdateTime = now
+        return result
+    }
+
+    /**
+     * 稳定通道：新仓优先，新仓正常拿到发布就短路；失败/404/无发布才回退旧仓。
+     * 新仓有发布但版本不比当前新时也算「正常拿到发布」，不再查旧仓。
+     */
+    private suspend fun checkStableRelease(): Release? = coroutineScope {
+        val curVersion = BuildConfig.RAW_VERSION_NAME
+        val outcomes = mutableListOf<StableRepoOutcome>()
+        for (repo in Updater.TRANSITION_REPOS) {
+            val outcome = try {
+                val releases = ghStatement(releasesUrl(repo)).executeAndParseAs<List<GithubRelease>>()
+                val picked = pickStableRelease(releases)
+                if (picked == null) {
+                    StableRepoOutcome(repo)
+                } else {
+                    StableRepoOutcome(repo, picked, picked.getDownloadLink(repo))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                StableRepoOutcome(repo, failure = t)
+            }
+            outcomes += outcome
+            if (outcome.failure == null && outcome.release != null) break
+        }
+        val picked = selectStableUpdate(curVersion, outcomes) ?: return@coroutineScope null
+        val release = picked.release ?: return@coroutineScope null
+        val link = picked.downloadLink ?: return@coroutineScope null
+        Release(
+            release.version.removePrefix("v"),
+            release.info.orEmpty(),
+            link,
+        )
     }
 
     suspend fun downloadUpdate(url: String, path: Path) {
@@ -95,6 +109,49 @@ object AppUpdater {
             },
         )
     }
+}
+
+internal const val UPDATE_FAILURE_BACKOFF_SECONDS = 30L * 60
+
+/**
+ * 自动检查是否该跑（纯函数，便于单测）：
+ * - 手动 forceCheck 永远放行（失败后也能马上手动重试）；
+ * - intervalDays <= 0 关闭自动检查；
+ * - 距上次成功超过周期才查；上次尝试失败（attempt > success）后 30 分钟内不自动重试，
+ *   避免网络坏/限流时每次启动都打接口。
+ */
+internal fun shouldCheckForUpdate(
+    nowSeconds: Long,
+    lastSuccessSeconds: Long,
+    lastAttemptSeconds: Long,
+    intervalDays: Int,
+    forceCheck: Boolean = false,
+): Boolean {
+    if (forceCheck) return true
+    if (intervalDays <= 0) return false
+    val due = nowSeconds > lastSuccessSeconds + intervalDays.toLong() * 24 * 60 * 60
+    if (!due) return false
+    val failedRecently = lastAttemptSeconds > lastSuccessSeconds &&
+        nowSeconds - lastAttemptSeconds in 0 until UPDATE_FAILURE_BACKOFF_SECONDS
+    return !failedRecently
+}
+
+internal fun isRateLimitFailure(t: Throwable): Boolean {
+    var cur: Throwable? = t
+    while (cur != null) {
+        val msg = cur.message.orEmpty()
+        if (msg == GITHUB_RATE_LIMIT_MESSAGE) return true
+        if (Regex("""\b(?:403|429)\b""").containsMatchIn(msg)) return true
+        if (msg.contains("rate limit", ignoreCase = true)) return true
+        cur = cur.cause
+    }
+    return false
+}
+
+private fun translateRateLimit(t: Throwable): Throwable = if (isRateLimitFailure(t)) {
+    IOException(GITHUB_RATE_LIMIT_MESSAGE).apply { initCause(t) }
+} else {
+    t
 }
 
 private val stableVersionPattern = Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)""")
@@ -147,13 +204,17 @@ internal fun pickStableRelease(releases: List<GithubRelease>): GithubRelease? {
 /**
  * 双源稳定通道的纯选择：只考虑比当前版本新的候选；版本高者胜，同版本优先
  * [preferredRepo]（HentaiWorld）；单仓失败/无发布跳过，全部仓库失败才抛错。
+ * 第一个仓失败后回退仓也没给出更新时不返回 null（成功），而是抛前面的失败；
+ * 多仓失败时若有 403 限流错误，优先抛出限流文案，避免被另一个网络错误盖掉。
  */
 internal fun selectStableUpdate(
     currentVersion: String,
     outcomes: List<StableRepoOutcome>,
     preferredRepo: String = Updater.DEFAULT_REPO,
 ): StableRepoOutcome? {
-    if (outcomes.isNotEmpty() && outcomes.all { it.failure != null }) throw outcomes.first().failure!!
+    if (outcomes.isNotEmpty() && outcomes.all { it.failure != null }) {
+        throw outcomes.firstOrNull { isRateLimitFailure(it.failure!!) }?.failure ?: outcomes.first().failure!!
+    }
     var best: StableRepoOutcome? = null
     var bestVersion: String? = null
     for (outcome in outcomes) {
@@ -166,6 +227,14 @@ internal fun selectStableUpdate(
         if (cmp > 0 || (cmp == 0 && outcome.repo == preferredRepo && best?.repo != preferredRepo)) {
             best = outcome
             bestVersion = version
+        }
+    }
+    // 第一个仓（新仓）失败时，回退仓也没给出更新不能当成功：把前面的失败抛回去，
+    // 否则 UI 会显示「已是最新」、还记成功时间跳过后续自动重试。
+    if (best == null) {
+        val first = outcomes.firstOrNull()
+        if (first?.failure != null) {
+            throw outcomes.mapNotNull { it.failure }.firstOrNull(::isRateLimitFailure) ?: first.failure
         }
     }
     return best
