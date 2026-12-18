@@ -35,4 +35,16 @@ interface HistoryDao {
 
     @Query("DELETE FROM HISTORY")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM HISTORY WHERE SITE = :site")
+    suspend fun deleteBySite(site: String): Int
+
+    @Query("DELETE FROM HISTORY")
+    suspend fun deleteAllRows(): Int
+
+    @Query("SELECT COUNT(*) FROM HISTORY WHERE SITE = :site")
+    suspend fun countBySite(site: String): Int
+
+    @Query("SELECT COUNT(*) FROM HISTORY")
+    suspend fun countAll(): Int
 }

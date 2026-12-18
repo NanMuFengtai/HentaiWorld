@@ -740,6 +740,34 @@ object EhDB {
         historyList.forEach { runCatching { db.galleryDao().deleteByKey(it.site, it.gid) } }
     }
 
+    /**
+     * 按来源清空 Room 里的历史（#28）。**只删 HISTORY 中该来源的行**，不动其它来源的
+     * HISTORY，也不删 GALLERIES / PROGRESS / LOCAL_FAVORITES / DOWNLOADS / 搜索历史。
+     * 返回删掉的 HISTORY 行数。
+     *
+     * 注意：nhentai / 哔咔 / 禁漫的历史主体是各自 JSON，只清 Room 不够；UI 清历史请调
+     * [com.hippo.ehviewer.history.UnifiedHistory.clear] 或
+     * [com.hippo.ehviewer.history.UnifiedHistory.clearAll]。
+     */
+    suspend fun clearHistoryInfo(site: String): Int = db.historyDao().deleteBySite(site)
+
+    /**
+     * 只删除 HISTORY 行：`site == null` 清所有来源，否则只清该来源。
+     * 与旧 [clearHistoryInfo] 不同，**不删 GALLERIES**（因此不会级联删 PROGRESS，也不碰收藏/下载）。
+     */
+    suspend fun clearHistoryRows(site: String? = null): Int = if (site == null) {
+        db.historyDao().deleteAllRows()
+    } else {
+        db.historyDao().deleteBySite(site)
+    }
+
+    /** Room 中指定来源（`site == null` 为全部来源）的 HISTORY 行数；不含 JSON 来源历史。 */
+    suspend fun historyCount(site: String? = null): Int = if (site == null) {
+        db.historyDao().countAll()
+    } else {
+        db.historyDao().countBySite(site)
+    }
+
     // ---------- WebDAV 同步用：按站点隔离的批量读写 ----------
     // 只给 sync 包用：它需要「整表快照」和「按 (site, gid) 精确写回」，不是给 UI 用的通用接口。
 

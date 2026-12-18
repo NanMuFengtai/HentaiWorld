@@ -43,7 +43,10 @@ import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.util.DebugLogger
 import com.ehviewer.core.database.SearchDatabase
+import com.ehviewer.core.database.SearchHistoryStore
+import com.ehviewer.core.database.SearchSchema2to3
 import com.ehviewer.core.database.roomDb
+import com.ehviewer.core.database.searchHistoryStore
 import com.ehviewer.core.files.deleteContent
 import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.ui.util.initSETConnection
@@ -302,6 +305,13 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
             }
         }
 
-        val searchDatabase by lazy { roomDb<SearchDatabase>("search_database.db") }
+        val searchDatabase by lazy {
+            roomDb<SearchDatabase>("search_database.db") {
+                addMigrations(SearchSchema2to3())
+            }
+        }
+
+        /** 按作用域读写搜索历史；页面只拿它，不再直接操作 SearchDao。 */
+        val searchHistoryStore: SearchHistoryStore by lazy { searchDatabase.searchHistoryStore() }
     }
 }

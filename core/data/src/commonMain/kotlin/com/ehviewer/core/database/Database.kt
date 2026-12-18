@@ -13,6 +13,7 @@ import com.ehviewer.core.database.dao.FilterDao
 import com.ehviewer.core.database.dao.GalleryDao
 import com.ehviewer.core.database.dao.HistoryDao
 import com.ehviewer.core.database.dao.LocalFavoritesDao
+import com.ehviewer.core.database.dao.LocalSearchDao
 import com.ehviewer.core.database.dao.ProgressDao
 import com.ehviewer.core.database.dao.QuickSearchDao
 import com.ehviewer.core.database.dao.SearchDao
@@ -27,6 +28,7 @@ import com.ehviewer.core.database.model.GalleryEntity
 import com.ehviewer.core.database.model.GalleryFtsEntity
 import com.ehviewer.core.database.model.HistoryInfo
 import com.ehviewer.core.database.model.LocalFavoriteInfo
+import com.ehviewer.core.database.model.LocalSearch
 import com.ehviewer.core.database.model.ProgressInfo
 import com.ehviewer.core.database.model.QuickSearch
 import com.ehviewer.core.database.model.Search
@@ -76,12 +78,13 @@ abstract class EhDatabase : RoomDatabase() {
 }
 
 @Database(
-    entities = [Search::class],
-    version = 2,
+    entities = [Search::class, LocalSearch::class],
+    version = 3,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
     ],
 )
 abstract class SearchDatabase : RoomDatabase() {
     abstract fun searchDao(): SearchDao
+    abstract fun localSearchDao(): LocalSearchDao
 }

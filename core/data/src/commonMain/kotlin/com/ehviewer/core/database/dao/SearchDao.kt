@@ -19,6 +19,9 @@ interface SearchDao {
     @Query("SELECT DISTINCT `query` FROM suggestions ORDER BY date DESC LIMIT :limit")
     suspend fun list(limit: Int): List<String>
 
+    @Query("SELECT COUNT(*) FROM suggestions")
+    suspend fun count(): Int
+
     @Insert
     suspend fun insert(search: Search)
 }

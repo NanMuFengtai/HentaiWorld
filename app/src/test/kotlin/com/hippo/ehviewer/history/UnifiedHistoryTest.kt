@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -121,6 +122,92 @@ class UnifiedHistoryTest {
         val result = UnifiedHistory.recentFrom(listOf(bad, good), offset = 0, limit = 10)
 
         assertEquals(listOf("eh:1"), result.map { it.key })
+    }
+
+    @Test
+    fun `Room provider 混放多源时按来源筛选不会把整个 provider 过滤掉`() = runBlocking {
+        // EhHistorySource 的 provider.source 固定是 eh，但它返回的 entry.source 可以是
+        // hitomi / htmanga（Room HISTORY 就混放这些来源）。以前按 provider.source 预筛，
+        // 筛 hitomi 时整个 Room provider 被丢掉，结果和计数都变 0。
+        val room = object : UnifiedHistorySource {
+            override val source = SiteKey.EH
+            override suspend fun entries(limit: Int): List<UnifiedHistoryEntry> = listOf(
+                entry(SiteKey.EH, "1", time = 5000),
+                entry(SiteKey.HITOMI, "2", time = 4000),
+                entry(SiteKey.HTMANGA, "3", time = 3000),
+            ).take(limit)
+        }
+        val providers = listOf(room)
+
+        assertEquals(
+            listOf("hitomi:2"),
+            UnifiedHistory.recentFrom(providers, 0, 10, setOf(SiteKey.HITOMI)).map { it.key },
+        )
+        assertEquals(
+            listOf("htmanga:3"),
+            UnifiedHistory.searchFrom(providers, "测试", 0, 10, setOf(SiteKey.HTMANGA)).map { it.key },
+        )
+        assertEquals(1, UnifiedHistory.countFrom(providers, setOf(SiteKey.HITOMI)))
+        assertEquals(2, UnifiedHistory.countFrom(providers, setOf(SiteKey.HITOMI, SiteKey.HTMANGA)))
+        assertEquals(3, UnifiedHistory.countFrom(providers, null))
+    }
+
+    @Test
+    fun `关键词搜索先去重再按标题多词与或 id 匹配`() {
+        val entries = listOf(
+            entry(SiteKey.EH, "100", time = 1000).copy(title = "古老的标题"),
+            // 同一 key 的较新一条标题改过：旧标题不应再被关键词命中
+            entry(SiteKey.EH, "100", time = 2000).copy(title = "New Title"),
+            entry(SiteKey.NHENTAI, "200", time = 1500).copy(title = "new world"),
+            entry(SiteKey.JM, "300", time = 3000).copy(title = "New World Order"),
+        )
+
+        assertTrue(mergeHistory(entries, null, 0, 10, "古老").isEmpty())
+        assertEquals(
+            listOf("jm:300", "eh:100", "nhentai:200"),
+            mergeHistory(entries, null, 0, 10, "NEW").map { it.key },
+        )
+        assertEquals(
+            listOf("eh:100"),
+            mergeHistory(entries, null, 0, 10, "new title").map { it.key },
+        )
+        assertEquals(
+            listOf("jm:300"),
+            mergeHistory(entries, null, 0, 10, "ORDER").map { it.key },
+        )
+        assertEquals(
+            listOf("eh:100"),
+            mergeHistory(entries, null, 0, 10, "100").map { it.key },
+        )
+        assertTrue(mergeHistory(entries, null, 0, 10, "new missing").isEmpty())
+        assertEquals(3, mergeHistory(entries, null, 0, 10, "  ").size)
+    }
+
+    @Test
+    fun `清空标记持久化并只阻挡不晚于清空时刻的回填`() = runBlocking {
+        val file = File(tmp.root, "history/clear-marks.tsv")
+        val marks = HistoryClearMarks(file)
+        assertTrue(marks.shouldBackfill(SiteKey.HITOMI, 100L))
+
+        marks.markCleared(listOf(SiteKey.HITOMI), 5_000L)
+        assertFalse(marks.shouldBackfill(SiteKey.HITOMI, 5_000L))
+        assertFalse(marks.shouldBackfill(SiteKey.HITOMI, 4_999L))
+        assertTrue(marks.shouldBackfill(SiteKey.HITOMI, 5_001L))
+        assertTrue("其它来源不受影响", marks.shouldBackfill(SiteKey.HTMANGA, 100L))
+
+        val reloaded = HistoryClearMarks(file)
+        assertFalse("标记已落盘，重启后仍生效", reloaded.shouldBackfill(SiteKey.HITOMI, 5_000L))
+        assertTrue(reloaded.shouldBackfill(SiteKey.HITOMI, 5_001L))
+
+        // 更早的清空时刻不能把标记往回拨
+        reloaded.markCleared(listOf(SiteKey.HITOMI), 4_000L)
+        assertFalse(reloaded.shouldBackfill(SiteKey.HITOMI, 4_500L))
+
+        reloaded.markCleared(listOf(SiteKey.HITOMI, SiteKey.HTMANGA), 6_000L)
+        val afterSecondClear = HistoryClearMarks(file)
+        assertFalse(afterSecondClear.shouldBackfill(SiteKey.HITOMI, 6_000L))
+        assertFalse(afterSecondClear.shouldBackfill(SiteKey.HTMANGA, 5_999L))
+        assertTrue(afterSecondClear.shouldBackfill(SiteKey.HTMANGA, 6_001L))
     }
 
     // ---------- 二、三家 JSON 源（真临时文件） ----------
