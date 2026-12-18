@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.download.UnifiedDownloadEntry
 import com.hippo.ehviewer.download.UnifiedDownloads
 import com.hippo.ehviewer.ui.DrawerHandle
+import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
@@ -42,6 +44,7 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.spec.Direction
+import kotlinx.coroutines.launch
 
 /**
  * 合并下载：五源的下载记录合成一张列表，每行带源标记与完成度，可按源筛。
@@ -56,6 +59,8 @@ fun AnimatedVisibilityScope.UnifiedDownloadsScreen(navigator: DestinationsNaviga
     var entries by remember { mutableStateOf<List<UnifiedDownloadEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = LocalSnackBarHostState.current
 
     // 每次回到前台重读：下载是在别的页面发起的，不刷新会一直显示旧清单
     var refreshToken by remember { mutableIntStateOf(0) }
@@ -115,12 +120,17 @@ fun AnimatedVisibilityScope.UnifiedDownloadsScreen(navigator: DestinationsNaviga
                                 progress = entry.progress.takeIf { entry.state != DownloadInfo.STATE_FINISH && entry.totalPages > 0 },
                                 coverUrl = null,
                                 onClick = {
-                                    navigator.openUnifiedDetail(
-                                        site = entry.siteIndex,
-                                        galleryId = entry.galleryId,
-                                        gid = entry.gid,
-                                        token = null,
-                                    )
+                                    if (!navigator.openUnifiedDetail(
+                                            site = entry.siteIndex,
+                                            galleryId = entry.galleryId,
+                                            gid = entry.gid,
+                                            token = null,
+                                        )
+                                    ) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("缺少访问令牌，请重新同步或进站内收藏")
+                                        }
+                                    }
                                 },
                             )
                             UnifiedRowDivider()
@@ -160,7 +170,7 @@ private fun downloadSubtitle(entry: UnifiedDownloadEntry): String = buildString 
         append(" · ")
         append(formatBytes(entry.onDiskSizeBytes))
     }
-    humanTime(entry.addedAt).takeIf { it.isNotBlank() }?.let {
+    humanTime(entry.addedAt / 1000).takeIf { it.isNotBlank() }?.let {
         append(" · ")
         append(it)
     }

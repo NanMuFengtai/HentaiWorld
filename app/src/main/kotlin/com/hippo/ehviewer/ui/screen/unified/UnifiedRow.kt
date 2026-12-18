@@ -154,19 +154,34 @@ fun DestinationsNavigator.openUnifiedDetail(
     galleryId: String,
     gid: Long,
     token: String?,
-) {
+): Boolean {
     when (site) {
-        Sites.NHENTAI -> navigate(
-            NhentaiDetailScreenDestination(NhentaiDetailArgs(galleryId.toLongOrNull() ?: gid)),
-        )
-        Sites.JM -> navigate(JmDetailScreenDestination(JmDetailArgs(galleryId.toLongOrNull() ?: gid)))
-        Sites.PICACG -> navigate(PicacgDetailScreenDestination(galleryId))
-        Sites.HITOMI -> navigate(HitomiDetailScreenDestination(HitomiDetailArgs(galleryId)))
-        Sites.HTMANGA -> navigate(HtmangaDetailScreenDestination(HtmangaDetailArgs(galleryId)))
-        else -> if (token != null) {
+        Sites.NHENTAI -> {
+            navigate(NhentaiDetailScreenDestination(NhentaiDetailArgs(galleryId.toLongOrNull() ?: gid)))
+            return true
+        }
+        Sites.JM -> {
+            navigate(JmDetailScreenDestination(JmDetailArgs(galleryId.toLongOrNull() ?: gid)))
+            return true
+        }
+        Sites.PICACG -> {
+            navigate(PicacgDetailScreenDestination(galleryId))
+            return true
+        }
+        Sites.HITOMI -> {
+            navigate(HitomiDetailScreenDestination(HitomiDetailArgs(galleryId)))
+            return true
+        }
+        Sites.HTMANGA -> {
+            navigate(HtmangaDetailScreenDestination(HtmangaDetailArgs(galleryId)))
+            return true
+        }
+        else -> if (!token.isNullOrBlank()) {
             navigate(GalleryDetailScreenDestination(TokenArgs(gid, token)))
+            return true
         }
     }
+    return false
 }
 
 /** 相对时间：刚看过 / N 分钟前 / 今天 / N 天前 / 日期。 */

@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,12 +28,15 @@ import com.hippo.ehviewer.client.keyToUrl
 import com.hippo.ehviewer.history.UnifiedHistory
 import com.hippo.ehviewer.history.UnifiedHistoryEntry
 import com.hippo.ehviewer.ui.DrawerHandle
+import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * 合并历史：六源的阅读记录合成一张列表，每行带源标记，可按源筛。
@@ -47,20 +51,32 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
     var entries by remember { mutableStateOf<List<UnifiedHistoryEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = LocalSnackBarHostState.current
 
     LaunchedEffect(selected) {
         loading = true
         error = null
-        // hitomi / 绅士漫画只有进度没有历史：先拿进度表的旧记录补一层，否则这版之前读的全看不见
-        runCatching { UnifiedHistory.backfillProgressHistory() }
-        runCatching {
-            UnifiedHistory.recent(
+        try {
+            // hitomi / 绅士漫画只有进度没有历史：先拿进度表的旧记录补一层，否则这版之前读的全看不见
+            try {
+                UnifiedHistory.backfillProgressHistory()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.hippo.ehviewer.util.AppLog.w("UnifiedHistory", "补历史失败", e)
+            }
+            entries = UnifiedHistory.recent(
                 offset = 0,
                 limit = 300,
                 sources = selected.map { Sites.keyOf(it) }.toSet().ifEmpty { null },
             )
-        }.onSuccess { entries = it }
-            .onFailure { error = it.message ?: "读取历史失败" }
+        } catch (e: CancellationException) {
+            // 快速切过滤器会取消旧请求；别把取消失败写成页面错误盖住新筛选的结果
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "读取历史失败"
+        }
         loading = false
     }
 
@@ -104,19 +120,24 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                                     } else {
                                         append("未记录进度")
                                     }
-                                    humanTime(entry.updatedAt).takeIf { it.isNotBlank() }?.let {
+                                    humanTime(entry.updatedAt / 1000).takeIf { it.isNotBlank() }?.let {
                                         append(" · ")
                                         append(it)
                                     }
                                 },
                                 coverUrl = entry.coverUrl ?: entry.thumbKey?.let(::keyToUrl),
                                 onClick = {
-                                    navigator.openUnifiedDetail(
-                                        site = entry.siteIndex,
-                                        galleryId = entry.galleryId,
-                                        gid = entry.gid,
-                                        token = entry.token,
-                                    )
+                                    if (!navigator.openUnifiedDetail(
+                                            site = entry.siteIndex,
+                                            galleryId = entry.galleryId,
+                                            gid = entry.gid,
+                                            token = entry.token,
+                                        )
+                                    ) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("缺少访问令牌，请重新同步或进站内收藏")
+                                        }
+                                    }
                                 },
                             )
                             UnifiedRowDivider()
