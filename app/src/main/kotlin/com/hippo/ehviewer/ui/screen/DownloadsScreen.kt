@@ -131,6 +131,7 @@ import com.hippo.ehviewer.download.source.DownloadPageReconcile
 import com.hippo.ehviewer.download.tempDownloadDir
 import com.hippo.ehviewer.progress.readingProgressTargetOf
 import com.hippo.ehviewer.progress.resetReadingProgress
+import com.hippo.ehviewer.spider.SpiderQueen
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
@@ -152,7 +153,9 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -210,7 +213,6 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
 
     val exportContext = LocalContext.current
     val snackbarHostState = LocalSnackBarHostState.current
-    val bottomInset = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
     // 在组合期就把文案取出来：在 composable 作用域里通过 LocalContext 读资源会被
     // lint（LocalContextGetResourceValueCall）判为配置变化时可能过期。
     val exportPickDirHint = stringResource(com.ehviewer.core.i18n.R.string.export_pick_dir_hint)
@@ -370,29 +372,37 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         deleteTargets = null
         exitSelection("deleteConfirmed")
         val count = infos.size
-        val message = exportContext.getString(R.string.downloads_deleted_count, count)
+        val deletedMessage = exportContext.getString(R.string.downloads_deleted_count, count)
+        val failedMessage = exportContext.getString(R.string.downloads_delete_failed)
         launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
+            var failure: Throwable? = null
+            try {
+                // 用户已确认的破坏性操作：离开页面/旋屏不能取消到一半，整段在 NonCancellable + IO 里跑完。
+                withContext(NonCancellable + Dispatchers.IO) {
                     if (clearProgress) {
-                        resetReadingProgress(infos.map { readingProgressTargetOf(it) }).onFailure {
-                            com.hippo.ehviewer.util.AppLog.w("DownloadDelete", "clear progress failed", it)
-                        }
+                        // 清进度失败按删除失败处理，不继续删记录、不假报「已删除」。
+                        resetReadingProgress(infos.map { readingProgressTargetOf(it) }).getOrThrow()
                     }
                     DownloadManager.deleteRangeDownload(infos)
                     if (deleteFiles) {
                         infos.forEach { info ->
+                            // deleteRangeDownload 只同步 stop；删目录前等 spider 收尾写完，避免竞争残留文件。
+                            SpiderQueen.awaitDownloadCleanup(info.gid)
                             info.downloadDir?.delete()
                             info.tempDownloadDir?.delete()
                             EhDB.removeDownloadDirname(info.site, info.gid)
                         }
                     }
                 }
-            }.onFailure {
-                com.hippo.ehviewer.util.AppLog.e("DownloadDelete", "delete failed", it)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                failure = t
+                com.hippo.ehviewer.util.AppLog.e("DownloadDelete", "delete failed", t)
             }
+            // 无论成功失败都刷新列表；Selection 已在确认时退出。
             refreshDownloads()
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(if (failure == null) deletedMessage else failedMessage)
         }
     }
     fun selectItem(info: DownloadInfo, how: String, mode: String) {
@@ -891,8 +901,9 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             },
         ) { contentPadding ->
             val height by collectListThumbSizeAsState()
-            // 多选底部工具栏（56dp + 1dp 分隔线 + 手势条 inset）固定盖在底部：列表底部加等量 padding，最后一行能滚出来。
-            val extraBottom = if (selectMode) 57.dp + bottomInset else 0.dp
+            // 多选底部工具栏（56dp + 1dp 分隔线）固定盖在底部；Scaffold 的 contentPadding 已含底部系统栏 inset，
+            // 这里只补工具栏本体高度，避免最后一行被盖住或重复多留一份 inset。
+            val extraBottom = if (selectMode) 57.dp else 0.dp
             val realPadding = contentPadding +
                 PaddingValues(dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h), dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v)) +
                 PaddingValues(bottom = extraBottom)

@@ -302,17 +302,15 @@ fun DownloadDeleteDialog(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                releaseBytes?.let { bytes ->
-                    if (bytes > 0L) {
-                        Text(
-                            text = stringResource(
-                                R.string.downloads_delete_release_estimate,
-                                FileUtils.humanReadableByteCount(bytes),
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                if (showReleaseEstimate(deleteFiles, releaseBytes)) {
+                    Text(
+                        text = stringResource(
+                            R.string.downloads_delete_release_estimate,
+                            FileUtils.humanReadableByteCount(releaseBytes ?: 0L),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 DeleteCheckRow(

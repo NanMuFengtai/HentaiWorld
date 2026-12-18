@@ -1048,6 +1048,7 @@
     <string name="downloads_started_count">Started %1$d</string>
     <string name="downloads_paused_count">Paused %1$d</string>
     <string name="downloads_deleted_count">Deleted %1$d</string>
+    <string name="downloads_delete_failed">Delete failed</string>
     <string name="download_view_detail">View details</string>
     <string name="download_continue_reading">Continue reading</string>
     <string name="download_chapter_list">Chapter list</string>

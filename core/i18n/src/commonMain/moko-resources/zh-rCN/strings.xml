@@ -1030,6 +1030,7 @@
     <string name="downloads_started_count">已开始 %1$d 本</string>
     <string name="downloads_paused_count">已暂停 %1$d 本</string>
     <string name="downloads_deleted_count">已删除 %1$d 本</string>
+    <string name="downloads_delete_failed">删除失败</string>
     <string name="download_view_detail">查看详情</string>
     <string name="download_continue_reading">继续阅读</string>
     <string name="download_chapter_list">章节列表</string>

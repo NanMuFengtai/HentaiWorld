@@ -135,4 +135,12 @@ class DownloadItemActionsTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun `预计释放只在勾选删除本地文件且有占用时显示`() {
+        assertFalse(showReleaseEstimate(deleteFiles = false, releaseBytes = 1024L))
+        assertFalse(showReleaseEstimate(deleteFiles = true, releaseBytes = null))
+        assertFalse(showReleaseEstimate(deleteFiles = true, releaseBytes = 0L))
+        assertTrue(showReleaseEstimate(deleteFiles = true, releaseBytes = 1024L))
+    }
 }

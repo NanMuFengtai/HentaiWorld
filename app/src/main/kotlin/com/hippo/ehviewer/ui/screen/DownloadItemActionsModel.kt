@@ -76,3 +76,6 @@ fun estimateReleaseBytes(infos: List<DownloadInfo>): Long? {
     }
     return total.takeIf { it > 0L }
 }
+
+/** 弹窗里的「预计释放」仅在勾选删除本地文件且确实读到大于 0 的占用时显示。 */
+fun showReleaseEstimate(deleteFiles: Boolean, releaseBytes: Long?): Boolean = deleteFiles && (releaseBytes ?: 0L) > 0L
