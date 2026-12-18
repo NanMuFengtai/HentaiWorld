@@ -2,6 +2,7 @@ package com.hippo.ehviewer.updater
 
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import com.hippo.ehviewer.update.Updater
+import com.hippo.ehviewer.update.isRateLimitFailure
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

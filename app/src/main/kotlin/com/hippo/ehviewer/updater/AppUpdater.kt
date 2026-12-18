@@ -7,6 +7,7 @@ import com.hippo.ehviewer.client.executeAndParseAs
 import com.hippo.ehviewer.spider.timeoutBySpeed
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import com.hippo.ehviewer.update.Updater
+import com.hippo.ehviewer.update.isRateLimitFailure
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.copyTo
 import io.ktor.client.request.HttpRequestBuilder
@@ -134,18 +135,6 @@ internal fun shouldCheckForUpdate(
     val failedRecently = lastAttemptSeconds > lastSuccessSeconds &&
         nowSeconds - lastAttemptSeconds in 0 until UPDATE_FAILURE_BACKOFF_SECONDS
     return !failedRecently
-}
-
-internal fun isRateLimitFailure(t: Throwable): Boolean {
-    var cur: Throwable? = t
-    while (cur != null) {
-        val msg = cur.message.orEmpty()
-        if (msg == GITHUB_RATE_LIMIT_MESSAGE) return true
-        if (Regex("""\b(?:403|429)\b""").containsMatchIn(msg)) return true
-        if (msg.contains("rate limit", ignoreCase = true)) return true
-        cur = cur.cause
-    }
-    return false
 }
 
 private fun translateRateLimit(t: Throwable): Throwable = if (isRateLimitFailure(t)) {

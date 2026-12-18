@@ -2,6 +2,7 @@ package com.hippo.ehviewer.updater
 
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import com.hippo.ehviewer.update.isGitHubRateLimitStatus
+import com.hippo.ehviewer.update.isRateLimitFailure
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,8 +54,12 @@ class UpdateRetryTest {
         assertEquals("GitHub 接口限流，请稍后再试", GITHUB_RATE_LIMIT_MESSAGE)
         assertTrue(isRateLimitFailure(Exception("Client request invalid: 403 Forbidden")))
         assertTrue(isRateLimitFailure(IOException("wrapper", Exception("HTTP 429 Too Many Requests"))))
+        assertTrue(isRateLimitFailure(IOException("GitHub HTTP 403")))
         assertFalse(isRateLimitFailure(IOException("timeout")))
         assertFalse(isRateLimitFailure(IOException("GitHub 500")))
+        // 普通消息里恰好出现 403/429 数字不能误判成限流
+        assertFalse(isRateLimitFailure(IOException("The gallery list has 403 items")))
+        assertFalse(isRateLimitFailure(IOException("chapter 429 is missing")))
     }
 
     @Test
