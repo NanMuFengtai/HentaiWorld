@@ -8,6 +8,7 @@ import com.ehviewer.core.sync.SyncSource
 import com.ehviewer.core.sync.parseGallerySyncKey
 import com.ehviewer.core.sync.syncSlot
 import com.hippo.ehviewer.EhDB
+import com.hippo.ehviewer.progress.ProgressStore
 
 /**
  * 把库里的数据变成同步记录，再把合并结果写回库。
@@ -28,8 +29,8 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
             .sortedByDescending { it.time }
             .take(historyLimit)
             .associate { item -> syncSlot(entity, item.site, item.gid) to mapOf("time" to item.time) }
-        SyncEntity.PROGRESS -> EhDB.syncProgressRows().associate { item ->
-            syncSlot(entity, item.site, item.gid) to mapOf("page" to item.page)
+        SyncEntity.PROGRESS -> SyncProgressMirror.progressSnapshot().entries.associate { (key, entry) ->
+            syncSlot(entity, key.first, key.second) to entry.payload()
         }
         else -> emptyMap()
     }
@@ -70,12 +71,13 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
                 live.values.forEach { op ->
                     val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
                     if (!EhDB.syncGalleryExists(site, gid)) return@forEach
-                    EhDB.syncPutProgress(site, gid, op.d.longOf("page").toInt())
+                    SyncProgressMirror.applyLive(site, gid, op.d)
                 }
                 tombstones.values.forEach { op ->
                     val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
-                    EhDB.syncDeleteProgress(site, gid)
+                    SyncProgressMirror.applyDelete(site, gid)
                 }
+                if (live.isNotEmpty() || tombstones.isNotEmpty()) ProgressStore.flush()
             }
         }
     }
