@@ -676,14 +676,15 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             switchLabel(label)
         }
     }
+    fun setSearchBarExpanded(expanded: Boolean) {
+        searchBarExpanded = expanded
+        fabHidden = expanded
+        if (expanded) exitSelection("searchBarExpand")
+    }
     SearchBarScreen(
         onApplySearch = { filterState = filterState.copy(keyword = it) },
         expanded = searchBarExpanded,
-        onExpandedChange = {
-            searchBarExpanded = it
-            fabHidden = it
-            if (it) exitSelection("searchBarExpand")
-        },
+        onExpandedChange = { setSearchBarExpanded(it) },
         // 多选态顶栏直接写「已选 N」，不再显示「下载 · 全部」——否则用户不知道自己在选什么
         title = if (selectMode) "已选 ${selection.count}" else title,
         searchFieldHint = hint,
@@ -981,7 +982,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                         TextButton(
                             onClick = {
                                 searchFieldState.clearText()
-                                searchBarExpanded = false
+                                setSearchBarExpanded(false)
                                 filterState = filterState.copy(keyword = "")
                             },
                             modifier = Modifier.heightIn(min = 48.dp),

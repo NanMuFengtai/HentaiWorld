@@ -63,6 +63,7 @@ import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.download.downloadDir
 import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.download.tempDownloadDir
+import com.hippo.ehviewer.progress.ProgressStore
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.HtmangaDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
@@ -83,6 +84,10 @@ import com.hippo.ehviewer.ui.tools.awaitSelectItem
 import com.hippo.ehviewer.ui.tools.awaitSelectItemWithCheckBox
 import com.hippo.ehviewer.ui.tools.awaitSelectItemWithIcon
 import com.hippo.ehviewer.ui.tools.awaitSelectItemWithIconAndTextField
+import com.hippo.ehviewer.ui.tools.jmReaderArgs
+import com.hippo.ehviewer.ui.tools.nhentaiReaderArgs
+import com.hippo.ehviewer.ui.tools.numericGalleryId
+import com.hippo.ehviewer.ui.tools.picacgReaderArgs
 import com.hippo.ehviewer.util.FavouriteStatusRouter
 import com.hippo.ehviewer.util.bgWork
 import com.hippo.ehviewer.util.requestPermission
@@ -422,11 +427,19 @@ fun navToReader(info: BaseGalleryInfo, page: Int = -1) {
     val args = when (info.site) {
         SiteKey.HITOMI -> ReaderScreenArgs.Hitomi(info.gid.toString(), page)
         SiteKey.HTMANGA -> ReaderScreenArgs.Htmanga(info.gid.toString(), page)
-        SiteKey.PICACG -> ReaderScreenArgs.Picacg(
-            gidText.orEmpty(),
-            chapter = "1",
-            page = page.coerceAtLeast(0),
-        )
+        SiteKey.PICACG -> {
+            val id = gidText.orEmpty()
+            val entry = id.takeIf { it.isNotBlank() }?.let { ProgressStore.entryOf(SiteKey.PICACG, it) }
+            picacgReaderArgs(id, page, entry)
+        }
+        SiteKey.NHENTAI -> {
+            val id = numericGalleryId(info)
+            nhentaiReaderArgs(id, page, ProgressStore.entryOf(SiteKey.NHENTAI, id.toString()))
+        }
+        SiteKey.JM -> {
+            val albumId = info.gid
+            jmReaderArgs(albumId, page, ProgressStore.entryOf(SiteKey.JM, albumId.toString()))
+        }
         else -> ReaderScreenArgs.Gallery(info, page)
     }
     navToReader(args)
@@ -442,14 +455,15 @@ fun navToReader(info: BaseGalleryInfo, page: Int = -1) {
 context(nav: DestinationsNavigator)
 fun navToDetail(info: BaseGalleryInfo) {
     val gidText = picacgGalleryId(info)
+    val numericId = numericGalleryId(info)
     when (info.site) {
         SiteKey.HITOMI -> nav.navigate(HitomiDetailScreenDestination(HitomiDetailArgs(info.gid.toString())))
         SiteKey.HTMANGA -> nav.navigate(HtmangaDetailScreenDestination(HtmangaDetailArgs(info.gid.toString())))
         SiteKey.NHENTAI -> nav.navigate(
-            NhentaiDetailScreenDestination(NhentaiDetailArgs(gidText?.toLongOrNull() ?: info.gid)),
+            NhentaiDetailScreenDestination(NhentaiDetailArgs(numericId)),
         )
         SiteKey.JM -> nav.navigate(
-            JmDetailScreenDestination(JmDetailArgs(gidText?.toLongOrNull() ?: info.gid)),
+            JmDetailScreenDestination(JmDetailArgs(numericId)),
         )
         SiteKey.PICACG -> nav.navigate(
             PicacgDetailScreenDestination(gidText.orEmpty()),
