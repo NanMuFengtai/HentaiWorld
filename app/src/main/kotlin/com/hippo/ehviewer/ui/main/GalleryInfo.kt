@@ -55,6 +55,7 @@ import com.hippo.ehviewer.ui.common.cardReadProgress
 import com.hippo.ehviewer.ui.common.hasVisibleRating
 import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.common.visibleUploader
+import com.hippo.ehviewer.ui.screen.collectListThumbSizeAsState
 import com.hippo.ehviewer.util.FavouriteStatusRouter
 
 @Composable
@@ -74,6 +75,9 @@ fun GalleryInfoListItem(
     onLongClick = onLongClick,
     interactionSource = interactionSource,
 ) {
+    // 卡片外层不再固定高度（信息少时自然收缩），但封面必须有确定尺寸：
+    // 只按高度定宽（0.67 比例），否则在无界高度约束下 aspectRatio 会先按整行宽度定宽，把文字列挤成 0 宽。
+    val thumbHeight by collectListThumbSizeAsState()
     val pagesUnit = stringResource(R.string.unit_pages)
     val chaptersUnit = stringResource(R.string.unit_chapters)
     val downloaded by DownloadManager.collectContainDownloadInfo(info.site, info.gid)
@@ -87,7 +91,7 @@ fun GalleryInfoListItem(
     val uploader = visibleUploader(info.uploader)
     val showFav by FavouriteStatusRouter.collectAsState(info) { it.favoriteSlot != NOT_FAVORITED || it.localFavorited }
     Row {
-        Box(modifier = Modifier.aspectRatio(DEFAULT_RATIO)) {
+        Box(modifier = Modifier.height(thumbHeight).aspectRatio(DEFAULT_RATIO, matchHeightConstraintsFirst = true)) {
             with(listThumbGenerator) {
                 EhThumbCard(
                     key = info,
