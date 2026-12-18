@@ -36,11 +36,15 @@ import com.ehviewer.core.database.model.GalleryEntity
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.client.keyToUrl
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.favorites.FavoriteSync
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
@@ -223,10 +227,9 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    error != null -> Text(
-                        text = error!!,
+                    error != null -> LocalizedErrorNotice(
+                        raw = error,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                        color = MaterialTheme.colorScheme.error,
                     )
                     entries.isEmpty() -> Column(
                         modifier = Modifier.fillMaxSize().padding(24.dp),

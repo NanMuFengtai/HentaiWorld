@@ -59,6 +59,9 @@ import coil3.compose.AsyncImage
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.SiteKey
 import com.hippo.ehviewer.Sites
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.favorites.FavoriteMirror
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmAuth
@@ -68,6 +71,8 @@ import com.hippo.ehviewer.jm.JmHistory
 import com.hippo.ehviewer.jm.JmHistoryEntry
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.JmCommentsScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
@@ -219,21 +224,12 @@ fun AnimatedVisibilityScope.JmDetailScreen(
                     }
                 }
                 failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.jm_load_failed, failure),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.action_retry),
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { vm.reload() }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    LocalizedErrorNotice(
+                        raw = failure,
+                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
+                        actions = listOf(ErrorAction.RETRY),
+                        modifier = Modifier.padding(24.dp),
+                    )
                 }
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()

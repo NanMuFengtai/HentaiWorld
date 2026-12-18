@@ -277,7 +277,13 @@ fun AnimatedVisibilityScope.DownloadScreen(navigator: DestinationsNavigator) = S
                         launchSnackbar(string(R.string.settings_download_reload_metadata_successfully, toUpdate.size))
                     }
                 }.onFailure {
-                    launchSnackbar(string(R.string.settings_download_reload_metadata_failed, it.displayString()))
+                    val title = string(
+                        com.hippo.ehviewer.error.ErrorMapper.classify(
+                            it,
+                            com.hippo.ehviewer.error.ErrorContext.GENERAL,
+                        ).titleRes,
+                    )
+                    launchSnackbar(string(R.string.settings_download_reload_metadata_failed, title))
                 }
             }
             val restoreFailed = stringResource(id = R.string.settings_download_restore_failed)

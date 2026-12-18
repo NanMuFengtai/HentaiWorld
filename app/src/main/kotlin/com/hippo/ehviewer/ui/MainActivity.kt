@@ -460,7 +460,11 @@ class MainActivity : AppCompatActivity() {
                                 AppUpdater.checkForUpdate()?.let { showNewVersion(it) }
                             }
                         }.onFailure {
-                            snackbarState.showSnackbar(getString(R.string.update_failed, it.displayString()))
+                            val titleRes = com.hippo.ehviewer.error.ErrorMapper.classify(
+                                it,
+                                com.hippo.ehviewer.error.ErrorContext.UPDATE,
+                            ).titleRes
+                            snackbarState.showSnackbar(getString(titleRes))
                         }
                     } else {
                         snackbarState.showSnackbar(noNetwork)

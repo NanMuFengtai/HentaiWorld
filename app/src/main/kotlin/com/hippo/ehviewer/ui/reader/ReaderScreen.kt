@@ -79,6 +79,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.colorResource
@@ -92,6 +93,7 @@ import arrow.core.Either
 import arrow.core.Either.Companion.catch
 import arrow.core.raise.ensure
 import arrow.core.right
+import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.model.GalleryInfo
@@ -118,6 +120,9 @@ import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.archiveFile
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.gallery.NextChapterPrefetchGate
 import com.hippo.ehviewer.gallery.NextChapterPrefetcher
 import com.hippo.ehviewer.gallery.Page
@@ -136,16 +141,25 @@ import com.hippo.ehviewer.nhentai.useNhentaiPageLoader
 import com.hippo.ehviewer.picacg.usePicacgPageLoader
 import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.QuickAction
 import com.hippo.ehviewer.ui.common.QuickActionBar
 import com.hippo.ehviewer.ui.common.QuickActionId
 import com.hippo.ehviewer.ui.common.buildQuickActions
+import com.hippo.ehviewer.ui.common.errorNoticeActionsWith
+import com.hippo.ehviewer.ui.destinations.DownloadScreenDestination
+import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.HtmangaDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
+import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
+import com.hippo.ehviewer.ui.destinations.NhentaiAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
+import com.hippo.ehviewer.ui.destinations.PicacgAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
+import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
+import com.hippo.ehviewer.ui.destinations.SignInScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.screen.asDst
@@ -278,9 +292,10 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
             uiController.statusBarDarkContentEnabled = lightStatusBar
         }
     }
+    var initRetryToken by remember { mutableStateOf(0) }
 
     Await(
-        block = asyncInVM(args) { alive ->
+        block = asyncInVM(args to initRetryToken) { alive ->
             suspendCancellableCoroutine { cont ->
                 with(alive) {
                     launchIO {
@@ -313,12 +328,49 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
         },
     ) { result ->
         when (result) {
-            is Either.Left -> Background(bgColor) {
-                Text(
-                    text = result.value.displayString(),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.titleLarge,
+            is Either.Left -> {
+                val info = (args as? ReaderScreenArgs.Gallery)?.info
+                val source = readerSourceKeyOf(args)
+                val hasOfflineDownloads = DownloadManager.isInitialized &&
+                    DownloadManager.downloadInfoList.any { it.state == DownloadInfo.STATE_FINISH }
+                val classification = ErrorMapper.classify(
+                    throwable = result.value,
+                    context = ErrorContext.GENERAL,
+                    hasOfflineDownloads = hasOfflineDownloads,
                 )
+                val title = info?.title?.takeIf { it.isNotBlank() }
+                val login: (() -> Unit)? = when (source) {
+                    SiteKey.EH -> ({ navigator.navigate(SignInScreenDestination) })
+                    SiteKey.NHENTAI -> ({ navigator.navigate(NhentaiAccountScreenDestination) })
+                    SiteKey.JM -> ({ navigator.navigate(JmLoginScreenDestination) })
+                    SiteKey.PICACG -> ({ navigator.navigate(PicacgAccountScreenDestination) })
+                    else -> null
+                }
+                val actions = errorNoticeActionsWith(classification.actions, listOf(ErrorAction.BACK))
+                val handlers = buildMap<ErrorAction, () -> Unit> {
+                    put(ErrorAction.RETRY) { initRetryToken += 1 }
+                    put(ErrorAction.RETRY_LATER) { initRetryToken += 1 }
+                    put(ErrorAction.BACK) { navigator.popBackStack() }
+                    put(ErrorAction.VIEW_DOWNLOADS) { navigator.navigate(DownloadsScreenDestination) }
+                    put(ErrorAction.RESELECT_DOWNLOAD_DIR) { navigator.navigate(DownloadScreenDestination) }
+                    if (login != null) put(ErrorAction.LOGIN, login)
+                    if (title != null) {
+                        put(ErrorAction.SWITCH_SOURCE) {
+                            navigator.navigate(
+                                SearchPageScreenDestination(initialQuery = title, initialTarget = ""),
+                            )
+                        }
+                    }
+                }
+                Background(bgColor) {
+                    ErrorNotice(
+                        classification = classification,
+                        actionHandlers = handlers,
+                        actions = actions,
+                        modifier = Modifier.padding(24.dp),
+                        darkBackground = bgColor.luminance() < 0.5f,
+                    )
+                }
             }
             is Either.Right -> {
                 val loader = result.value

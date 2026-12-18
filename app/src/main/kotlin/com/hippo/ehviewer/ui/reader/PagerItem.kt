@@ -15,12 +15,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,12 +52,18 @@ import com.ehviewer.core.util.unreachable
 import com.google.accompanist.drawablepainter.DrawablePainter
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.collectAsState
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.gallery.Page
 import com.hippo.ehviewer.gallery.PageLoader
 import com.hippo.ehviewer.gallery.PageStatus
 import com.hippo.ehviewer.gallery.progressObserved
 import com.hippo.ehviewer.gallery.statusObserved
 import com.hippo.ehviewer.image.Image
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.errorNoticeActionsWith
+import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
 import com.hippo.ehviewer.util.AdsPlaceholderFile
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.awaitCancellation
@@ -75,6 +78,8 @@ fun PagerItem(
     contentModifier: Modifier = Modifier,
     /** 翻页模式：错误/等待页铺满整屏；条漫模式按页面比例占一块，别把长列表撑坏。 */
     fillPageHeight: Boolean = false,
+    /** 单页失败时「下一页」的去向；当前没有可取页面的模式传 null，按钮会自动隐藏。 */
+    onNextPage: (() -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
         pageLoader.request(page.index)
@@ -90,7 +95,6 @@ fun PagerItem(
             pageLoader.cancelRequest(page.index)
         }
     }
-    val defaultError = stringResource(id = R.string.decode_image_error)
     val state = page.statusObserved
     // 观察状态切换：预览 -> 原图应该是 Ready -> Ready，中间不该出现 Loading
     LaunchedEffect(state::class) {
@@ -194,43 +198,22 @@ fun PagerItem(
                 errorBackdropAlpha(preview != null).takeIf { it > 0f }?.let { alpha ->
                     Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = alpha)))
                 }
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = defaultError,
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = state.message.orEmpty(),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.8f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Button(
-                        onClick = { pageLoader.retryPage(page.index) },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.padding(8.dp),
-                    ) {
-                        Text(text = stringResource(id = R.string.action_retry))
-                    }
-                    // 换源/限流这类失败，重试几次也不行：给一条不依赖重试的退路
-                    LocalReaderExit.current?.let { exit ->
-                        TextButton(
-                            onClick = exit,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        ) {
-                            Text(text = "回列表", color = Color.White.copy(alpha = 0.85f))
-                        }
-                    }
+                val exit = LocalReaderExit.current
+                val handlers = buildMap<ErrorAction, () -> Unit> {
+                    put(ErrorAction.RETRY_CURRENT_PAGE) { pageLoader.retryPage(page.index) }
+                    if (onNextPage != null) put(ErrorAction.NEXT_PAGE, onNextPage)
+                    if (exit != null) put(ErrorAction.BACK, exit)
                 }
+                val notice = localizedErrorNoticeMessage(state.message, ErrorContext.IMAGE)
+                ErrorNotice(
+                    classification = notice.classification,
+                    titleText = notice.titleText,
+                    actionHandlers = handlers,
+                    actions = errorNoticeActionsWith(notice.classification.actions, listOf(ErrorAction.BACK)),
+                    actionLabels = mapOf(ErrorAction.BACK to R.string.reader_back_to_list),
+                    modifier = Modifier.align(Alignment.Center).padding(12.dp),
+                    darkBackground = true,
+                )
             }
         }
     }

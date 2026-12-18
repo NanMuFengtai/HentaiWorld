@@ -26,7 +26,11 @@ import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.big.SadAndroid
 import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.client.EhEngine
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -62,22 +66,12 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
         contentAlignment = Alignment.Center,
     ) {
         if (error.isNotBlank()) {
-            Column(
-                modifier = Modifier.clickable { error = "" },
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    imageVector = EhIcons.Big.Default.SadAndroid,
-                    contentDescription = null,
-                    modifier = Modifier.padding(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            }
+            ErrorNotice(
+                classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                actionHandlers = mapOf(ErrorAction.RETRY to { error = "" }),
+                actions = listOf(ErrorAction.RETRY),
+                modifier = Modifier.padding(24.dp),
+            )
         } else {
             CircularWavyProgressIndicator()
         }

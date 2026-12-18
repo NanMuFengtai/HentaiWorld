@@ -33,9 +33,13 @@ import com.ehviewer.core.database.model.DownloadInfo
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.download.UnifiedDownloadEntry
 import com.hippo.ehviewer.download.UnifiedDownloads
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDownloadsScreenDestination
@@ -105,10 +109,9 @@ fun AnimatedVisibilityScope.UnifiedDownloadsScreen(navigator: DestinationsNaviga
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    error != null -> Text(
-                        text = error!!,
+                    error != null -> LocalizedErrorNotice(
+                        raw = error,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                        color = MaterialTheme.colorScheme.error,
                     )
                     entries.isEmpty() -> UnifiedEmpty("还没有下载任何东西")
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {

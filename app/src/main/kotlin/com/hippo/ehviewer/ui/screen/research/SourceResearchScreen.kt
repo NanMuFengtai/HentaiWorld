@@ -66,6 +66,10 @@ import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGallery
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorKind
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.htmanga.htmangaCardMeta
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
@@ -74,6 +78,9 @@ import com.hippo.ehviewer.search.LocalMirror
 import com.hippo.ehviewer.search.LocalMirrorState
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -319,26 +326,14 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                 }
                 state.items.isEmpty() && state.loading -> Centered { CircularProgressIndicator() }
                 state.items.isEmpty() && state.firstError != null -> Centered {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.search_connection_failed),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        state.firstError?.takeIf { it.isNotBlank() }?.let { detail ->
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        RetryButton(
-                            onClick = { vm.reload(current) },
-                            enabled = !state.loading,
-                            text = stringResource(R.string.search_reload),
-                        )
-                    }
+                    LocalizedErrorNotice(
+                        raw = state.firstError,
+                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload(current) }),
+                        actions = listOf(ErrorAction.RETRY),
+                        actionLabels = mapOf(ErrorAction.RETRY to R.string.search_reload),
+                        loading = state.loading,
+                        modifier = Modifier.padding(24.dp),
+                    )
                 }
                 state.items.isEmpty() && state.loaded -> Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -608,6 +603,7 @@ private fun AllSourcesGrid(
                     SourceStatusRow(
                         name = source.displayName,
                         phase = phase,
+                        failureTitle = failureTitleOf(vm.stateOf(source).firstError),
                         onRetry = if (phase == SourcePhase.FailedFirst) {
                             { vm.reload(source) }
                         } else {
@@ -618,6 +614,7 @@ private fun AllSourcesGrid(
                 SourceStatusRow(
                     name = "禁漫",
                     phase = jmPhase,
+                    failureTitle = failureTitleOf(vm.jm.firstError),
                     onRetry = if (jmPhase == SourcePhase.FailedFirst) {
                         { vm.reloadJm() }
                     } else {
@@ -811,6 +808,7 @@ private fun AllSourcesGrid(
                                 SourceStatusRow(
                                     name = source.displayName,
                                     phase = phase,
+                                    failureTitle = failureTitleOf(vm.stateOf(source).firstError),
                                     onRetry = if (phase == SourcePhase.FailedFirst) {
                                         { vm.reload(source) }
                                     } else {
@@ -825,6 +823,7 @@ private fun AllSourcesGrid(
                             SourceStatusRow(
                                 name = "禁漫",
                                 phase = jmPhase,
+                                failureTitle = failureTitleOf(vm.jm.firstError),
                                 onRetry = if (jmPhase == SourcePhase.FailedFirst) {
                                     { vm.reloadJm() }
                                 } else {
@@ -871,16 +870,32 @@ private fun SourceHeaderRow(name: String, hint: String) {
 }
 
 @Composable
-private fun phaseLabel(phase: SourcePhase): String = when (phase) {
+private fun failureTitleOf(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val notice = localizedErrorNoticeMessage(raw, ErrorContext.GENERAL)
+    return if (notice.titleText != null && notice.classification.kind == ErrorKind.UNKNOWN) {
+        notice.titleText
+    } else {
+        stringResource(notice.classification.titleRes)
+    }
+}
+
+@Composable
+private fun phaseLabel(phase: SourcePhase, failureTitle: String? = null): String = when (phase) {
     SourcePhase.Unsupported -> stringResource(R.string.search_unsupported_query)
     SourcePhase.NotFound -> stringResource(R.string.search_not_found)
-    SourcePhase.FailedFirst -> stringResource(R.string.search_load_failed)
+    SourcePhase.FailedFirst -> failureTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.search_load_failed)
     SourcePhase.LoadingFirst -> stringResource(R.string.search_searching)
     SourcePhase.Results -> ""
 }
 
 @Composable
-private fun SourceStatusRow(name: String, phase: SourcePhase, onRetry: (() -> Unit)?) {
+private fun SourceStatusRow(
+    name: String,
+    phase: SourcePhase,
+    onRetry: (() -> Unit)?,
+    failureTitle: String? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -891,7 +906,7 @@ private fun SourceStatusRow(name: String, phase: SourcePhase, onRetry: (() -> Un
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = phaseLabel(phase),
+            text = phaseLabel(phase, failureTitle),
             style = MaterialTheme.typography.labelSmall,
             color = if (phase == SourcePhase.FailedFirst) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -994,29 +1009,14 @@ private fun ConnectionErrorBlock(
     onRetry: () -> Unit,
 ) {
     Centered {
-        Column(
+        LocalizedErrorNotice(
+            raw = detail,
+            actionHandlers = mapOf(ErrorAction.RETRY to onRetry),
+            actions = listOf(ErrorAction.RETRY),
+            actionLabels = mapOf(ErrorAction.RETRY to R.string.search_reload),
+            loading = !enabled,
             modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.search_connection_failed),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            detail?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            RetryButton(
-                onClick = onRetry,
-                enabled = enabled,
-                text = stringResource(R.string.search_reload),
-            )
-        }
+        )
     }
 }
 

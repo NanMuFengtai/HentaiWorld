@@ -979,4 +979,5 @@
     <string name="error_details">Error details</string>
     <string name="error_collapse">Collapse</string>
     <string name="error_copied">Error details copied</string>
+    <string name="reader_back_to_list">Back to list</string>
 </resources>

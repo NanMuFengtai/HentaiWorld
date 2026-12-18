@@ -3,6 +3,7 @@ package com.hippo.ehviewer.ui.main
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,10 @@ import com.ehviewer.core.ui.icons.big.SadAndroid
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
 import com.ehviewer.core.ui.util.detailThumbGenerator
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
+import com.hippo.ehviewer.ui.common.ErrorNotice
 
 @Composable
 fun GalleryDetailHeaderInfoCard(
@@ -139,19 +144,13 @@ fun GalleryDetailHeaderCard(
 }
 
 @Composable
-fun GalleryDetailErrorTip(error: String, onClick: () -> Unit) = Column(
-    modifier = Modifier.fillMaxSize(),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
+fun GalleryDetailErrorTip(error: String, onClick: () -> Unit) = Box(
+    modifier = Modifier.fillMaxSize().padding(24.dp),
+    contentAlignment = Alignment.Center,
 ) {
-    Icon(
-        imageVector = EhIcons.Big.Default.SadAndroid,
-        contentDescription = null,
-        modifier = Modifier.clickable(onClick = onClick),
-    )
-    Spacer(modifier = Modifier.size(8.dp))
-    Text(
-        text = error,
-        modifier = Modifier.widthIn(max = 228.dp),
+    ErrorNotice(
+        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+        actionHandlers = mapOf(ErrorAction.RETRY to onClick),
+        actions = listOf(ErrorAction.RETRY),
     )
 }

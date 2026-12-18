@@ -49,10 +49,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.SiteKey
+import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -207,25 +212,15 @@ fun AnimatedVisibilityScope.JmListScreen(
             when {
                 vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                 vm.items.isEmpty() && failure != null -> Centered {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.jm_load_failed, failure),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.action_retry),
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable {
-                                    headerReset.request()
-                                    vm.reload()
-                                }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    LocalizedErrorNotice(
+                        raw = failure,
+                        actionHandlers = mapOf(ErrorAction.RETRY to {
+                            headerReset.request()
+                            vm.reload()
+                        }),
+                        actions = listOf(ErrorAction.RETRY),
+                        modifier = Modifier.padding(24.dp),
+                    )
                 }
                 vm.items.isEmpty() -> Centered { Text(text = stringResource(R.string.jm_empty)) }
                 else -> LazyVerticalGrid(
