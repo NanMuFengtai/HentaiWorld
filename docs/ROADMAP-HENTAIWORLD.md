@@ -2,13 +2,13 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-19 01:50 · 线上 **1.0.303** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
+## 0. 现状基线（12-19 03:25 · 线上 **1.0.310** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.303**（12-18 清单批次）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.303`（12-19 01:42 CST 发布，附件 `HentaiWorld-1.0.303-10303.apk` 13,457,028 字节，sha256 `22f553e9c04a8bf001dc8c6e8857bc67b91396d0616089199853517f87863571`，`BUILD_TIME: 1797614059`、`COMMIT: 73aa743`；digest/下载重算一致，notes `out/release-notes-1.0.303.md`）。上一版 `v1.0.247`（sha256 `504bf8b8…3adab`，`COMMIT: 1d5d00b`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236` |
-| 代码 | `main` = `73aa743`（已推新仓，origin/main 同步）；1.0.303 由 12-18 清单各批次合并（批次一/数据修复/合集页数/批次二/错误提示/搜索历史/qa-267/顶栏/菜单/主题 Phase 0 + 返修 `cf796dd` 阅读器 chrome、`06d673e` 统一历史封面）；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
-| 测试 | app **120 suites / 780 tests**（含 `ReaderChromeBarsTest` 4、`UnifiedHistoryTest` 13、`HwThemeTest` 13 等）0 失败、core:common 32 suites / 316 tests 0 失败、`spotlessCheck` 通过（1.0.303，12-19 01:16）；1.0.247 时 app 615；历史全量 1090（12-17 08:00） |
+| 线上版 | **1.0.310**（#28 统一历史重做 + #24 下载状态筛选条 + #9 卡片信息规则）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.310`（12-19 03:18 CST 发布，附件 `HentaiWorld-1.0.310-10310.apk` 13,496,672 字节，sha256 `f0b1af7f55870a4b9c1971f4341909d76af10609e2e30472b4d199ac5c6abaf1`，`BUILD_TIME: 1797619702`、`COMMIT: 0ef317b`；digest/下载重算一致，notes `out/release-notes-1.0.310.md`）。上一版 `v1.0.303`（sha256 `22f553e9…3571`，`COMMIT: 73aa743`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236` |
+| 代码 | `main` = `0ef317b`（已推新仓，origin/main 同步）；1.0.310 = `59e217d`（#28 `feat/unified-history-redo`：`86abb9a`+`3b3b10b`）+ `0ef317b`（#24/#9 `fix/ops-batch6-downloads-cards`：`f346745`+`f898524`）；1.0.303 对应 `73aa743`；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
+| 测试 | app **123 suites / 800 tests**（含 `UnifiedHistoryPresentationTest` 7、`CardMetaTest` 7、`DownloadStatusFilterTest` 6 等）0 失败、core:common 32 suites / 316 tests 0 失败、`spotlessCheck` 通过（1.0.310，12-19 02:50）；1.0.303 时 app 120 / 780 |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
@@ -22,6 +22,14 @@
 - **验收与发布**：合并 main `1d5d00b`（commit 数 247）；质检 `qa-1.0.247` 升级数据/三项 UI 真机判据/回归 PASS、可发；12-18 01:03 CST 发 `v1.0.247` 只到新仓（回读 Latest/tag→1d5d00b/digest/下载重算一致，旧仓仍 1.0.236）；`qa-markdown-1.0.247` 实测 1.0.242→1.0.247 更新下载安装全链路 PASS；1.0.247 渲染器用临时自定义仓辅助实测 PASS（标题/粗体/列表/行内代码，测后恢复）；#18 真实 1.0.247 说明渲染与关于页弹窗需下一版/无法触发 → NOT TESTED 顺延；链接语法 `[文字](URL)` 未支持（原文）。
 - **证据/文档**：`docs/design/UX-AUDIT.md` §6、`docs/ACCEPTANCE.md` 1.0.247 节、`out/qa-1.0.247/`、`out/qa-markdown-1.0.247/`、`out/release-notes-1.0.247.md`、`out/verify-1.0.247/`。
 - **遗留/待定**：更新检查 403（GitHub 匿名 60/h/IP）治理待所有者确认（建议新仓优先、失败回退旧仓、403 文案）；#22 设置分组/合并更新入口待所有者确认；其它语种补译；合集卡片 0P；既有 reload 竞态、SearchPage 双弹低风险、hitomi/picacg 列表去重风险等已记在 ACCEPTANCE 1.0.242 节。
+
+### 12-19 凌晨 · #28 统一历史重做 + #24 下载状态条 + #9 卡片信息规则（1.0.310 已发布）
+
+- 铁匠 `feat/unified-history-redo`：`86abb9a`（#28 时间分组/顶栏搜索去抖/来源单选不改全局源/行内来源·时间·进度·继续阅读/清空范围确认与防回填/空态三态/行组件 `UnifiedHistoryRow`）+ `3b3b10b`（已读完改「重读」与 `readerEntryPage` 一致、清空并发锁与按钮层级、共享 chips `allLabel` 本地化、`rememberSaveable` 保留筛选/搜索词/展开态）。
+- 码匠 `fix/ops-batch6-downloads-cards`：`f346745`（#24 下载状态筛选条+计数口径+三态空态；#9 `CardMeta`/`CardBadges` 卡片信息规则，E 站列表/网格与 nhentai 文案/进度等，29 文件）+ `f898524`（巡检 M1：E 站列表封面改按 `collectListThumbSizeAsState()` 高度定宽 `matchHeightConstraintsFirst=true`，恢复约 120×180dp，文字列不再被挤成 0 宽）。
+- 巡检：`86abb9a` 可合并（低风险 8）；`f346745` 需修 1 个必须修（M1）→ `3b3b10b`/`f898524` 复核可接受；两支合并仅 4 份 strings 末尾 key 冲突（双方保留）。
+- 验收/发布：main `0ef317b`；app 123 suites / 800 tests、core:common 32/316、spotless 通过；质检 1.0.310（`out/qa-1.0.310/REPORT.md`）**可发布**（#28/#24/#9 优先项与回归实测通过；4 条 P3/P4 观察非阻断记入 KNOWN-ISSUES）；`v1.0.310` 12-19 03:18 CST 新仓 Latest（13,496,672 字节，sha256 `f0b1af7f…6abaf1`，`BUILD_TIME: 1797619702`，`COMMIT: 0ef317b`；digest/下载重算一致；旧仓仍 1.0.236）；notes `out/release-notes-1.0.310.md`。
+- 未验/后续：E 搜索·收藏·历史列表、E 网格角标、JM、搜索结果卡、nhentai 进度条、统一收藏行单位、大字体；#28 已读完重读/多话本章节/清空禁用等；#24 等待中·失败多数据/页内返回保留/顶栏收起跟随；#9 其余源进度与角标、圆角遮页数微调留后续。
 
 ### 12-18 晚–12-19 凌晨 · 32 条清单批次（1.0.303 已发布）
 
