@@ -103,11 +103,15 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     val cloudFavName = stringResource(R.string.cloud_favorites)
     val animateItems by Settings.animateItems.collectAsState()
     val hasSignedIn by Settings.hasSignedIn.collectAsState()
+    val headerReset = com.hippo.ehviewer.ui.main.rememberHeaderRefreshReset()
 
     // Meta State
     var urlBuilder by viewModel.urlBuilder
     if (!hasSignedIn && !urlBuilder.isLocal) {
-        androidx.compose.runtime.SideEffect { urlBuilder = FavListUrlBuilder(FavListUrlBuilder.FAV_CAT_LOCAL) }
+        androidx.compose.runtime.SideEffect {
+            headerReset.request()
+            urlBuilder = FavListUrlBuilder(FavListUrlBuilder.FAV_CAT_LOCAL)
+        }
         return@Screen
     }
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
@@ -136,6 +140,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     val data = viewModel.data.collectAsLazyPagingItems()
 
     fun refresh(newUrlBuilder: FavListUrlBuilder = urlBuilder.copy(jumpTo = null, prev = null, next = null)) {
+        headerReset.request()
+        fabHidden = false
         urlBuilder = newUrlBuilder
         data.refresh()
     }
@@ -206,7 +212,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         title = title,
         searchFieldHint = searchBarHint,
         localSearch = urlBuilder.isLocal,
-        collapseResetKey = urlBuilder,
+        collapseResetKey = headerReset.token,
         searchBarOffsetY = { searchBarOffsetY },
         trailingIcon = {},
         expandedTrailing = {
@@ -309,7 +315,10 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
             searchBarOffsetY = { searchBarOffsetY },
             scrollToTopOnRefresh = urlBuilder.favCat != FavListUrlBuilder.FAV_CAT_LOCAL,
             onRefresh = { refresh() },
-            onLoading = { searchBarOffsetY = 0 },
+            onLoading = {
+                searchBarOffsetY = 0
+                headerReset.request()
+            },
         )
     }
 

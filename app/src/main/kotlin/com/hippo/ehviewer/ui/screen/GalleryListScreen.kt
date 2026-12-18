@@ -202,10 +202,12 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     val searchBarHint by rememberUpdatedState(if (EhUtils.isExHentai) exHint else ehHint)
     val suitableTitle = getSuitableTitleForUrlBuilder(urlBuilder)
     val data = viewModel.data.collectAsLazyPagingItems()
+    val headerReset = com.hippo.ehviewer.ui.main.rememberHeaderRefreshReset()
     // 下拉指示器只跟「用户拉过」走，不直接绑 loadState；带 8 秒上限，卡住的源不会一直转。
     val pullRefresh = rememberPullRefresh(
         isLoading = { data.loadState.refresh is LoadState.Loading },
         onRefresh = {
+            headerReset.request()
             urlBuilder.setRange(0)
             data.refresh()
         },
@@ -242,6 +244,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                     modifier = Modifier.padding(horizontal = 4.dp).clip(CardDefaults.shape).clickable {
                         Settings.recentToplist = keyword
                         urlBuilder = ListUrlBuilder(MODE_TOPLIST, keyword = keyword)
+                        headerReset.request()
                         data.refresh()
                         fabHidden = false
                         launch { sheetState.close() }
@@ -393,6 +396,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                                             urlBuilder = ListUrlBuilder(item).apply {
                                                 language = languageFilter
                                             }
+                                            headerReset.request()
                                             data.refresh()
                                             fabHidden = false
                                         }
@@ -492,13 +496,17 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             }
             else -> {
                 urlBuilder = builder
+                headerReset.request()
                 data.refresh()
             }
         }
     }
 
     SearchBarScreen(
-        onRefresh = pullRefresh::refresh,
+        onRefresh = {
+            headerReset.request()
+            pullRefresh.refresh()
+        },
         isRefreshing = pullRefresh.isRefreshing,
         onApplySearch = ::onApplySearch,
         expanded = searchBarExpanded,
@@ -517,7 +525,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             }.orEmpty()
         },
         localSearch = false,
-        collapseResetKey = urlBuilder,
+        collapseResetKey = headerReset.token,
         searchBarOffsetY = { searchBarOffsetY },
         // 折叠态一个按钮都不留（用户 12-12 的要求）：搜索已经直接进「全部源」结果页，
         // 换源这件事在结果页里做，不需要在这里再放一个按钮。
@@ -587,10 +595,15 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             },
             searchBarOffsetY = { searchBarOffsetY },
             onRefresh = {
+                headerReset.request()
                 urlBuilder.setRange(0)
                 data.refresh()
             },
-            onLoading = { searchBarOffsetY = 0 },
+            onLoading = {
+                searchBarOffsetY = 0
+                fabHidden = false
+                headerReset.request()
+            },
         )
     }
 
@@ -620,6 +633,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                 add(
                     QuickMenuItem(Icons.Default.Shuffle, quickRandom) {
                         quickScope.launch {
+                            headerReset.request()
                             urlBuilder.setRange(Random.nextInt(100))
                             data.refresh()
                         }
@@ -629,6 +643,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             add(
                 QuickMenuItem(Icons.Default.Refresh, quickRefresh) {
                     quickScope.launch {
+                        headerReset.request()
                         urlBuilder.setRange(0)
                         data.refresh()
                     }
@@ -649,6 +664,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                                 val date = awaitSelectDate()
                                 urlBuilder.setSeek(date)
                             }
+                            headerReset.request()
                             data.refresh()
                         }
                     },
@@ -656,6 +672,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                 add(
                     QuickMenuItem(Icons.AutoMirrored.Default.LastPage, quickLast) {
                         quickScope.launch {
+                            headerReset.request()
                             if (isTopList) {
                                 urlBuilder.page = TOPLIST_PAGES
                             } else {

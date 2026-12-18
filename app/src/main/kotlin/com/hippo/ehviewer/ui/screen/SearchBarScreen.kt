@@ -372,7 +372,7 @@ fun SearchBarScreen(
                             // Placeholder, fill immutable SearchBar padding
                             Spacer(modifier = Modifier.height(searchSlotHeight))
                             if (topStrip != null) {
-                                Column(modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)) {
+                                Column(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) {
                                     topStrip()
                                 }
                             }
