@@ -80,10 +80,14 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -157,6 +161,7 @@ import com.hippo.ehviewer.ui.screen.research.siteKey
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.theme.EhTheme
 import com.hippo.ehviewer.ui.theme.LocalHwThemeState
+import com.hippo.ehviewer.ui.theme.ReaderSystemBarsOverride
 import com.hippo.ehviewer.ui.theme.rememberCanvasHwThemeState
 import com.hippo.ehviewer.ui.toggleFavoriteQuick
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -165,6 +170,7 @@ import com.hippo.ehviewer.ui.tools.dialog
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.FavouriteStatusRouter
 import com.hippo.ehviewer.util.displayString
+import com.hippo.ehviewer.util.findActivity
 import com.hippo.ehviewer.util.hasAds
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -274,12 +280,21 @@ private fun Background(
 @Composable
 fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: DestinationsNavigator) = Screen(navigator) {
     val bgColor by collectBackgroundColorAsState()
-    val uiController = rememberSystemUiController()
-    DisposableEffect(uiController) {
-        val lightStatusBar = uiController.statusBarDarkContentEnabled
-        uiController.statusBarDarkContentEnabled = bgColor == Color.White
+    val rootView = LocalView.current
+    val window = with(LocalContext.current) { findActivity<MainActivity>() }.window
+    val configuration = LocalConfiguration.current
+    DisposableEffect(window, rootView, bgColor, configuration) {
+        ReaderSystemBarsOverride.enter()
+        val controller = WindowCompat.getInsetsController(window, rootView)
+        val savedLightStatusBar = controller.isAppearanceLightStatusBars
+        val savedLightNavigationBar = controller.isAppearanceLightNavigationBars
+        val lightBars = bgColor == Color.White
+        controller.isAppearanceLightStatusBars = lightBars
+        controller.isAppearanceLightNavigationBars = lightBars
         onDispose {
-            uiController.statusBarDarkContentEnabled = lightStatusBar
+            controller.isAppearanceLightStatusBars = savedLightStatusBar
+            controller.isAppearanceLightNavigationBars = savedLightNavigationBar
+            ReaderSystemBarsOverride.exit()
         }
     }
 
@@ -762,10 +777,15 @@ fun ReaderScreen(
         // 阅读器 chrome 按画布深浅强制：白画布=浅 chrome，黑/灰画布=深 chrome；皮肤/纯黑/动态色仍按全局解析。
         val readerThemeState = rememberCanvasHwThemeState(bgColor != Color.White)
         val isDarkTheme = readerThemeState.dark
-        LaunchedEffect(isDarkTheme, bgColor) {
-            snapshotFlow { appbarVisible }.collect {
-                uiController.isSystemBarsVisible = it || !fullscreen
-                uiController.statusBarDarkContentEnabled = if (it) !isDarkTheme else bgColor == Color.White
+        val rootView = LocalView.current
+        val window = activity.window
+        val configuration = LocalConfiguration.current
+        LaunchedEffect(isDarkTheme, bgColor, fullscreen, configuration) {
+            snapshotFlow { appbarVisible }.collect { visible ->
+                uiController.isSystemBarsVisible = visible || !fullscreen
+                val controller = WindowCompat.getInsetsController(window, rootView)
+                controller.isAppearanceLightStatusBars = if (visible) !isDarkTheme else bgColor == Color.White
+                controller.isAppearanceLightNavigationBars = bgColor == Color.White
             }
         }
         var showNavigationOverlay by remember {
