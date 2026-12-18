@@ -49,6 +49,8 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.exception.FatalException
 import com.hippo.ehviewer.download.source.SourceDownloadRunner
 import com.hippo.ehviewer.download.source.SourceDownloaders
+import com.hippo.ehviewer.progress.readingProgressTargetOf
+import com.hippo.ehviewer.progress.resetReadingProgress
 import com.hippo.ehviewer.spider.COMIC_INFO_FILE
 import com.hippo.ehviewer.spider.SpeedTracker
 import com.hippo.ehviewer.spider.SpiderQueen
@@ -619,8 +621,13 @@ object DownloadManager : CoroutineScope {
         allInfoList.sortWith(mode.comparator())
     }
 
+    /**
+     * 重置所有已下载画廊的阅读进度（范围 = 下载列表，不是整张 PROGRESS 表）。
+     * 四处存储统一清：Room PROGRESS + ProgressStore + nhentai/哔咔/禁漫 history JSON。
+     */
     suspend fun resetAllReadingProgress() = runCatching {
-        EhDB.clearProgressInfo()
+        val targets = allInfoList.map(::readingProgressTargetOf)
+        resetReadingProgress(targets)
     }.onFailure { logcat(it) }
 
     // Update in DB

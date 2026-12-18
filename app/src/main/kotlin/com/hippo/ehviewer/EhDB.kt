@@ -341,6 +341,9 @@ object EhDB {
     suspend fun putReadProgress(site: String, gid: Long, page: Int) = db.progressDao().upsert(ProgressInfo(site = site, gid = gid, page = page))
     suspend fun clearProgressInfo() = db.progressDao().deleteAll()
 
+    /** 只删一本：重置已下载画廊进度时按 (site, gid) 清，不能碰未下载的浏览记录。 */
+    suspend fun clearReadProgress(site: String, gid: Long) = db.progressDao().delete(site, gid)
+
     suspend fun getAllDownloadInfo() = db.loadDownloadInfo().onEach { it.settleTransientState() }
 
     suspend fun updateDownloadInfo(downloadInfo: Collection<DownloadInfo>) {

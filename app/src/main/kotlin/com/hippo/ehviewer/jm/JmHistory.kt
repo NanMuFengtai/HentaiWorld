@@ -1,13 +1,15 @@
 package com.hippo.ehviewer.jm
 
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -54,7 +56,11 @@ object JmHistory {
     private val json = Json { ignoreUnknownKeys = true }
     private val file = File(appCtx.filesDir, "jm/history.json")
     private val mutex = Mutex()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Executors.newSingleThreadExecutor { r ->
+            Thread(r, "jm-history").apply { isDaemon = true }
+        }.asCoroutineDispatcher(),
+    )
     private val mutableEntries = MutableStateFlow<List<JmHistoryEntry>>(emptyList())
 
     @Volatile
@@ -150,6 +156,34 @@ object JmHistory {
         }
     }
 
+    /** 清掉一本的阅读进度但保留历史条目（重置已下载/同步删除进度）。 */
+    suspend fun clearProgress(albumId: Long) {
+        mutex.withLock {
+            loadLocked()
+            val current = mutableEntries.value
+            if (current.none { it.albumId == albumId && it.lastPage != 0 }) return
+            val next = current.map { if (it.albumId == albumId) it.copy(lastPage = 0, chapterId = 0) else it }
+            mutableEntries.value = next
+            persist(next)
+        }
+    }
+
+    /** 同步进度写到已有历史条目（章节可选；远端旧数据只有页码时保留本地话号）。 */
+    suspend fun syncProgress(albumId: Long, lastPage: Int, chapterId: Long? = null) {
+        val page = lastPage.coerceAtLeast(0)
+        mutex.withLock {
+            loadLocked()
+            val current = mutableEntries.value
+            val existing = current.firstOrNull { it.albumId == albumId } ?: return
+            val nextChapter = chapterId?.takeIf { it > 0 } ?: existing.chapterId
+            val merged = existing.copy(lastPage = page, chapterId = nextChapter)
+            if (merged == existing) return
+            val next = current.map { if (it.albumId == albumId) merged else it }
+            mutableEntries.value = next
+            persist(next)
+        }
+    }
+
     private suspend fun loadLocked() {
         if (loaded) return
         mutableEntries.value = runCatching {
@@ -159,9 +193,8 @@ object JmHistory {
     }
 
     private fun persist(list: List<JmHistoryEntry>) {
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json.encodeToString(list))
-        }.onFailure { AppLog.w(TAG, "history write failed", it) }
+        if (!AtomicFiles.writeText(file, json.encodeToString(list))) {
+            AppLog.w(TAG, "history write failed")
+        }
     }
 }

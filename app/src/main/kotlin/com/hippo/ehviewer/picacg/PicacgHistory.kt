@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.picacg
 
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,40 @@ object PicacgHistory {
      */
     fun latestChapter(id: String): String? = mutableEntries.value.filter { it.id == id }.maxByOrNull { it.timestamp }?.chapter
 
+    /** 清掉一本所有话的页码（保留历史条目；重置已下载/同步删除进度用）。 */
+    suspend fun clearProgress(id: String) {
+        mutex.withLock {
+            loadLocked()
+            val current = mutableEntries.value
+            if (current.none { it.id == id && it.lastPage != 0 }) return
+            val next = current.map { if (it.id == id) it.copy(lastPage = 0) else it }
+            mutableEntries.value = next
+            saveLocked()
+        }
+    }
+
+    /**
+     * 同步进度写到已有条目：带 chapter 就写那一话，否则写这本最近读的那一话。
+     * 不新建条目（远端没有标题/话名）。
+     */
+    suspend fun syncProgress(id: String, chapter: String?, lastPage: Int) {
+        val page = lastPage.coerceAtLeast(0)
+        mutex.withLock {
+            loadLocked()
+            val current = mutableEntries.value
+            val target = if (!chapter.isNullOrBlank()) {
+                current.firstOrNull { it.id == id && it.chapter == chapter }
+            } else {
+                current.filter { it.id == id }.maxByOrNull { it.timestamp }
+            } ?: return
+            val merged = target.copy(lastPage = page)
+            if (merged == target) return
+            val next = current.map { if (it.key == target.key) merged else it }
+            mutableEntries.value = next
+            saveLocked()
+        }
+    }
+
     private fun loadLocked() {
         if (loaded) return
         loaded = true
@@ -107,17 +142,8 @@ object PicacgHistory {
     }
 
     private fun saveLocked() {
-        runCatching {
-            file.parentFile?.mkdirs()
-            val part = File(file.parentFile, file.name + ".part")
-            part.writeText(json.encodeToString(mutableEntries.value))
-            if (!part.renameTo(file)) {
-                file.delete()
-                if (!part.renameTo(file)) {
-                    part.copyTo(file, overwrite = true)
-                    part.delete()
-                }
-            }
-        }.onFailure { AppLog.w(TAG, "保存历史失败", it) }
+        if (!AtomicFiles.writeText(file, json.encodeToString(mutableEntries.value))) {
+            AppLog.w(TAG, "保存历史失败")
+        }
     }
 }

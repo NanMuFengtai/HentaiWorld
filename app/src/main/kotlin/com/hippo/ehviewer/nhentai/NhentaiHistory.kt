@@ -1,13 +1,15 @@
 package com.hippo.ehviewer.nhentai
 
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -52,7 +54,11 @@ object NhentaiHistory {
     private val json = Json { ignoreUnknownKeys = true }
     private val file = File(appCtx.filesDir, "nhentai/history.json")
     private val mutex = Mutex()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Executors.newSingleThreadExecutor { r ->
+            Thread(r, "nhentai-history").apply { isDaemon = true }
+        }.asCoroutineDispatcher(),
+    )
     private val mutableEntries = MutableStateFlow<List<NhentaiHistoryEntry>>(emptyList())
 
     @Volatile
@@ -141,6 +147,36 @@ object NhentaiHistory {
         }
     }
 
+    /** 清掉一本的阅读进度但保留浏览历史条目（重置已下载画廊进度 / 同步删除进度用）。 */
+    suspend fun clearProgress(id: Long) {
+        mutex.withLock {
+            loadLocked()
+            val current = mutableEntries.value
+            if (current.none { it.id == id && it.lastPage != 0 }) return
+            val next = current.map { if (it.id == id) it.copy(lastPage = 0) else it }
+            mutableEntries.value = next
+            persist(next)
+        }
+    }
+
+    /**
+     * 同步进度写到已有历史条目上（不新建条目：远端进度不带标题/缩略图，乱造一条会污染历史页）。
+     * 没有条目时详情页仍会从 ProgressStore 读到续读位置。
+     */
+    suspend fun syncProgress(id: Long, lastPage: Int, pages: Int = 0) {
+        val page = lastPage.coerceAtLeast(0)
+        mutex.withLock {
+            loadLocked()
+            val current = mutableEntries.value
+            val existing = current.firstOrNull { it.id == id } ?: return
+            val merged = existing.copy(lastPage = page, pages = if (pages > 0) pages else existing.pages)
+            if (merged == existing) return
+            val next = current.map { if (it.id == id) merged else it }
+            mutableEntries.value = next
+            persist(next)
+        }
+    }
+
     private suspend fun loadLocked() {
         if (loaded) return
         mutableEntries.value = runCatching {
@@ -150,9 +186,8 @@ object NhentaiHistory {
     }
 
     private fun persist(list: List<NhentaiHistoryEntry>) {
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json.encodeToString(list))
-        }.onFailure { AppLog.w(TAG, "history write failed", it) }
+        if (!AtomicFiles.writeText(file, json.encodeToString(list))) {
+            AppLog.w(TAG, "history write failed")
+        }
     }
 }

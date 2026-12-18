@@ -21,6 +21,7 @@ import com.hippo.ehviewer.util.detectAds
 import com.hippo.ehviewer.util.displayString
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicIntegerArray
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.atomics.AtomicInt
@@ -28,19 +29,29 @@ import kotlin.concurrent.read
 import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import moe.tarsin.coroutines.NamedMutex
 import moe.tarsin.coroutines.withLock
 import okio.Path
 
-private val progressScope = CoroutineScope(Dispatchers.IO)
+/**
+ * 进度写入专用串行通道：单线程调度保证 launch 的先后顺序，互斥锁保证「排到线程后
+ * 让出给 Room 写库」的挂起期间也不会被后一次翻页插队（旧页后落库盖住新页）。
+ */
+private val progressDispatcher = Executors.newSingleThreadExecutor { r ->
+    Thread(r, "eh-progress-writer").apply { isDaemon = true }
+}.asCoroutineDispatcher()
+private val progressScope = CoroutineScope(progressDispatcher)
+private val progressWriteMutex = Mutex()
 private const val TAG = "PageLoader"
 private const val PREVIEW_BATCH = 30
 private const val MAX_ERROR_PREVIEWS = 24
@@ -373,9 +384,10 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         // 优先用「用户已经翻到的页」：pager 的滑动动画要 settle 完才更新 startPage，
         // 只读 startPage 的话翻页后 300~500ms 内保存写进去的还是上一页（质检 12-13 实测空窗 271ms → 796ms）。
         val page = (if (visitedPage >= 0) visitedPage else startPage).coerceIn(0, size - 1)
-        info?.run {
-            progressScope.launch {
-                EhDB.putReadProgress(site, gid, page)
+        val targetInfo = info
+        if (targetInfo != null) {
+            launchProgressWrite {
+                EhDB.putReadProgress(targetInfo.site, targetInfo.gid, page)
             }
         }
         saveReadProgress(page)
@@ -425,7 +437,9 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
      * 这个 scope 是进程级的，专门给「落盘」用。
      */
     protected fun launchProgressWrite(block: suspend () -> Unit) {
-        progressScope.launch { block() }
+        progressScope.launch {
+            progressWriteMutex.withLock { block() }
+        }
     }
 
     /**
