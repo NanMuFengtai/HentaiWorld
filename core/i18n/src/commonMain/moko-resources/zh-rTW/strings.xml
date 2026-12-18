@@ -465,7 +465,7 @@
     <string name="search_history_cleared">已清除搜尋記錄</string>
     <string name="download_service">下載服務</string>
     <string name="favorite_name">收藏圖庫</string>
-    <string name="black_dark_theme">純黑深色主題</string>
+    <string name="black_dark_theme">深色使用純黑背景</string>
     <string name="harmonize_category_color">以動態顏色為分類顏色配色</string>
     <string name="backup_before_update">更新前備份資料</string>
     <string name="use_ci_update_channel">使用 CI 快照更新</string>
@@ -763,4 +763,20 @@
     <string name="error_details">錯誤詳情</string>
     <string name="error_collapse">收起</string>
     <string name="error_copied">已複製錯誤資訊</string>
+    <!-- 外觀：主題模式 + 面板（Phase 0） -->
+    <string name="theme_mode">主題模式</string>
+    <string name="skin">面板</string>
+    <string name="skin_default">預設</string>
+    <string name="skin_default_sub">品牌粉</string>
+    <string name="skin_paper">極簡紙風</string>
+    <string name="skin_paper_sub">米白 · 藍</string>
+    <string name="dark_theme_light">淺色</string>
+    <string name="dark_theme_dark">深色</string>
+    <string name="black_dark_theme_summary">僅在深色模式下生效</string>
+    <string name="skin_card_desc">面板：%1$s</string>
+    <string name="skin_card_desc_selected">面板：%1$s，已選取</string>
+    <!-- 外觀頁既有 key 補齊（原本缺繁中） -->
+    <string name="settings_appearance">外觀</string>
+    <string name="settings_dynamic_color">跟隨桌布取色</string>
+    <string name="settings_dynamic_color_summary">用桌布取色代替品牌粉，預設關閉</string>
 </resources>

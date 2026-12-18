@@ -69,18 +69,20 @@ fun rememberHwThemeState(): HwThemeState {
 }
 
 /**
- * 兼容旧调用：`EhTheme(useDarkTheme = …)`（如阅读器按画布深浅强制 chrome）。
+ * 阅读器等需要按「画布深浅」强制 chrome 的场景：读取当前皮肤/纯黑/动态色/分类适配设置，
+ * 按传入的 [dark] 重新解析生效值（画布白=浅 chrome，黑/灰=深 chrome）。
  *
- * 读取当前皮肤/纯黑/动态色/分类适配设置，但最终深浅以传入的 [useDarkTheme] 为准。
+ * 不能简单地把全局 state 的 dark 改掉：全局浅色时 state.pureBlack 已被归零，而阅读器黑画布
+ * 仍应按用户存的纯黑/动态色开关重新计算，所以这里从原始设置重新解析。
  */
 @Composable
-fun EhTheme(useDarkTheme: Boolean, content: @Composable () -> Unit) {
+fun rememberCanvasHwThemeState(dark: Boolean): HwThemeState {
     val skin by Settings.themeSkin.collectAsState()
     val pureBlack by Settings.blackDarkTheme.collectAsState()
     val dynamic by Settings.dynamicColor.collectAsState()
     val harmonize by Settings.harmonizeCategoryColor.collectAsState()
-    val state = resolveHwTheme(
-        mode = if (useDarkTheme) 2 else 1,
+    return resolveHwTheme(
+        mode = if (dark) 2 else 1,
         systemDark = false,
         skin = skin,
         pureBlack = pureBlack,
@@ -88,7 +90,12 @@ fun EhTheme(useDarkTheme: Boolean, content: @Composable () -> Unit) {
         harmonize = harmonize,
         dynamicSupported = isAtLeastOMR1,
     )
-    EhTheme(state, content)
+}
+
+/** 兼容旧调用：`EhTheme(useDarkTheme = …)`（如阅读器按画布深浅强制 chrome）。 */
+@Composable
+fun EhTheme(useDarkTheme: Boolean, content: @Composable () -> Unit) {
+    EhTheme(rememberCanvasHwThemeState(useDarkTheme), content)
 }
 
 /**

@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavBackStackEntry
 import com.ehviewer.core.ui.util.ProvideVectorPainterCache
 import com.hippo.ehviewer.ui.theme.EhTheme
@@ -32,6 +35,15 @@ import me.zhanghai.compose.preference.preferenceTheme
 
 inline fun ComponentActivity.setMD3Content(crossinline content: @Composable DialogState.() -> Unit) = setContent {
     val hwState = rememberHwThemeState()
+    val rootView = LocalView.current
+    // 根状态栏/导航栏图标：按唯一解析结果翻转明暗（强制浅/深立即生效，不等系统配置变更）。
+    // 阅读器进入后由自己的 SystemUiController 按画布覆盖，退出时恢复这里的值。
+    SideEffect {
+        WindowCompat.getInsetsController(this@setMD3Content.window, rootView).apply {
+            isAppearanceLightStatusBars = !hwState.dark
+            isAppearanceLightNavigationBars = !hwState.dark
+        }
+    }
     EhTheme(state = hwState) {
         val theme = preferenceTheme(
             iconColor = when (hwState.skin) {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -157,6 +156,8 @@ import com.hippo.ehviewer.ui.screen.research.ResearchSource
 import com.hippo.ehviewer.ui.screen.research.siteKey
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.theme.EhTheme
+import com.hippo.ehviewer.ui.theme.LocalHwThemeState
+import com.hippo.ehviewer.ui.theme.rememberCanvasHwThemeState
 import com.hippo.ehviewer.ui.toggleFavoriteQuick
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitInputText
@@ -262,8 +263,11 @@ internal object ReaderChapterHint {
 private fun Background(
     color: Color,
     content: @Composable () -> Unit,
-) = Box(Modifier.fillMaxSize().background(color), contentAlignment = Alignment.Center) {
-    EhTheme(useDarkTheme = color != Color.White, content = content)
+) {
+    val themeState = rememberCanvasHwThemeState(color != Color.White)
+    Box(Modifier.fillMaxSize().background(color), contentAlignment = Alignment.Center) {
+        EhTheme(state = themeState, content = content)
+    }
 }
 
 @Destination<RootGraph>
@@ -755,8 +759,10 @@ fun ReaderScreen(
             if (pageLoader.autoSaveProgress) pageLoader.saveProgress()
         }
         val bgColor by collectBackgroundColorAsState()
-        val isDarkTheme = isSystemInDarkTheme()
-        LaunchedEffect(isDarkTheme) {
+        // 阅读器 chrome 按画布深浅强制：白画布=浅 chrome，黑/灰画布=深 chrome；皮肤/纯黑/动态色仍按全局解析。
+        val readerThemeState = rememberCanvasHwThemeState(bgColor != Color.White)
+        val isDarkTheme = readerThemeState.dark
+        LaunchedEffect(isDarkTheme, bgColor) {
             snapshotFlow { appbarVisible }.collect {
                 uiController.isSystemBarsVisible = it || !fullscreen
                 uiController.statusBarDarkContentEnabled = if (it) !isDarkTheme else bgColor == Color.White
@@ -809,7 +815,7 @@ fun ReaderScreen(
             if (isAutoPagePlaying) stopAutoPage("自动翻页已暂停")
             onUserTouchedScreen()
         }
-        EhTheme(useDarkTheme = bgColor != Color.White) {
+        EhTheme(state = readerThemeState) {
             val insets = if (fullscreen) {
                 if (cutoutShort) {
                     WindowInsets()
@@ -1389,7 +1395,7 @@ private fun ChapterListSheet(
 @Composable
 private fun collectBackgroundColorAsState(): State<Color> {
     val grey = colorResource(com.hippo.ehviewer.R.color.reader_background_dark)
-    val dark = isSystemInDarkTheme()
+    val dark = LocalHwThemeState.current.dark
     return Settings.readerTheme.collectAsState { theme ->
         when (theme) {
             0 -> Color.White
