@@ -98,6 +98,21 @@ class ErrorMapperTest {
         assertEquals(ErrorKind.SOURCE_FORBIDDEN, ErrorMapper.classifyMessage("HTTP 403 Forbidden").kind)
         assertEquals(ErrorKind.NOT_FOUND, ErrorMapper.classifyMessage("HTTP 404 Not Found").kind)
         assertEquals(ErrorKind.RATE_LIMITED, ErrorMapper.classifyMessage("HTTP 429 Too Many Requests").kind)
+        assertEquals(ErrorKind.SOURCE_FORBIDDEN, ErrorMapper.classifyMessage("403 Forbidden").kind)
+        assertEquals(ErrorKind.RATE_LIMITED, ErrorMapper.classifyMessage("429 Too Many Requests").kind)
+        assertEquals(
+            ErrorKind.RATE_LIMITED,
+            ErrorMapper.classifyMessage("403 Forbidden", ErrorContext.UPDATE).kind,
+        )
+        assertEquals(
+            R.string.error_update_rate_limit_title,
+            ErrorMapper.classifyMessage("403 Forbidden", ErrorContext.UPDATE).titleRes,
+        )
+        assertEquals(ErrorKind.SOURCE_FORBIDDEN, ErrorMapper.classifyMessage("status code: 403").kind)
+        assertEquals(ErrorKind.RATE_LIMITED, ErrorMapper.classifyMessage("API rate limits exceeded").kind)
+        assertEquals(ErrorKind.RATE_LIMITED, ErrorMapper.classifyMessage("API rate-limit reached").kind)
+        assertEquals(ErrorKind.RATE_LIMITED, ErrorMapper.classify(IOException("429 Too Many Requests")).kind)
+        assertEquals(ErrorKind.SOURCE_FORBIDDEN, ErrorMapper.classify(IOException("403 Forbidden")).kind)
         assertEquals(
             ErrorKind.OFFLINE,
             ErrorMapper.classifyMessage("Exception in CronetUrlRequest: net::ERR_INTERNET_DISCONNECTED, ErrorCode=2").kind,
@@ -112,6 +127,8 @@ class ErrorMapperTest {
         assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classifyMessage("下载列表里有 403 个条目").kind)
         assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classifyMessage("The code sample 429 is in chapter 12").kind)
         assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classifyMessage("The story has 401 pages and 403 comments").kind)
+        assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classifyMessage("403 items in the list").kind)
+        assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classifyMessage("429 galleries were skipped").kind)
         assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classifyMessage("").kind)
         assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classifyMessage(null).kind)
     }
@@ -151,6 +168,39 @@ class ErrorMapperTest {
         val denied = ErrorMapper.classify(AccessDeniedException("/storage/Download"), ErrorContext.DOWNLOAD)
         assertEquals(ErrorKind.DOWNLOAD_DIR_UNAVAILABLE, denied.kind)
         assertEquals(listOf(ErrorAction.RESELECT_DOWNLOAD_DIR), denied.actions)
+    }
+
+    @Test
+    fun downloadContextMapsPermissionDeniedFileNotFoundToDownloadDirUnavailable() {
+        val eacces = FileNotFoundException(
+            "/storage/emulated/0/Download/foo.jpg: open failed: EACCES (Permission denied)",
+        )
+        val download = ErrorMapper.classify(eacces, ErrorContext.DOWNLOAD)
+        assertEquals(ErrorKind.DOWNLOAD_DIR_UNAVAILABLE, download.kind)
+        assertEquals(R.string.error_download_dir_title, download.titleRes)
+        assertEquals(listOf(ErrorAction.RESELECT_DOWNLOAD_DIR), download.actions)
+
+        // 同一异常在非下载上下文仍表示文件缺失；普通文件缺失（无权限标记）不受影响。
+        assertEquals(ErrorKind.LOCAL_FILE_MISSING, ErrorMapper.classify(eacces).kind)
+        assertEquals(
+            ErrorKind.LOCAL_FILE_MISSING,
+            ErrorMapper.classify(FileNotFoundException("/storage/emulated/0/Download/foo.jpg"), ErrorContext.DOWNLOAD).kind,
+        )
+
+        val messagePath = "java.io.FileNotFoundException: /storage/emulated/0/Download/foo.jpg: " +
+            "open failed: EACCES (Permission denied)"
+        assertEquals(
+            ErrorKind.DOWNLOAD_DIR_UNAVAILABLE,
+            ErrorMapper.classifyMessage(messagePath, ErrorContext.DOWNLOAD).kind,
+        )
+        assertEquals(ErrorKind.LOCAL_FILE_MISSING, ErrorMapper.classifyMessage(messagePath).kind)
+        assertEquals(
+            ErrorKind.DOWNLOAD_DIR_UNAVAILABLE,
+            ErrorMapper.classifyMessage(
+                "java.io.FileNotFoundException: /storage/emulated/0/Download/foo.jpg: open failed: Permission denied",
+                ErrorContext.DOWNLOAD,
+            ).kind,
+        )
     }
 
     @Test

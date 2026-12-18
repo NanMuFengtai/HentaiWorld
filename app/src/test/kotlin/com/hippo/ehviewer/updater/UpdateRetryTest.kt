@@ -55,6 +55,7 @@ class UpdateRetryTest {
         assertTrue(isRateLimitFailure(Exception("Client request invalid: 403 Forbidden")))
         assertTrue(isRateLimitFailure(IOException("wrapper", Exception("HTTP 429 Too Many Requests"))))
         assertTrue(isRateLimitFailure(IOException("GitHub HTTP 403")))
+        assertTrue(isRateLimitFailure(IOException("API rate limits exceeded")))
         assertFalse(isRateLimitFailure(IOException("timeout")))
         assertFalse(isRateLimitFailure(IOException("GitHub 500")))
         // 普通消息里恰好出现 403/429 数字不能误判成限流

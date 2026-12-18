@@ -113,11 +113,18 @@ data class ErrorClassification(
  */
 object ErrorMapper {
     private val strictHttpStatus = listOf(
-        Regex("""^\s*HTTP(?:\s+status)?\s+(\d{3})\b""", RegexOption.IGNORE_CASE),
-        Regex("""^\s*Client request invalid:\s*(\d{3})\b""", RegexOption.IGNORE_CASE),
-        Regex("""^\s*GitHub(?:\s+HTTP)?\s+(\d{3})\b""", RegexOption.IGNORE_CASE),
+        Regex("""\bHTTP(?:\s+status)?\s+(\d{3})\b""", RegexOption.IGNORE_CASE),
+        Regex("""\bClient request invalid:\s*(\d{3})\b""", RegexOption.IGNORE_CASE),
+        Regex("""\bGitHub(?:\s+HTTP)?\s+(\d{3})\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:status(?:\s+code)?|error code)\s*[:=]\s*(\d{3})\b""", RegexOption.IGNORE_CASE),
+        Regex(
+            """\b(\d{3})\s+(?:Unauthorized|Forbidden|Not\s+Found|Request\s+Timeout|Too\s+Many\s+Requests)\b""",
+            RegexOption.IGNORE_CASE,
+        ),
     )
     private val errorCodeToken = Regex("""\bERR_[A-Z0-9_]+\b""")
+    private val storagePermissionError = Regex("""\b(?:EACCES|EPERM)\b|Permission denied""", RegexOption.IGNORE_CASE)
+    private val proxyWord = Regex("""\bproxy\b""", RegexOption.IGNORE_CASE)
 
     private val proxyErrorTokens = setOf(
         "ERR_PROXY_CONNECTION_FAILED",
@@ -342,7 +349,8 @@ object ErrorMapper {
         is UnknownHostException, is NoRouteToHostException, is PortUnreachableException -> ErrorKind.OFFLINE
         is ConnectException -> if (hasProxyMarker(error.message)) ErrorKind.PROXY_FAILURE else ErrorKind.OFFLINE
         is SocketException -> ErrorKind.OFFLINE
-        is NoSuchFileException, is FileNotFoundException -> ErrorKind.LOCAL_FILE_MISSING
+        is NoSuchFileException -> fileMissingKind(error.message, context)
+        is FileNotFoundException -> fileMissingKind(error.message, context)
         is AccessDeniedException -> if (context == ErrorContext.DOWNLOAD) ErrorKind.DOWNLOAD_DIR_UNAVAILABLE else null
         is SecurityException -> if (context == ErrorContext.DOWNLOAD) ErrorKind.DOWNLOAD_DIR_UNAVAILABLE else null
         else -> null
@@ -371,16 +379,27 @@ object ErrorMapper {
         ) {
             return ErrorKind.TIMEOUT
         }
-        if (text.startsWith("java.nio.file.NoSuchFileException") ||
+        val isFileMissingText = text.startsWith("java.nio.file.NoSuchFileException") ||
             text.startsWith("java.io.FileNotFoundException")
-        ) {
-            return ErrorKind.LOCAL_FILE_MISSING
+        if (isFileMissingText) {
+            return fileMissingKind(text, context)
         }
         if (text.startsWith("java.nio.file.AccessDeniedException") && context == ErrorContext.DOWNLOAD) {
             return ErrorKind.DOWNLOAD_DIR_UNAVAILABLE
         }
+        if (text == GITHUB_RATE_LIMIT_MESSAGE || isRateLimitMessage(text)) {
+            return ErrorKind.RATE_LIMITED
+        }
         return null
     }
+
+    private fun fileMissingKind(message: String?, context: ErrorContext): ErrorKind = if (context == ErrorContext.DOWNLOAD && hasStoragePermissionMarker(message)) {
+        ErrorKind.DOWNLOAD_DIR_UNAVAILABLE
+    } else {
+        ErrorKind.LOCAL_FILE_MISSING
+    }
+
+    private fun hasStoragePermissionMarker(message: String?): Boolean = message != null && storagePermissionError.containsMatchIn(message)
 
     private fun kindFromErrorToken(token: String): ErrorKind? {
         val code = token.uppercase()
@@ -403,6 +422,6 @@ object ErrorMapper {
         ) {
             return true
         }
-        return Regex("""\bproxy\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        return proxyWord.containsMatchIn(text)
     }
 }

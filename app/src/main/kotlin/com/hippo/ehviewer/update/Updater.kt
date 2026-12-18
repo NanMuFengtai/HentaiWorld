@@ -36,7 +36,7 @@ private val RATE_LIMIT_MESSAGE_PATTERN = Regex(
         """\bClient request invalid:\s*(?:403|429)\b""",
         """\b(?:status(?:\s+code)?|error code)\s*[:=]\s*(?:403|429)\b""",
         """\b(?:403|429)\s+(?:Forbidden|Too Many Requests)\b""",
-        """\brate[ -]?limit(?:ed|ing)?\b""",
+        """\brate[ -]?limit(?:ed|ing|s)?\b""",
     ).joinToString("|"),
     RegexOption.IGNORE_CASE,
 )
