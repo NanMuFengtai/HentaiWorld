@@ -21,7 +21,15 @@ data class HistoryProgressInfo(
     val chapterNumber: Int?,
     val currentPage: Int,
     val totalPages: Int,
+    val finished: Boolean,
 )
+
+/** 行内阅读按钮的语义：没有进度 / 续读 / 已读完重读（含页数未知只能从头读）。 */
+enum class HistoryReadingAction {
+    NONE,
+    RESUME,
+    REREAD,
+}
 
 enum class HistoryEmptyState {
     ALL_EMPTY,
@@ -107,7 +115,21 @@ fun historyProgressInfo(entry: UnifiedHistoryEntry): HistoryProgressInfo? {
         chapterNumber = entry.chapterNumber?.takeIf { it > 0 },
         currentPage = (entry.page + 1).coerceIn(1, total),
         totalPages = total,
+        finished = entry.page + 1 >= total,
     )
+}
+
+/**
+ * 与 [readerEntryPage] 同一套判据：已读完（含页数未知）时按钮是「重读」。
+ * 页数未知时 [historyProgressInfo] 不返回进度，避免出现「续读 x/0」的半截文案。
+ */
+fun historyReadingAction(entry: UnifiedHistoryEntry): HistoryReadingAction {
+    if (!entry.hasProgress) return HistoryReadingAction.NONE
+    return if (entry.total <= 0 || entry.page < 0 || entry.page + 1 >= entry.total) {
+        HistoryReadingAction.REREAD
+    } else {
+        HistoryReadingAction.RESUME
+    }
 }
 
 /** 空态判定：搜索无结果 > 单源筛选空 > 全部空。 */

@@ -29,8 +29,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.source.SourceImage
+import com.hippo.ehviewer.history.HistoryReadingAction
 import com.hippo.ehviewer.history.UnifiedHistoryEntry
 import com.hippo.ehviewer.history.historyProgressInfo
+import com.hippo.ehviewer.history.historyReadingAction
 import com.hippo.ehviewer.ui.common.sourceNameRes
 import com.hippo.ehviewer.ui.main.SiteAccent
 
@@ -50,6 +52,7 @@ fun UnifiedHistoryRow(
     modifier: Modifier = Modifier,
 ) {
     val progress = historyProgressInfo(entry)
+    val readingAction = historyReadingAction(entry)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -93,15 +96,15 @@ fun UnifiedHistoryRow(
                 )
             }
             if (progress != null) {
-                val progressLabel = if (progress.chapterNumber != null) {
-                    stringResource(
+                val progressLabel = when {
+                    progress.finished -> stringResource(R.string.progress_reread)
+                    progress.chapterNumber != null -> stringResource(
                         R.string.history_chapter_progress,
                         progress.chapterNumber,
                         progress.currentPage,
                         progress.totalPages,
                     )
-                } else {
-                    stringResource(R.string.progress_resume, progress.currentPage, progress.totalPages)
+                    else -> stringResource(R.string.progress_resume, progress.currentPage, progress.totalPages)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -122,14 +125,19 @@ fun UnifiedHistoryRow(
                 }
             }
         }
-        if (entry.hasProgress) {
+        if (readingAction != HistoryReadingAction.NONE) {
             TextButton(
                 onClick = onContinue,
                 modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.history_continue_reading),
+                    text = stringResource(
+                        when (readingAction) {
+                            HistoryReadingAction.REREAD -> R.string.progress_reread
+                            else -> R.string.history_continue_reading
+                        },
+                    ),
                     maxLines = 1,
                 )
             }

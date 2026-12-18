@@ -809,4 +809,5 @@
     <string name="history_cancel">取消</string>
     <!-- 既有进度文案補齊（統一歷史的非多話本行會用到） -->
     <string name="progress_resume">續讀 %1$d/%2$d</string>
+    <string name="progress_reread">重讀</string>
 </resources>

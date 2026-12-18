@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.history
 
+import com.hippo.ehviewer.ui.tools.readerEntryPage
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -101,6 +102,28 @@ class UnifiedHistoryPresentationTest {
         assertNull(historyProgressInfo(base.copy(hasProgress = false)))
         assertNull(historyProgressInfo(base.copy(total = 0)))
         assertEquals(52, historyProgressInfo(base.copy(page = 100))!!.currentPage)
+        assertFalse(info.finished)
+        assertTrue(historyProgressInfo(base.copy(page = 51))!!.finished)
+    }
+
+    @Test
+    fun `finished entry is reread and starts from first page`() {
+        val finished = entry("1", 0).copy(total = 52, page = 51, hasProgress = true)
+        assertEquals(HistoryReadingAction.REREAD, historyReadingAction(finished))
+        assertEquals(52, historyProgressInfo(finished)!!.currentPage)
+        assertEquals(0, readerEntryPage(finished.page, finished.total))
+
+        val halfway = finished.copy(page = 17)
+        assertEquals(HistoryReadingAction.RESUME, historyReadingAction(halfway))
+        assertEquals(17, readerEntryPage(halfway.page, halfway.total))
+
+        val unknownTotal = finished.copy(total = 0, page = 10)
+        assertEquals(HistoryReadingAction.REREAD, historyReadingAction(unknownTotal))
+        assertNull(historyProgressInfo(unknownTotal))
+        assertEquals(0, readerEntryPage(unknownTotal.page, unknownTotal.total))
+
+        assertEquals(HistoryReadingAction.NONE, historyReadingAction(finished.copy(hasProgress = false)))
+        assertEquals(HistoryReadingAction.NONE, historyReadingAction(finished.copy(hasProgress = false, page = 0)))
     }
 
     @Test
@@ -146,6 +169,11 @@ class UnifiedHistoryPresentationTest {
         assertEquals(0, negative.totalCount)
         assertEquals(0, negative.sourceCount)
         assertFalse(negative.canClearAll)
+
+        val emptySource = historyClearSummary(selectedSource = 2, totalCount = 5, sourceCount = 0)
+        assertEquals(0, emptySource.sourceCount)
+        assertEquals(5, emptySource.totalCount)
+        assertTrue(emptySource.canClearAll)
     }
 
     private fun millis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long = LocalDateTime.of(year, month, day, hour, minute).atZone(zone).toInstant().toEpochMilli()

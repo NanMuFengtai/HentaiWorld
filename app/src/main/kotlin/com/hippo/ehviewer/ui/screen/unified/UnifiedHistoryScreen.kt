@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,9 +88,14 @@ private const val HISTORY_PAGE_LIMIT = 300
 @Composable
 fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     DrawerHandle(true)
-    var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var query by remember { mutableStateOf("") }
-    var searchExpanded by remember { mutableStateOf(false) }
+    // 来源筛选为单选，存选中站点索引（-1 = 全部）；进详情/阅读器返回后保留本页筛选与搜索词。
+    var selectedSite by rememberSaveable { mutableStateOf(-1) }
+    val selected = remember(selectedSite) {
+        if (selectedSite >= 0) setOf(selectedSite) else emptySet()
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var focusSearchRequest by remember { mutableStateOf(false) }
     var entries by remember { mutableStateOf<List<UnifiedHistoryEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -97,19 +103,21 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
     var sourceCount by remember { mutableStateOf(0) }
     var loadTrigger by remember { mutableStateOf(0) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     var clearError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = LocalSnackBarHostState.current
-    val selectedSource = selected.singleOrNull()
+    val selectedSource = selectedSite.takeIf { it >= 0 }
     val keyword = query.trim()
     val focusRequester = remember { FocusRequester() }
     val clearSummary = remember(selectedSource, totalCount, sourceCount) {
         historyClearSummary(selectedSource, totalCount, sourceCount)
     }
 
-    LaunchedEffect(searchExpanded) {
-        if (searchExpanded) {
+    LaunchedEffect(searchExpanded, focusSearchRequest) {
+        if (searchExpanded && focusSearchRequest) {
             runCatching { focusRequester.requestFocus() }
+            focusSearchRequest = false
         }
     }
 
@@ -153,26 +161,34 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
     val selectedSourceName = selectedSource?.let { stringResource(sourceNameRes(it)) }
     val clearAllMessage = stringResource(R.string.history_cleared_all)
     val clearSourceMessage = selectedSourceName?.let { stringResource(R.string.history_cleared_source, it) }
-    val clearHistory: (Boolean) -> Unit = { clearAllSources ->
-        showClearDialog = false
+    val clearHistory: (Boolean) -> Unit = clearHistory@{ clearAllSources ->
+        if (clearing) return@clearHistory
         val targetSource = selectedSource
+        clearing = true
         scope.launch {
             try {
-                if (clearAllSources || targetSource == null) {
+                val message = if (clearAllSources || targetSource == null) {
                     UnifiedHistory.clearAll()
-                    loading = true
-                    loadTrigger += 1
-                    snackbarHostState.showSnackbar(clearAllMessage)
+                    clearAllMessage
                 } else {
                     UnifiedHistory.clear(Sites.keyOf(targetSource))
-                    loading = true
-                    loadTrigger += 1
-                    snackbarHostState.showSnackbar(clearSourceMessage ?: clearAllMessage)
+                    clearSourceMessage ?: clearAllMessage
                 }
+                loading = true
+                loadTrigger += 1
+                showClearDialog = false
+                // 清空已完成就释放锁，不把 Snackbar 展示时长算进「清空中」。
+                clearing = false
+                snackbarHostState.showSnackbar(message)
             } catch (e: CancellationException) {
+                clearing = false
                 throw e
             } catch (e: Throwable) {
+                showClearDialog = false
+                clearing = false
                 clearError = e.message ?: "清空历史失败"
+            } finally {
+                clearing = false
             }
         }
     }
@@ -218,6 +234,7 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                                 if (hadKeyword) loading = true
                             } else {
                                 searchExpanded = true
+                                focusSearchRequest = true
                             }
                         },
                     ) {
@@ -230,7 +247,7 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                     }
                     TextButton(
                         onClick = { showClearDialog = true },
-                        enabled = totalCount > 0 && !loading,
+                        enabled = totalCount > 0 && !loading && !clearing,
                     ) {
                         Text(text = stringResource(R.string.history_clear))
                     }
@@ -277,12 +294,12 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                 selected = selected,
                 onToggle = { site ->
                     // 历史清空范围按「全部 / 某一个来源」设计：这里单选，再点当前源回到全部。
-                    selected = if (selected == setOf(site)) emptySet() else setOf(site)
+                    selectedSite = if (selectedSite == site) -1 else site
                     loading = true
                 },
                 onClear = {
-                    if (selected.isNotEmpty()) {
-                        selected = emptySet()
+                    if (selectedSite >= 0) {
+                        selectedSite = -1
                         loading = true
                     }
                 },
@@ -309,7 +326,7 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                                     } ?: stringResource(R.string.history_empty_title),
                                     actionLabel = stringResource(R.string.history_show_all_sources),
                                     onAction = {
-                                        selected = emptySet()
+                                        selectedSite = -1
                                         loading = true
                                     },
                                 )
@@ -375,7 +392,7 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
 
     if (showClearDialog) {
         AlertDialog(
-            onDismissRequest = { showClearDialog = false },
+            onDismissRequest = { if (!clearing) showClearDialog = false },
             title = { Text(text = stringResource(R.string.history_clear_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -389,7 +406,8 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                     if (clearSummary.singleSource) {
                         TextButton(
                             onClick = { clearHistory(true) },
-                            enabled = clearSummary.canClearAll,
+                            enabled = clearSummary.canClearAll && !clearing,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(
@@ -403,25 +421,31 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { clearHistory(!clearSummary.singleSource) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(
-                        text = if (clearSummary.singleSource) {
-                            stringResource(
+                if (clearSummary.singleSource) {
+                    TextButton(
+                        onClick = { clearHistory(false) },
+                        enabled = clearSummary.sourceCount > 0 && !clearing,
+                    ) {
+                        Text(
+                            text = stringResource(
                                 R.string.history_clear_source_action,
                                 selectedSourceName.orEmpty(),
                                 clearSummary.sourceCount,
-                            )
-                        } else {
-                            stringResource(R.string.history_clear_all_confirm)
-                        },
-                    )
+                            ),
+                        )
+                    }
+                } else {
+                    TextButton(
+                        onClick = { clearHistory(true) },
+                        enabled = clearSummary.totalCount > 0 && !clearing,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(text = stringResource(R.string.history_clear_all_confirm))
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
+                TextButton(onClick = { showClearDialog = false }, enabled = !clearing) {
                     Text(text = stringResource(R.string.history_cancel))
                 }
             },
