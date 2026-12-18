@@ -16,13 +16,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavBackStackEntry
 import com.ehviewer.core.ui.util.ProvideVectorPainterCache
 import com.hippo.ehviewer.ui.theme.EhTheme
 import com.hippo.ehviewer.ui.theme.HwSkin
+import com.hippo.ehviewer.ui.theme.ReaderSystemBarsOverride
 import com.hippo.ehviewer.ui.theme.rememberHwThemeState
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.LocalGlobalDialogState
@@ -32,6 +36,21 @@ import me.zhanghai.compose.preference.preferenceTheme
 
 inline fun ComponentActivity.setMD3Content(crossinline content: @Composable DialogState.() -> Unit) = setContent {
     val hwState = rememberHwThemeState()
+    val rootView = LocalView.current
+    val readerBarsActive = ReaderSystemBarsOverride.isActive
+    // 根状态栏/导航栏图标：按唯一解析结果翻转明暗（强制浅/深立即生效，不等系统配置变更）。
+    // 阅读器在前台时由它按画布同时接管状态栏+导航栏，退出时自己恢复进入前的值；这里跳过，
+    // 避免根重组（例如转屏/配置变化）在阅读器期间把图标外观冲回全局主题。
+    SideEffect {
+        // 组合时读一次（订阅接管状态以触发根重组），执行时再读一次，防止同一帧
+        // 根/阅读器副作用先后顺序导致阅读器刚设置的图标被这里冲掉。
+        if (!readerBarsActive && !ReaderSystemBarsOverride.isActive) {
+            WindowCompat.getInsetsController(this@setMD3Content.window, rootView).apply {
+                isAppearanceLightStatusBars = !hwState.dark
+                isAppearanceLightNavigationBars = !hwState.dark
+            }
+        }
+    }
     EhTheme(state = hwState) {
         val theme = preferenceTheme(
             iconColor = when (hwState.skin) {

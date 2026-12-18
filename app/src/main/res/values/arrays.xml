@@ -174,8 +174,8 @@
 
     <string-array name="night_mode_entries" translatable="false">
         <item>@string/dark_theme_follow_system</item>
-        <item>@string/dark_theme_off</item>
-        <item>@string/dark_theme_on</item>
+        <item>@string/dark_theme_light</item>
+        <item>@string/dark_theme_dark</item>
     </string-array>
 
     <integer-array name="night_mode_values">

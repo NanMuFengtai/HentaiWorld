@@ -537,7 +537,7 @@
     <string name="download_service">Download Service</string>
     <string name="favorite_name">Favorite</string>
     <string name="dark_theme">Dark theme</string>
-    <string name="black_dark_theme">Black dark theme</string>
+    <string name="black_dark_theme">Pure black background in dark mode</string>
     <string name="harmonize_category_color">Harmonize category color for Dynamic Color</string>
     <string name="sort_by">Sort by</string>
     <string name="added_time_desc">Added time (descending)</string>
@@ -980,4 +980,16 @@
     <string name="error_collapse">Collapse</string>
     <string name="error_copied">Error details copied</string>
     <string name="reader_back_to_list">Back to list</string>
+    <!-- Appearance: theme mode + skin (Phase 0) -->
+    <string name="theme_mode">Theme mode</string>
+    <string name="skin">Theme style</string>
+    <string name="skin_default">Default</string>
+    <string name="skin_default_sub">Brand pink</string>
+    <string name="skin_paper">Minimal paper</string>
+    <string name="skin_paper_sub">Cream white · blue</string>
+    <string name="dark_theme_light">Light</string>
+    <string name="dark_theme_dark">Dark</string>
+    <string name="black_dark_theme_summary">Only applies in dark mode</string>
+    <string name="skin_card_desc">Theme style: %1$s</string>
+    <string name="skin_card_desc_selected">Theme style: %1$s, selected</string>
 </resources>
