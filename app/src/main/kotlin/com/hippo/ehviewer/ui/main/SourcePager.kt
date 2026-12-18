@@ -69,10 +69,10 @@ import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.ui.LocalNavDrawerState
 import com.hippo.ehviewer.ui.destinations.CategoryPageScreenDestination
 import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
-import com.hippo.ehviewer.ui.destinations.FavouritesScreenDestination
-import com.hippo.ehviewer.ui.destinations.HistoryScreenDestination
 import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
 import com.hippo.ehviewer.ui.destinations.SettingsScreenDestination
+import com.hippo.ehviewer.ui.destinations.UnifiedFavoritesScreenDestination
+import com.hippo.ehviewer.ui.destinations.UnifiedHistoryScreenDestination
 import com.hippo.ehviewer.ui.screen.FavouritesScreen
 import com.hippo.ehviewer.ui.screen.HomePageScreen
 import com.hippo.ehviewer.ui.screen.SubscriptionScreen
@@ -286,10 +286,10 @@ fun SourcePager(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(top = padding.calculateTopPadding()),
                     goItems = listOf(
                         QuickMenuItem(Icons.Default.History, stringResource(R.string.history)) {
-                            navigator.navigate(HistoryScreenDestination)
+                            navigator.navigate(UnifiedHistoryScreenDestination)
                         },
                         QuickMenuItem(Icons.Outlined.FavoriteBorder, stringResource(R.string.favourite)) {
-                            navigator.navigate(FavouritesScreenDestination)
+                            navigator.navigate(UnifiedFavoritesScreenDestination)
                         },
                         QuickMenuItem(Icons.Outlined.FileDownload, stringResource(R.string.downloads)) {
                             navigator.navigate(DownloadsScreenDestination)

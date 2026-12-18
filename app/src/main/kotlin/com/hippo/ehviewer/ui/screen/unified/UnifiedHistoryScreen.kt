@@ -33,6 +33,7 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.coroutines.CancellationException
 
 /**
  * 合并历史：六源的阅读记录合成一张列表，每行带源标记，可按源筛。
@@ -51,16 +52,26 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
     LaunchedEffect(selected) {
         loading = true
         error = null
-        // hitomi / 绅士漫画只有进度没有历史：先拿进度表的旧记录补一层，否则这版之前读的全看不见
-        runCatching { UnifiedHistory.backfillProgressHistory() }
-        runCatching {
-            UnifiedHistory.recent(
+        try {
+            // hitomi / 绅士漫画只有进度没有历史：先拿进度表的旧记录补一层，否则这版之前读的全看不见
+            try {
+                UnifiedHistory.backfillProgressHistory()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.hippo.ehviewer.util.AppLog.w("UnifiedHistory", "补历史失败", e)
+            }
+            entries = UnifiedHistory.recent(
                 offset = 0,
                 limit = 300,
                 sources = selected.map { Sites.keyOf(it) }.toSet().ifEmpty { null },
             )
-        }.onSuccess { entries = it }
-            .onFailure { error = it.message ?: "读取历史失败" }
+        } catch (e: CancellationException) {
+            // 快速切过滤器会取消旧请求；别把取消失败写成页面错误盖住新筛选的结果
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "读取历史失败"
+        }
         loading = false
     }
 

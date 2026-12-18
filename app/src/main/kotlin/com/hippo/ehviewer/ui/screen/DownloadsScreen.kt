@@ -155,6 +155,7 @@ import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import moe.tarsin.navigate
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -179,6 +180,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         mutableStateOf(DownloadsFilterState(filterMode, initialDownloadLabel(Settings.recentDownloadLabel.value)))
     }
     var invalidateKey by rememberSaveable { mutableStateOf(false) }
+    var downloadSignature by remember { mutableStateOf<Set<DownloadSignatureEntry>?>(null) }
     var isLoading by rememberSaveable { mutableStateOf(true) }
     // 启动对账是否已经跑完：跑完再显示卡片，否则首帧会先画「未启动」再跳成「已暂停」
     var reconciled by rememberSaveable { mutableStateOf(false) }
@@ -191,6 +193,18 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     // 多选态：只存 gid（要 DownloadInfo 时从当前列表里取），两套布局共用同一份状态
     var selection by remember { mutableStateOf(DownloadSelectionState()) }
     val selectMode = selection.active
+
+    /**
+     * 列表成员 / 标签 / 状态变了之后统一走这里：先记下新签名，再切换快照键。
+     * `remember(filterState, invalidateKey)` 会重建可见列表，计数也在同一次重组里重算。
+     */
+    fun refreshDownloads() {
+        if (DownloadManager.isInitialized) {
+            downloadSignature = downloadSignatureOf(DownloadManager.downloadInfoList)
+        }
+        invalidateKey = !invalidateKey
+    }
+
     val exportContext = LocalContext.current
     // 在组合期就把文案取出来：在 composable 作用域里通过 LocalContext 读资源会被
     // lint（LocalContextGetResourceValueCall）判为配置变化时可能过期。
@@ -308,6 +322,15 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         }
         // 没初始化也要放行，否则 loading 永远不消失
         reconciled = true
+        if (DownloadManager.isInitialized) {
+            // 对账可能把空目录记录撤掉；先按最终内存列表刷新一次，再接上后台变更通知。
+            refreshDownloads()
+            DownloadManager.notifyFlow.collect {
+                if (downloadSignatureOf(DownloadManager.downloadInfoList) != downloadSignature) {
+                    refreshDownloads()
+                }
+            }
+        }
     }
 
     // 选中项只记 site:gid 复合键，取 DownloadInfo 永远以当前列表为准：过滤条件一变，
@@ -369,14 +392,16 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     val labelExists = stringResource(R.string.label_text_exist)
     // 计数只有一份口径：从**列表本身**算（含无标签的行），不再走数据库聚合。
     // 数据库那条 `GROUP BY LABEL` 数不到无标签的 8 本，于是「全部 [101]」和列表 109 对不上。
-    val labelCounts by remember { derivedStateOf { downloadCounts(DownloadManager.downloadInfoList.toList()) } }
-    val artistCounts by remember { derivedStateOf { artistCounts(DownloadManager.downloadInfoList.toList()) } }
+    // 成员/标签/状态变化后由 refreshDownloads() 切换 invalidateKey 触发重算；
+    // 不能只靠 derivedStateOf 读普通 MutableList——增删不会让它失效，空态就会卡在旧 totalCount。
+    val labelCounts = remember(invalidateKey) { downloadCounts(DownloadManager.downloadInfoList.toList()) }
+    val artistBuckets = remember(invalidateKey) { artistCounts(DownloadManager.downloadInfoList.toList()) }
     val downloadsCount = when (filterMode) {
         DownloadsFilterMode.CUSTOM -> labelCounts.byLabel
-        DownloadsFilterMode.ARTIST -> artistCounts
+        DownloadsFilterMode.ARTIST -> artistBuckets
     }
-    val artistList = remember(artistCounts) {
-        artistCounts.keys.mapNotNull { artist -> artist?.let { it to it } }
+    val artistList = remember(artistBuckets) {
+        artistBuckets.keys.mapNotNull { artist -> artist?.let { it to it } }
     }
     val labelList by remember {
         derivedStateOf {
@@ -586,10 +611,10 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                                 }
                             }.onSuccess {
                                 DownloadManager.deleteLabel(item)
-                                when (filterState.label) {
-                                    item -> switchLabel("")
-                                    null -> invalidateKey = !invalidateKey
+                                if (filterState.label == item) {
+                                    switchLabel("")
                                 }
+                                refreshDownloads()
                             }.onFailure {
                                 dismissState.reset()
                             }
@@ -629,6 +654,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                                                 if (filterState.label == item) {
                                                     switchLabel(new)
                                                 }
+                                                refreshDownloads()
                                             }
                                         },
                                     ) {
@@ -1051,7 +1077,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                     sortMode = mode.flag
                     isLoading = true
                     DownloadManager.sortDownloads(mode)
-                    invalidateKey = !invalidateKey
+                    refreshDownloads()
                 }
             }
             onClick(Icons.Default.FilterList) {
@@ -1083,7 +1109,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 val infoList = selectedInfos()
                 exitSelection("fabDelete")
                 confirmRemoveDownloadRange(infoList)
-                list.removeAll(infoList)
+                refreshDownloads()
             }
             onClick(Icons.Default.Save) {
                 com.hippo.ehviewer.util.AppLog.i("EXPORT_DIAG", "save fab onClick, selected=${selection.count} gids=${selection.selected}")
@@ -1099,12 +1125,8 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             onClick(Icons.AutoMirrored.Default.DriveFileMove) {
                 val infoList = selectedInfos()
                 exitSelection("fabMoveLabel")
-                val toLabel = showMoveDownloadLabelList(infoList)
-                with(filterState) {
-                    if (label != "" && label != toLabel) {
-                        list.removeAll(infoList)
-                    }
-                }
+                showMoveDownloadLabelList(infoList)
+                refreshDownloads()
             }
         }
     }

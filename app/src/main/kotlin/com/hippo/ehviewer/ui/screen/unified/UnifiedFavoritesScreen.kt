@@ -44,6 +44,7 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -67,13 +68,19 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
 
     /** 重新按当前筛选拉一遍本地镜像（同步后、取消收藏后都用它，别各写一份过滤逻辑）。 */
     suspend fun refreshEntries() {
-        runCatching { EhDB.localFavoritesAll() }.onSuccess { all ->
+        try {
+            val all = EhDB.localFavoritesAll()
             entries = if (selected.isEmpty()) {
                 all
             } else {
                 val keys = selected.map { Sites.keyOf(it) }.toSet()
                 all.filter { it.site in keys }
             }
+            error = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "读取收藏失败"
         }
     }
 
@@ -83,17 +90,24 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
         syncing = true
         syncMessage = null
         scope.launch {
-            val result = runCatching { FavoriteSync.syncAll() }
-            syncing = false
-            result.onSuccess { r ->
-                syncMessage = if (r.imported == 0) {
-                    "没有可同步的收藏（未登录或站内为空）"
-                } else {
-                    "已同步 ${r.imported} 本" + if (r.failedSources.isEmpty()) "" else "（${r.failedSources.joinToString("/")} 失败）"
+            try {
+                try {
+                    val r = FavoriteSync.syncAll()
+                    syncMessage = if (r.imported == 0) {
+                        "没有可同步的收藏（未登录或站内为空）"
+                    } else {
+                        "已同步 ${r.imported} 本" + if (r.failedSources.isEmpty()) "" else "（${r.failedSources.joinToString("/")} 失败）"
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    syncMessage = "同步失败：${e.message}"
                 }
-            }.onFailure { syncMessage = "同步失败：${it.message}" }
-            // 同步完重新读一遍本地镜像
-            refreshEntries()
+                // 同步完重新读一遍本地镜像；失败时也重读，保留已有条目
+                refreshEntries()
+            } finally {
+                syncing = false
+            }
         }
     }
 
@@ -135,16 +149,19 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
     LaunchedEffect(selected) {
         loading = true
         error = null
-        runCatching { EhDB.localFavoritesAll() }
-            .onSuccess { all ->
-                entries = if (selected.isEmpty()) {
-                    all
-                } else {
-                    val keys = selected.map { Sites.keyOf(it) }.toSet()
-                    all.filter { it.site in keys }
-                }
+        try {
+            val all = EhDB.localFavoritesAll()
+            entries = if (selected.isEmpty()) {
+                all
+            } else {
+                val keys = selected.map { Sites.keyOf(it) }.toSet()
+                all.filter { it.site in keys }
             }
-            .onFailure { error = it.message ?: "读取收藏失败" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "读取收藏失败"
+        }
         loading = false
     }
 

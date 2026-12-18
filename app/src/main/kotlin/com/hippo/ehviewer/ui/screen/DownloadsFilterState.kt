@@ -38,3 +38,18 @@ fun DownloadsFilterState.emptyKind(totalCount: Int, visibleCount: Int): Download
 
 val DownloadsFilterState.hasActiveFilter: Boolean
     get() = label != "" || state != -1
+
+/**
+ * 下载列表用来判断「列表成员、标签或状态真的变了」的签名。
+ *
+ * `DownloadManager.downloadInfoList` 是普通 MutableList；后台删下载（单删、导出后删除）或改状态时
+ * 页面未必重组合。监听 `DownloadManager.notifyFlow` 后比对签名，只有真的变了才刷新列表与计数，
+ * 避免把每次进度通知都当成结构变化。
+ */
+data class DownloadSignatureEntry(
+    val key: String,
+    val label: String?,
+    val state: Int,
+)
+
+fun downloadSignatureOf(infos: List<DownloadInfo>): Set<DownloadSignatureEntry> = infos.mapTo(LinkedHashSet()) { DownloadSignatureEntry(it.selectionKey, it.label, it.state) }
