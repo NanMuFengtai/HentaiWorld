@@ -249,6 +249,11 @@ private fun PageContainer(
             pageLoader = pageLoader,
             contentScale = ContentScale.Inside,
             fillPageHeight = true,
+            onNextPage = {
+                scope.launch {
+                    with(pagerState) { moveToNext() }
+                }
+            },
             // 加载中/出错时的占位页也要能点
             modifier = tapModifier,
             // Ready 分支只挂 contentModifier（图片层）：点按必须挂在图片上，挂外层等于没挂
