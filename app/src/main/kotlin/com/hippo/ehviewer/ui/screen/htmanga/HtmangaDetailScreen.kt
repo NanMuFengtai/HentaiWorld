@@ -49,6 +49,7 @@ import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
@@ -94,8 +95,8 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
                     CircularProgressIndicator()
                 }
                 detail == null && error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ErrorNotice(
-                        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                    LocalizedErrorNotice(
+                        raw = error,
                         actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
                         actions = listOf(ErrorAction.RETRY),
                         modifier = Modifier.padding(24.dp),

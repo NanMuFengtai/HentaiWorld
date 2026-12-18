@@ -70,6 +70,8 @@ fun ErrorNotice(
     loading: Boolean = false,
     darkBackground: Boolean = false,
     showDetails: Boolean = true,
+    /** 本地化人话主文案（仅由 [LocalizedErrorNotice] 传入）；为空时用分类的 i18n 标题。 */
+    titleText: String? = null,
 ) {
     val technicalDetail = classification.technicalDetail?.takeIf { it.isNotBlank() }
     val availableActions = errorNoticeActions(actions, actionHandlers.keys)
@@ -104,7 +106,7 @@ fun ErrorNotice(
             Spacer(Modifier.height(8.dp))
         }
         Text(
-            text = stringResource(classification.titleRes),
+            text = titleText ?: stringResource(classification.titleRes),
             style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
             color = titleColor,
             textAlign = textAlign,

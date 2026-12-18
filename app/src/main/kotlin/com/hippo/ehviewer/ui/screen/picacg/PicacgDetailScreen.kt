@@ -62,6 +62,7 @@ import com.hippo.ehviewer.picacg.picacgGalleryEntity
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -157,8 +158,8 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ErrorNotice(
-                        classification = ErrorMapper.classifyMessage(vm.error, ErrorContext.GENERAL),
+                    LocalizedErrorNotice(
+                        raw = vm.error,
                         actionHandlers = mapOf(ErrorAction.RETRY to { vm.load() }),
                         actions = listOf(ErrorAction.RETRY),
                         modifier = Modifier.padding(24.dp),

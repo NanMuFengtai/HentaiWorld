@@ -37,6 +37,7 @@ import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDownloadsScreenDestination
@@ -103,8 +104,8 @@ fun AnimatedVisibilityScope.UnifiedDownloadsScreen(navigator: DestinationsNaviga
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    error != null -> ErrorNotice(
-                        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                    error != null -> LocalizedErrorNotice(
+                        raw = error,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
                     entries.isEmpty() -> UnifiedEmpty("还没有下载任何东西")

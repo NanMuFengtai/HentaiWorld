@@ -72,6 +72,7 @@ import com.hippo.ehviewer.jm.JmHistoryEntry
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.JmCommentsScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
@@ -223,8 +224,8 @@ fun AnimatedVisibilityScope.JmDetailScreen(
                     }
                 }
                 failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ErrorNotice(
-                        classification = ErrorMapper.classifyMessage(failure, ErrorContext.GENERAL),
+                    LocalizedErrorNotice(
+                        raw = failure,
                         actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
                         actions = listOf(ErrorAction.RETRY),
                         modifier = Modifier.padding(24.dp),

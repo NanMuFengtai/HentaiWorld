@@ -86,6 +86,7 @@ import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -280,8 +281,8 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                 when {
                     vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                     vm.items.isEmpty() && error != null -> Centered {
-                        ErrorNotice(
-                            classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                        LocalizedErrorNotice(
+                            raw = error,
                             actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
                             actions = listOf(ErrorAction.RETRY),
                             modifier = Modifier.padding(24.dp),
@@ -336,8 +337,8 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                                 }
                             } else if (error != null) {
                                 item(key = "load-more-error", span = { GridItemSpan(maxLineSpan) }) {
-                                    ErrorNotice(
-                                        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                                    LocalizedErrorNotice(
+                                        raw = error,
                                         actionHandlers = mapOf(ErrorAction.RETRY to { vm.loadMore() }),
                                         actions = listOf(ErrorAction.RETRY),
                                         compact = true,

@@ -63,6 +63,7 @@ import com.hippo.ehviewer.gallery.statusObserved
 import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.errorNoticeActionsWith
+import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
 import com.hippo.ehviewer.util.AdsPlaceholderFile
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.awaitCancellation
@@ -188,7 +189,6 @@ fun PagerItem(
             )
         }
         is PageStatus.Error -> {
-            val classification = ErrorMapper.classifyMessage(state.message, ErrorContext.IMAGE)
             // 失败时不要把整页做成黑屏：有预览图就拿它当底图，错误提示半透明地叠在上面
             val preview = remember(state) { pageLoader.errorPreview(page.index) }
             Box(modifier = if (fillPageHeight) modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT)) {
@@ -204,10 +204,12 @@ fun PagerItem(
                     if (onNextPage != null) put(ErrorAction.NEXT_PAGE, onNextPage)
                     if (exit != null) put(ErrorAction.BACK, exit)
                 }
+                val notice = localizedErrorNoticeMessage(state.message, ErrorContext.IMAGE)
                 ErrorNotice(
-                    classification = classification,
+                    classification = notice.classification,
+                    titleText = notice.titleText,
                     actionHandlers = handlers,
-                    actions = errorNoticeActionsWith(classification.actions, listOf(ErrorAction.BACK)),
+                    actions = errorNoticeActionsWith(notice.classification.actions, listOf(ErrorAction.BACK)),
                     actionLabels = mapOf(ErrorAction.BACK to R.string.reader_back_to_list),
                     modifier = Modifier.align(Alignment.Center).padding(12.dp),
                     darkBackground = true,

@@ -53,6 +53,7 @@ import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -188,8 +189,8 @@ fun AnimatedVisibilityScope.PicacgListScreen(
             when {
                 vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                 vm.items.isEmpty() && failure != null -> Centered {
-                    ErrorNotice(
-                        classification = ErrorMapper.classifyMessage(failure, ErrorContext.GENERAL),
+                    LocalizedErrorNotice(
+                        raw = failure,
                         actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
                         actions = listOf(ErrorAction.RETRY),
                         modifier = Modifier.padding(24.dp),

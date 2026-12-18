@@ -68,6 +68,7 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGallery
 import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorKind
 import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.htmanga.htmangaCardMeta
 import com.hippo.ehviewer.nhentai.NhentaiApi
@@ -78,6 +79,8 @@ import com.hippo.ehviewer.search.LocalMirrorState
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -323,8 +326,8 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                 }
                 state.items.isEmpty() && state.loading -> Centered { CircularProgressIndicator() }
                 state.items.isEmpty() && state.firstError != null -> Centered {
-                    ErrorNotice(
-                        classification = ErrorMapper.classifyMessage(state.firstError, ErrorContext.GENERAL),
+                    LocalizedErrorNotice(
+                        raw = state.firstError,
                         actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload(current) }),
                         actions = listOf(ErrorAction.RETRY),
                         actionLabels = mapOf(ErrorAction.RETRY to R.string.search_reload),
@@ -869,7 +872,12 @@ private fun SourceHeaderRow(name: String, hint: String) {
 @Composable
 private fun failureTitleOf(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
-    return stringResource(ErrorMapper.classifyMessage(raw, ErrorContext.GENERAL).titleRes)
+    val notice = localizedErrorNoticeMessage(raw, ErrorContext.GENERAL)
+    return if (notice.titleText != null && notice.classification.kind == ErrorKind.UNKNOWN) {
+        notice.titleText
+    } else {
+        stringResource(notice.classification.titleRes)
+    }
 }
 
 @Composable
@@ -1001,8 +1009,8 @@ private fun ConnectionErrorBlock(
     onRetry: () -> Unit,
 ) {
     Centered {
-        ErrorNotice(
-            classification = ErrorMapper.classifyMessage(detail, ErrorContext.GENERAL),
+        LocalizedErrorNotice(
+            raw = detail,
             actionHandlers = mapOf(ErrorAction.RETRY to onRetry),
             actions = listOf(ErrorAction.RETRY),
             actionLabels = mapOf(ErrorAction.RETRY to R.string.search_reload),

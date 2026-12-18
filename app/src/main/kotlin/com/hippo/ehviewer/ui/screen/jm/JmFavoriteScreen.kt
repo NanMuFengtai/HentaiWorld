@@ -46,6 +46,7 @@ import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -146,8 +147,8 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
                 }
                 items.isEmpty() && loadedOnce -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (error != null) {
-                        ErrorNotice(
-                            classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
+                        LocalizedErrorNotice(
+                            raw = error,
                             actionHandlers = mapOf(ErrorAction.RETRY to { vm.load(reset = true) }),
                             actions = listOf(ErrorAction.RETRY),
                             modifier = Modifier.padding(24.dp),
