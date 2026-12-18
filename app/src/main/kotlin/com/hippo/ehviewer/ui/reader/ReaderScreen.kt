@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -281,6 +282,24 @@ internal object ReaderChapterHint {
     var pending: String? = null
 }
 
+/**
+ * 阅读器系统栏图标明暗的唯一判据（状态栏与导航栏共用同一外观）。
+ *
+ * - 顶栏/底栏可见：跟随阅读器 chrome；深 chrome 用浅色图标，浅 chrome 用深色图标。
+ * - 顶栏/底栏隐藏（全屏阅读）：跟随画布；白画布用深色图标，黑/灰画布用浅色图标。
+ */
+internal fun readerSystemBarsAppearance(
+    appbarVisible: Boolean,
+    chromeDark: Boolean,
+    canvasWhite: Boolean,
+): ReaderSystemBarsOverrideState.Appearance {
+    val lightIcons = if (appbarVisible) !chromeDark else canvasWhite
+    return ReaderSystemBarsOverrideState.Appearance(
+        lightStatusBars = lightIcons,
+        lightNavigationBars = lightIcons,
+    )
+}
+
 private fun applyReaderBarsResult(
     controller: WindowInsetsControllerCompat,
     result: ReaderSystemBarsOverrideState.Result,
@@ -314,14 +333,15 @@ private fun Background(
 @Composable
 fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: DestinationsNavigator) = Screen(navigator) {
     val bgColor by collectBackgroundColorAsState()
+    val appbarVisibleState = remember { mutableStateOf(false) }
     val rootView = LocalView.current
     val window = with(LocalContext.current) { findActivity<MainActivity>() }.window
     val configuration = LocalConfiguration.current
     val barsOwner = remember { Any() }
-    val lightBars = bgColor == Color.White
-    val barsAppearance = ReaderSystemBarsOverrideState.Appearance(
-        lightStatusBars = lightBars,
-        lightNavigationBars = lightBars,
+    val barsAppearance = readerSystemBarsAppearance(
+        appbarVisible = appbarVisibleState.value,
+        chromeDark = bgColor != Color.White,
+        canvasWhite = bgColor == Color.White,
     )
     // 只在进入时登记一次所有者；重叠的阅读器各自成为栈顶，退出时由状态机决定应用谁。
     DisposableEffect(barsOwner, window, rootView) {
@@ -436,7 +456,15 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
                     CompositionLocalProvider(
                         LocalReaderExit provides { navigator.popBackStack() },
                     ) {
-                        ReaderScreen(loader, info, sourceKey, openDetail, openSourceResearch, barsOwner = barsOwner)
+                        ReaderScreen(
+                            loader,
+                            info,
+                            sourceKey,
+                            openDetail,
+                            openSourceResearch,
+                            barsOwner = barsOwner,
+                            appbarVisibleState = appbarVisibleState,
+                        )
                     }
                 }
             }
@@ -457,6 +485,8 @@ fun ReaderScreen(
     onSwitchSource: ((String, String) -> Unit)? = null,
     /** 外层阅读器路由的系统栏接管令牌；重叠换章时用来判断自己是否仍是当前外观所有者。 */
     barsOwner: Any? = null,
+    /** 外层路由共享的顶栏可见性：系统栏外观注册与阅读器内层图标共用同一状态。 */
+    appbarVisibleState: MutableState<Boolean>? = null,
 ) {
     LaunchedEffect(Unit) {
         val orientation = activity.requestedOrientation
@@ -585,7 +615,8 @@ fun ReaderScreen(
         if (pagerState.currentPage != target) pagerState.scrollToPage(target)
     }
     val syncState = rememberSliderPagerDoubleSyncState(lazyListState, pagerState, pageLoader)
-    var appbarVisible by remember { mutableStateOf(false) }
+    val appbarState = appbarVisibleState ?: remember { mutableStateOf(false) }
+    var appbarVisible by appbarState
 
     // ---- 统一快捷操作条（收藏 / 下载 / 分享 / 换源 / 详情） ----
     // 组件在 ui/common/QuickActionBar.kt，五处共用；这里只负责「谁呼出、点下去做什么」。
@@ -873,8 +904,13 @@ fun ReaderScreen(
                 if (barsOwner != null && !ReaderSystemBarsOverride.isOwner(barsOwner)) return@collect
                 uiController.isSystemBarsVisible = visible || !fullscreen
                 val controller = WindowCompat.getInsetsController(window, rootView)
-                controller.isAppearanceLightStatusBars = if (visible) !isDarkTheme else bgColor == Color.White
-                controller.isAppearanceLightNavigationBars = bgColor == Color.White
+                val appearance = readerSystemBarsAppearance(
+                    appbarVisible = visible,
+                    chromeDark = isDarkTheme,
+                    canvasWhite = bgColor == Color.White,
+                )
+                controller.isAppearanceLightStatusBars = appearance.lightStatusBars
+                controller.isAppearanceLightNavigationBars = appearance.lightNavigationBars
             }
         }
         var showNavigationOverlay by remember {
@@ -894,22 +930,25 @@ fun ReaderScreen(
                         if (cont.isActive) cont.resume(Unit)
                     }
                     val state = rememberBottomSheetState(SheetValue.Hidden)
-                    ModalBottomSheet(
-                        onDismissRequest = { dispose() },
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                        sheetState = state,
-                        contentWindowInsets = { WindowInsets() },
-                    ) {
-                        ReaderPageSheetMeta(
-                            retry = { pageLoader.retryPage(page.index) },
-                            retryOrigin = { pageLoader.retryPage(page.index, true) },
-                            share = { launchIO { with(pageLoader) { shareImage(page, info) } } },
-                            copy = { launchIO { with(pageLoader) { copy(page) } } },
-                            save = { launchIO { with(pageLoader) { save(page) } } },
-                            saveTo = { launchIO { with(pageLoader) { saveTo(page) } } },
-                            showAds = { page.unblock() }.takeIf { blocked },
-                            dismiss = { launch { state.hide().also { dispose() } } },
-                        )
+                    // dialogState 在 Screen 层放置，弹窗内容必须自己套阅读器主题。
+                    EhTheme(state = readerThemeState) {
+                        ModalBottomSheet(
+                            onDismissRequest = { dispose() },
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                            sheetState = state,
+                            contentWindowInsets = { WindowInsets() },
+                        ) {
+                            ReaderPageSheetMeta(
+                                retry = { pageLoader.retryPage(page.index) },
+                                retryOrigin = { pageLoader.retryPage(page.index, true) },
+                                share = { launchIO { with(pageLoader) { shareImage(page, info) } } },
+                                copy = { launchIO { with(pageLoader) { copy(page) } } },
+                                save = { launchIO { with(pageLoader) { save(page) } } },
+                                saveTo = { launchIO { with(pageLoader) { saveTo(page) } } },
+                                showAds = { page.unblock() }.takeIf { blocked },
+                                dismiss = { launch { state.hide().also { dispose() } } },
+                            )
+                        }
                     }
                 }
             }
@@ -979,270 +1018,305 @@ fun ReaderScreen(
                 )
             }
         }
-        val colorOverlayEnabled by Settings.colorFilter.collectAsState()
-        val colorOverlay by Settings.colorFilterValue.collectAsState()
-        val colorOverlayMode by Settings.colorFilterMode.collectAsState {
-            when (it) {
-                0 -> BlendMode.SrcOver
-                1 -> BlendMode.Multiply
-                2 -> BlendMode.Screen
-                3 -> BlendMode.Overlay
-                4 -> BlendMode.Lighten
-                5 -> BlendMode.Darken
-                else -> unreachable()
+        // 顶栏/底栏、快捷条、页码、章节提示、长按菜单与面板都在画布主题下画，
+        // 不能落在全局 MaterialTheme（浅色全局 + 黑/灰画布会变成白图标压浅灰底栏）。
+        EhTheme(state = readerThemeState) {
+            val colorOverlayEnabled by Settings.colorFilter.collectAsState()
+            val colorOverlay by Settings.colorFilterValue.collectAsState()
+            val colorOverlayMode by Settings.colorFilterMode.collectAsState {
+                when (it) {
+                    0 -> BlendMode.SrcOver
+                    1 -> BlendMode.Multiply
+                    2 -> BlendMode.Screen
+                    3 -> BlendMode.Overlay
+                    4 -> BlendMode.Lighten
+                    5 -> BlendMode.Darken
+                    else -> unreachable()
+                }
             }
-        }
-        autoPageHint?.let { hint ->
-            LaunchedEffect(hint) {
-                delay(2_000)
-                autoPageHint = null
+            autoPageHint?.let { hint ->
+                LaunchedEffect(hint) {
+                    delay(2_000)
+                    autoPageHint = null
+                }
+                Box(
+                    Modifier.align(Alignment.TopCenter)
+                        .padding(top = 24.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Text(text = hint, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
             }
-            Box(
-                Modifier.align(Alignment.TopCenter)
-                    .padding(top = 24.dp)
-                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(text = hint, color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        // 末屏自动进下一话的倒计时；碰一下屏幕就取消（见上面的 pointerInput）
-        autoNextState.displaySecond?.let { second ->
-            Box(
-                Modifier.align(Alignment.TopCenter)
-                    .padding(top = 24.dp)
-                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "下一话 · $second",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-        // 竖滑调亮度时中间浮一个百分比，松手就消失
-        brightnessDrag?.let { percent ->
-            Box(
-                Modifier.align(Alignment.Center)
-                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.reader_brightness_hud, percent),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-        ReaderContentOverlay(
-            color = { colorOverlay }.takeIf { colorOverlayEnabled },
-            colorBlendMode = colorOverlayMode,
-        )
-        val showPageNumber by Settings.showPageNumber.collectAsState()
-        if (showPageNumber && !appbarVisible) {
-            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodySmall) {
-                PageIndicatorText(
-                    currentPage = syncState.sliderValue,
-                    totalPages = pageLoader.size,
-                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-                )
-            }
-        }
-        // N 站：右下角刷新键。点一下把当前页前后各 10 页里还没出原图的重新拉一遍，
-        // 已经是原图的跳过，连点几次也不会白白重下看过的页。
-        if (pageLoader.supportsManualRefresh) {
-            ReaderRefreshButton(
-                visible = !appbarVisible,
-                onClick = {
-                    val count = pageLoader.refreshAround(syncState.sliderValue - 1, REFRESH_RADIUS)
-                    launch {
-                        snackbar(if (count > 0) "已刷新 $count 页" else "附近的图都已经加载好了")
-                    }
-                },
-            )
-        }
-        // 多话本：滚/翻到两头时，左右边缘浮出「上一话 / 下一话」，点一下就换话
-        val atStart by remember(isWebtoon, pageLoader) {
-            derivedStateOf {
-                if (isWebtoon) !lazyListState.canScrollBackward else pagerState.currentPage == 0
-            }
-        }
-        // 读完自动进下一话（默认关）：停在末屏两秒就切，期间碰屏幕取消。
-        // 判据在 autoNextChapterEvaluate（双页的单位是屏，不是逻辑页）。
-        val autoNextChapter by Settings.autoNextChapter.collectAsState()
-        LaunchedEffect(autoNextChapter, pageLoader, twoPage, pagerState.currentPage, appbarVisible, isWebtoon) {
-            val evaluated = autoNextChapterEvaluate(
-                state = autoNextState,
-                enabled = autoNextChapter,
-                webtoon = isWebtoon,
-                hasNextChapter = pageLoader.hasNextChapter,
-                atEnd = atEnd,
-                appBarVisible = appbarVisible,
-            )
-            if (evaluated != autoNextState) {
-                autoNextState = evaluated
-                logAutoNext(if (evaluated.running) "start" else "skip")
-            }
-            if (!evaluated.running) return@LaunchedEffect
-            while (true) {
-                delay(AUTO_NEXT_CHAPTER_STEP_MS)
-                // 期间碰了屏幕：状态机已被 onUserTouchedScreen 取消
-                if (!autoNextState.running) return@LaunchedEffect
-                val ticked = autoNextChapterTick(autoNextState)
-                autoNextState = ticked
-                logAutoNext(if (ticked.fired) "fire" else "tick")
-                if (ticked.fired) break
-                if (!ticked.running) return@LaunchedEffect
-            }
-            val nextIndex = pageLoader.currentChapterIndex + 1
-            val nextTitle = pageLoader.chapters.getOrNull(nextIndex)?.title?.takeIf { it.isNotBlank() }
-            AppLog.i("AUTO-NEXT", "switch chapter=${pageLoader.currentChapterIndex + 1} -> ${nextIndex + 1}")
-            // 切话会重建整个阅读器（外层 key(loader)），提示先寄存，新实例来取
-            ReaderChapterHint.pending = nextTitle ?: "第 ${nextIndex + 1} 话"
-            pageLoader.saveProgress()
-            pageLoader.nextChapterId()?.let(pageLoader::switchChapter)
-        }
-        // 浮层贴在「这个方向翻页本来就没页」的那条边，别把有效的点按翻页抢走（RTL 左右相反）
-        val readerIsRtl = effectiveReadingMode == ReadingModeType.RIGHT_TO_LEFT ||
-            effectiveReadingMode == ReadingModeType.TWO_PAGE_REVERSED
-        fun hintAlignment(isPrevious: Boolean) = chapterHintAlignment(isPrevious, readerIsRtl)
-        // 下一话预加载：停在末屏时把下一话第一屏解好，切过去第一帧就是图（只对本地多话本）。
-        // 碰屏 / 离开末屏 / 退出阅读器都会取消，没被取走的图在取消时释放。
-        LaunchedEffect(pagerState.currentPage) { prefetchGate.onPageChanged() }
-        LaunchedEffect(atEnd, pageLoader, twoPage, isWebtoon, prefetchGate.suppressed) {
-            if (isWebtoon || !atEnd) return@LaunchedEffect
-            val prefetcher = pageLoader as? NextChapterPrefetcher ?: return@LaunchedEffect
-            val scope = prefetcher.nextChapterPrefetchScope() ?: return@LaunchedEffect
-            val indexes = firstScreenPageIndexes(twoPage)
-            val already = indexes.all { PagePrefetchCache.contains(scope, it) }
-            val should = prefetchGate.shouldRun(
-                atEnd = true,
-                hasNextChapter = pageLoader.hasNextChapter,
-                nextChapterLocal = prefetcher.isNextChapterLocal(),
-                alreadyPrefetched = already,
-            )
-            if (!should) return@LaunchedEffect
-            try {
-                val decoded = prefetcher.prefetchNextChapterFirstScreen(indexes)
-                if (decoded > 0) AppLog.i("ReaderScreen", "prefetched next chapter first screen: $decoded page(s)")
-            } finally {
-                // 被取消（碰屏、翻走、退出）时把还没人取走的图解掉，别占内存
-                if (!currentCoroutineContext().isActive) PagePrefetchCache.discardScope(scope)
-            }
-        }
-        DisposableEffect(Unit) {
-            onDispose {
-                // 退出阅读器（切话重建也会走到这里）：还在倒计时就记一行，日志能解释「为什么没跳」
-                val state = autoNextStateNow.value
-                if (state.running) {
-                    AppLog.i(
-                        "AUTO-NEXT",
-                        "leave-reader countdown=${state.remainingMs}ms reason=${AutoNextCancelReason.LEAVE_READER.label}",
+            // 末屏自动进下一话的倒计时；碰一下屏幕就取消（见上面的 pointerInput）
+            autoNextState.displaySecond?.let { second ->
+                Box(
+                    Modifier.align(Alignment.TopCenter)
+                        .padding(top = 24.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "下一话 · $second",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
-                PagePrefetchCache.clear()
             }
-        }
-        // instrumentation 控制通道（ReaderHarness）：动作直接落在真实状态上——
-        // 翻末屏走 pagerState.scrollToPage、碰屏走 onUserTouchedScreen，和手动操作同一条路径。
-        val harnessScope = rememberCoroutineScope()
-        // 快捷条的动作列表每次重组都会重建，句柄是 DisposableEffect 里建的，必须走 rememberUpdatedState
-        val quickActionsNow = rememberUpdatedState(quickActions)
-        val quickActionClickNow = rememberUpdatedState<(QuickAction) -> Unit> { action -> onQuickAction(action) }
-        DisposableEffect(pageLoader) {
-            val handle = object : ReaderHarness.Handle {
-                override fun snapshot() = ReaderHarnessSnapshot(
-                    chapterIndex = pageLoader.currentChapterIndex,
-                    chapterCount = pageLoader.chapters.size,
-                    chapterTitle = pageLoader.chapters.getOrNull(pageLoader.currentChapterIndex)?.title.orEmpty(),
-                    screen = pagerState.currentPage,
-                    // pagerState.pageCount 就是当前的「屏数」（双页）或页数（单页），实时
-                    screenCount = pagerState.pageCount,
+            // 竖滑调亮度时中间浮一个百分比，松手就消失
+            brightnessDrag?.let { percent ->
+                Box(
+                    Modifier.align(Alignment.Center)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.reader_brightness_hud, percent),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
+            ReaderContentOverlay(
+                color = { colorOverlay }.takeIf { colorOverlayEnabled },
+                colorBlendMode = colorOverlayMode,
+            )
+            val showPageNumber by Settings.showPageNumber.collectAsState()
+            if (showPageNumber && !appbarVisible) {
+                CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodySmall) {
+                    PageIndicatorText(
+                        currentPage = syncState.sliderValue,
+                        totalPages = pageLoader.size,
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                    )
+                }
+            }
+            // N 站：右下角刷新键。点一下把当前页前后各 10 页里还没出原图的重新拉一遍，
+            // 已经是原图的跳过，连点几次也不会白白重下看过的页。
+            if (pageLoader.supportsManualRefresh) {
+                ReaderRefreshButton(
+                    visible = !appbarVisible,
+                    onClick = {
+                        val count = pageLoader.refreshAround(syncState.sliderValue - 1, REFRESH_RADIUS)
+                        launch {
+                            snackbar(if (count > 0) "已刷新 $count 页" else "附近的图都已经加载好了")
+                        }
+                    },
+                )
+            }
+            // 多话本：滚/翻到两头时，左右边缘浮出「上一话 / 下一话」，点一下就换话
+            val atStart by remember(isWebtoon, pageLoader) {
+                derivedStateOf {
+                    if (isWebtoon) !lazyListState.canScrollBackward else pagerState.currentPage == 0
+                }
+            }
+            // 读完自动进下一话（默认关）：停在末屏两秒就切，期间碰屏幕取消。
+            // 判据在 autoNextChapterEvaluate（双页的单位是屏，不是逻辑页）。
+            val autoNextChapter by Settings.autoNextChapter.collectAsState()
+            LaunchedEffect(autoNextChapter, pageLoader, twoPage, pagerState.currentPage, appbarVisible, isWebtoon) {
+                val evaluated = autoNextChapterEvaluate(
+                    state = autoNextState,
+                    enabled = autoNextChapter,
+                    webtoon = isWebtoon,
+                    hasNextChapter = pageLoader.hasNextChapter,
                     atEnd = atEnd,
                     appBarVisible = appbarVisible,
-                    countdownMs = autoNextStateNow.value.remainingMs,
-                    fired = autoNextStateNow.value.fired,
-                    cancelReason = autoNextStateNow.value.cancelReason?.label,
-                    readingMode = effectiveReadingModeNow.value.name,
-                    savedPage = pageLoader.startPage,
-                    brightness = brightnessNow.value,
-                    quickBar = quickBarStateOf(quickBarVisible, quickActionsNow.value),
                 )
-
-                override fun turnToScreen(screen: Int) {
-                    val last = pagerState.pageCount - 1
-                    harnessScope.launch { pagerState.scrollToPage(screen.coerceIn(0, last.coerceAtLeast(0))) }
+                if (evaluated != autoNextState) {
+                    autoNextState = evaluated
+                    logAutoNext(if (evaluated.running) "start" else "skip")
                 }
-
-                override fun lastScreen() = turnToScreen(pagerState.pageCount - 1)
-
-                override fun switchChapter(index: Int) {
-                    pageLoader.saveProgress()
-                    pageLoader.chapters.getOrNull(index)?.let { pageLoader.switchChapter(it.id) }
+                if (!evaluated.running) return@LaunchedEffect
+                while (true) {
+                    delay(AUTO_NEXT_CHAPTER_STEP_MS)
+                    // 期间碰了屏幕：状态机已被 onUserTouchedScreen 取消
+                    if (!autoNextState.running) return@LaunchedEffect
+                    val ticked = autoNextChapterTick(autoNextState)
+                    autoNextState = ticked
+                    logAutoNext(if (ticked.fired) "fire" else "tick")
+                    if (ticked.fired) break
+                    if (!ticked.running) return@LaunchedEffect
                 }
-
-                override fun toggleAppBar() {
-                    appbarVisible = !appbarVisible
-                }
-
-                override fun touch() = onUserTouchedScreen()
-
-                override fun openQuickBar() {
-                    quickBarVisible = true
-                }
-
-                override fun closeQuickBar() {
-                    quickBarVisible = false
-                }
-
-                override fun clickQuickAction(id: String): Boolean {
-                    val action = quickActionsNow.value.firstOrNull {
-                        it.id.name.equals(id, ignoreCase = true)
-                    } ?: return false
-                    if (!action.enabled) return false
-                    quickActionClickNow.value(action)
-                    return true
+                val nextIndex = pageLoader.currentChapterIndex + 1
+                val nextTitle = pageLoader.chapters.getOrNull(nextIndex)?.title?.takeIf { it.isNotBlank() }
+                AppLog.i("AUTO-NEXT", "switch chapter=${pageLoader.currentChapterIndex + 1} -> ${nextIndex + 1}")
+                // 切话会重建整个阅读器（外层 key(loader)），提示先寄存，新实例来取
+                ReaderChapterHint.pending = nextTitle ?: "第 ${nextIndex + 1} 话"
+                pageLoader.saveProgress()
+                pageLoader.nextChapterId()?.let(pageLoader::switchChapter)
+            }
+            // 浮层贴在「这个方向翻页本来就没页」的那条边，别把有效的点按翻页抢走（RTL 左右相反）
+            val readerIsRtl = effectiveReadingMode == ReadingModeType.RIGHT_TO_LEFT ||
+                effectiveReadingMode == ReadingModeType.TWO_PAGE_REVERSED
+            fun hintAlignment(isPrevious: Boolean) = chapterHintAlignment(isPrevious, readerIsRtl)
+            // 下一话预加载：停在末屏时把下一话第一屏解好，切过去第一帧就是图（只对本地多话本）。
+            // 碰屏 / 离开末屏 / 退出阅读器都会取消，没被取走的图在取消时释放。
+            LaunchedEffect(pagerState.currentPage) { prefetchGate.onPageChanged() }
+            LaunchedEffect(atEnd, pageLoader, twoPage, isWebtoon, prefetchGate.suppressed) {
+                if (isWebtoon || !atEnd) return@LaunchedEffect
+                val prefetcher = pageLoader as? NextChapterPrefetcher ?: return@LaunchedEffect
+                val scope = prefetcher.nextChapterPrefetchScope() ?: return@LaunchedEffect
+                val indexes = firstScreenPageIndexes(twoPage)
+                val already = indexes.all { PagePrefetchCache.contains(scope, it) }
+                val should = prefetchGate.shouldRun(
+                    atEnd = true,
+                    hasNextChapter = pageLoader.hasNextChapter,
+                    nextChapterLocal = prefetcher.isNextChapterLocal(),
+                    alreadyPrefetched = already,
+                )
+                if (!should) return@LaunchedEffect
+                try {
+                    val decoded = prefetcher.prefetchNextChapterFirstScreen(indexes)
+                    if (decoded > 0) AppLog.i("ReaderScreen", "prefetched next chapter first screen: $decoded page(s)")
+                } finally {
+                    // 被取消（碰屏、翻走、退出）时把还没人取走的图解掉，别占内存
+                    if (!currentCoroutineContext().isActive) PagePrefetchCache.discardScope(scope)
                 }
             }
-            ReaderHarness.attach(handle)
-            onDispose { ReaderHarness.detach(handle) }
-        }
-        if (!appbarVisible) {
-            if (pageLoader.hasPreviousChapter && atStart) {
-                ChapterSwitchHint(
-                    text = "上一话",
-                    modifier = Modifier.align(hintAlignment(isPrevious = true)),
-                ) {
-                    pageLoader.saveProgress()
-                    pageLoader.previousChapterId()?.let(pageLoader::switchChapter)
+            DisposableEffect(Unit) {
+                onDispose {
+                    // 退出阅读器（切话重建也会走到这里）：还在倒计时就记一行，日志能解释「为什么没跳」
+                    val state = autoNextStateNow.value
+                    if (state.running) {
+                        AppLog.i(
+                            "AUTO-NEXT",
+                            "leave-reader countdown=${state.remainingMs}ms reason=${AutoNextCancelReason.LEAVE_READER.label}",
+                        )
+                    }
+                    PagePrefetchCache.clear()
                 }
             }
-            if (pageLoader.hasNextChapter && atEnd) {
-                ChapterSwitchHint(
-                    text = "下一话",
-                    modifier = Modifier.align(hintAlignment(isPrevious = false)),
-                ) {
-                    pageLoader.saveProgress()
-                    pageLoader.nextChapterId()?.let(pageLoader::switchChapter)
+            // instrumentation 控制通道（ReaderHarness）：动作直接落在真实状态上——
+            // 翻末屏走 pagerState.scrollToPage、碰屏走 onUserTouchedScreen，和手动操作同一条路径。
+            val harnessScope = rememberCoroutineScope()
+            // 快捷条的动作列表每次重组都会重建，句柄是 DisposableEffect 里建的，必须走 rememberUpdatedState
+            val quickActionsNow = rememberUpdatedState(quickActions)
+            val quickActionClickNow = rememberUpdatedState<(QuickAction) -> Unit> { action -> onQuickAction(action) }
+            DisposableEffect(pageLoader) {
+                val handle = object : ReaderHarness.Handle {
+                    override fun snapshot() = ReaderHarnessSnapshot(
+                        chapterIndex = pageLoader.currentChapterIndex,
+                        chapterCount = pageLoader.chapters.size,
+                        chapterTitle = pageLoader.chapters.getOrNull(pageLoader.currentChapterIndex)?.title.orEmpty(),
+                        screen = pagerState.currentPage,
+                        // pagerState.pageCount 就是当前的「屏数」（双页）或页数（单页），实时
+                        screenCount = pagerState.pageCount,
+                        atEnd = atEnd,
+                        appBarVisible = appbarVisible,
+                        countdownMs = autoNextStateNow.value.remainingMs,
+                        fired = autoNextStateNow.value.fired,
+                        cancelReason = autoNextStateNow.value.cancelReason?.label,
+                        readingMode = effectiveReadingModeNow.value.name,
+                        savedPage = pageLoader.startPage,
+                        brightness = brightnessNow.value,
+                        quickBar = quickBarStateOf(quickBarVisible, quickActionsNow.value),
+                    )
+
+                    override fun turnToScreen(screen: Int) {
+                        val last = pagerState.pageCount - 1
+                        harnessScope.launch { pagerState.scrollToPage(screen.coerceIn(0, last.coerceAtLeast(0))) }
+                    }
+
+                    override fun lastScreen() = turnToScreen(pagerState.pageCount - 1)
+
+                    override fun switchChapter(index: Int) {
+                        pageLoader.saveProgress()
+                        pageLoader.chapters.getOrNull(index)?.let { pageLoader.switchChapter(it.id) }
+                    }
+
+                    override fun toggleAppBar() {
+                        appbarVisible = !appbarVisible
+                    }
+
+                    override fun touch() = onUserTouchedScreen()
+
+                    override fun openQuickBar() {
+                        quickBarVisible = true
+                    }
+
+                    override fun closeQuickBar() {
+                        quickBarVisible = false
+                    }
+
+                    override fun clickQuickAction(id: String): Boolean {
+                        val action = quickActionsNow.value.firstOrNull {
+                            it.id.name.equals(id, ignoreCase = true)
+                        } ?: return false
+                        if (!action.enabled) return false
+                        quickActionClickNow.value(action)
+                        return true
+                    }
+                }
+                ReaderHarness.attach(handle)
+                onDispose { ReaderHarness.detach(handle) }
+            }
+            if (!appbarVisible) {
+                if (pageLoader.hasPreviousChapter && atStart) {
+                    ChapterSwitchHint(
+                        text = "上一话",
+                        modifier = Modifier.align(hintAlignment(isPrevious = true)),
+                    ) {
+                        pageLoader.saveProgress()
+                        pageLoader.previousChapterId()?.let(pageLoader::switchChapter)
+                    }
+                }
+                if (pageLoader.hasNextChapter && atEnd) {
+                    ChapterSwitchHint(
+                        text = "下一话",
+                        modifier = Modifier.align(hintAlignment(isPrevious = false)),
+                    ) {
+                        pageLoader.saveProgress()
+                        pageLoader.nextChapterId()?.let(pageLoader::switchChapter)
+                    }
                 }
             }
-        }
-        ReaderAppBars(
-            visible = appbarVisible,
-            autoPagePlaying = autoPagePlaying,
-            onToggleAutoPage = {
-                if (autoPagePlaying) stopAutoPage("自动翻页已暂停") else startAutoPage()
-            },
-            title = pageLoader.title,
-            isRtl = effectiveReadingMode == ReadingModeType.RIGHT_TO_LEFT ||
-                effectiveReadingMode == ReadingModeType.TWO_PAGE_REVERSED,
-            showSeekBar = showSeekbar,
-            currentPage = syncState.sliderValue,
-            totalPages = pageLoader.size,
-            onSliderValueChange = syncState::sliderScrollTo,
-            onClickChapters = pageLoader.chapters.takeIf { it.isNotEmpty() }?.let {
-                {
+            ReaderAppBars(
+                visible = appbarVisible,
+                autoPagePlaying = autoPagePlaying,
+                onToggleAutoPage = {
+                    if (autoPagePlaying) stopAutoPage("自动翻页已暂停") else startAutoPage()
+                },
+                title = pageLoader.title,
+                isRtl = effectiveReadingMode == ReadingModeType.RIGHT_TO_LEFT ||
+                    effectiveReadingMode == ReadingModeType.TWO_PAGE_REVERSED,
+                showSeekBar = showSeekbar,
+                currentPage = syncState.sliderValue,
+                totalPages = pageLoader.size,
+                onSliderValueChange = syncState::sliderScrollTo,
+                onClickChapters = pageLoader.chapters.takeIf { it.isNotEmpty() }?.let {
+                    {
+                        launch {
+                            dialog { cont ->
+                                fun dispose() {
+                                    // Material3 的 sheet 会在「用户 dismiss」和「收起动画结束」各回调一次，
+                                    // 不判重就会二次 resume 续体，直接抛 IllegalStateException 闪退
+                                    if (cont.isActive) cont.resume(Unit)
+                                }
+                                EhTheme(state = readerThemeState) {
+                                    ModalBottomSheet(
+                                        onDismissRequest = { dispose() },
+                                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                                        dragHandle = null,
+                                        contentWindowInsets = { WindowInsets() },
+                                    ) {
+                                        ChapterListSheet(
+                                            chapters = pageLoader.chapters,
+                                            currentIndex = pageLoader.currentChapterIndex,
+                                            onSelect = { chapterId ->
+                                                dispose()
+                                                launch {
+                                                    pageLoader.saveProgress()
+                                                    pageLoader.switchChapter(chapterId)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                onClickSettings = {
                     launch {
                         dialog { cont ->
                             fun dispose() {
@@ -1250,114 +1324,87 @@ fun ReaderScreen(
                                 // 不判重就会二次 resume 续体，直接抛 IllegalStateException 闪退
                                 if (cont.isActive) cont.resume(Unit)
                             }
-                            ModalBottomSheet(
-                                onDismissRequest = { dispose() },
-                                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                                dragHandle = null,
-                                contentWindowInsets = { WindowInsets() },
+                            var isColorFilter by remember { mutableStateOf(false) }
+                            val scrim by animateColorAsState(
+                                targetValue = if (isColorFilter) Color.Transparent else BottomSheetDefaults.ScrimColor,
+                                label = "ScrimColor",
+                            )
+                            EhTheme(state = readerThemeState) {
+                                ModalBottomSheet(
+                                    onDismissRequest = { dispose() },
+                                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                                    // Yeah, I know color state should not be read here, but we have to do it...
+                                    scrimColor = scrim,
+                                    dragHandle = null,
+                                    contentWindowInsets = { WindowInsets() },
+                                ) {
+                                    SettingsPager(isWebtoon = isWebtoon, modifier = Modifier.fillMaxSize()) { page ->
+                                        isColorFilter = page == 2
+                                        appbarVisible = !isColorFilter
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+            // 统一快捷条：底部滑上来，160ms 缓入缓出，不用弹簧、不回弹过冲。
+            // 先铺一层透明点击区，只负责「点画面收起」——不铺白色/半透明遮罩。
+            if (quickBarVisible) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { quickBarVisible = false },
+                        ),
+                )
+            }
+            AnimatedVisibility(
+                visible = quickBarVisible,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 20.dp),
+                enter = slideInVertically(
+                    initialOffsetY = { it + 24 },
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                ) + fadeIn(tween(durationMillis = 120)),
+                exit = slideOutVertically(
+                    targetOffsetY = { it + 24 },
+                    animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
+                ) + fadeOut(tween(durationMillis = 100)),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    QuickActionBar(actions = quickActions, onAction = onQuickAction)
+                    // 页面级的保存/复制/重试还在这条下面，默认不藏起来（老用户的长按菜单不受影响）；
+                    // 设置里关掉「长按动作」就只剩五个统一动作，条更干净。
+                    // 单独给一层底色：文字直接压在图上有时候看不清（深色页、乱背景）。
+                    if (Settings.readerLongTapAction.value) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 4.dp,
+                        ) {
+                            TextButton(
+                                enabled = quickBarPage != null,
+                                onClick = { quickBarPage?.let(openPageSheet) },
                             ) {
-                                ChapterListSheet(
-                                    chapters = pageLoader.chapters,
-                                    currentIndex = pageLoader.currentChapterIndex,
-                                    onSelect = { chapterId ->
-                                        dispose()
-                                        launch {
-                                            pageLoader.saveProgress()
-                                            pageLoader.switchChapter(chapterId)
-                                        }
-                                    },
+                                Text(
+                                    text = stringResource(R.string.quick_action_page_actions),
+                                    style = MaterialTheme.typography.labelMedium,
                                 )
                             }
                         }
                     }
                 }
-            },
-            onClickSettings = {
-                launch {
-                    dialog { cont ->
-                        fun dispose() {
-                            // Material3 的 sheet 会在「用户 dismiss」和「收起动画结束」各回调一次，
-                            // 不判重就会二次 resume 续体，直接抛 IllegalStateException 闪退
-                            if (cont.isActive) cont.resume(Unit)
-                        }
-                        var isColorFilter by remember { mutableStateOf(false) }
-                        val scrim by animateColorAsState(
-                            targetValue = if (isColorFilter) Color.Transparent else BottomSheetDefaults.ScrimColor,
-                            label = "ScrimColor",
-                        )
-                        ModalBottomSheet(
-                            onDismissRequest = { dispose() },
-                            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                            // Yeah, I know color state should not be read here, but we have to do it...
-                            scrimColor = scrim,
-                            dragHandle = null,
-                            contentWindowInsets = { WindowInsets() },
-                        ) {
-                            SettingsPager(isWebtoon = isWebtoon, modifier = Modifier.fillMaxSize()) { page ->
-                                isColorFilter = page == 2
-                                appbarVisible = !isColorFilter
-                            }
-                        }
-                    }
-                }
-            },
-        )
-        // 统一快捷条：底部滑上来，160ms 缓入缓出，不用弹簧、不回弹过冲。
-        // 先铺一层透明点击区，只负责「点画面收起」——不铺白色/半透明遮罩。
-        if (quickBarVisible) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { quickBarVisible = false },
-                    ),
-            )
-        }
-        AnimatedVisibility(
-            visible = quickBarVisible,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp),
-            enter = slideInVertically(
-                initialOffsetY = { it + 24 },
-                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-            ) + fadeIn(tween(durationMillis = 120)),
-            exit = slideOutVertically(
-                targetOffsetY = { it + 24 },
-                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
-            ) + fadeOut(tween(durationMillis = 100)),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                QuickActionBar(actions = quickActions, onAction = onQuickAction)
-                // 页面级的保存/复制/重试还在这条下面，默认不藏起来（老用户的长按菜单不受影响）；
-                // 设置里关掉「长按动作」就只剩五个统一动作，条更干净。
-                // 单独给一层底色：文字直接压在图上有时候看不清（深色页、乱背景）。
-                if (Settings.readerLongTapAction.value) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 2.dp,
-                        shadowElevation = 4.dp,
-                    ) {
-                        TextButton(
-                            enabled = quickBarPage != null,
-                            onClick = { quickBarPage?.let(openPageSheet) },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.quick_action_page_actions),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                }
             }
+            // 返回键先收条，别一脚退回列表
+            BackHandler(enabled = quickBarVisible) { quickBarVisible = false }
         }
-        // 返回键先收条，别一脚退回列表
-        BackHandler(enabled = quickBarVisible) { quickBarVisible = false }
     }
 }
 
