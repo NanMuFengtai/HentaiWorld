@@ -3,6 +3,8 @@ package com.hippo.ehviewer.ui.main
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -34,5 +36,53 @@ class QuickMenuOrderTest {
             listOf("category", "history", "favourite", "downloads", "settings"),
             quickMenuOrder(goItems = go, pageItems = emptyList(), extraItems = extra).map(QuickMenuItem::label),
         )
+    }
+
+    @Test
+    fun `分组保留顺序并把分类页归入导航组`() {
+        val go = listOf("history", "favourite", "downloads", "settings").map(::item)
+        val page = listOf("random", "refresh", "go_to", "last").map(::item)
+        val extra = listOf("category").map(::item)
+
+        val entries = quickMenuEntries(goItems = go, pageItems = page, extraItems = extra)
+
+        assertEquals(
+            listOf("random", "refresh", "go_to", "last", "category", "history", "favourite", "downloads", "settings"),
+            entries.map { it.item.label },
+        )
+        assertEquals(
+            listOf(
+                QuickMenuSection.PageAction,
+                QuickMenuSection.PageAction,
+                QuickMenuSection.PageAction,
+                QuickMenuSection.PageAction,
+                QuickMenuSection.Navigation,
+                QuickMenuSection.Navigation,
+                QuickMenuSection.Navigation,
+                QuickMenuSection.Navigation,
+                QuickMenuSection.Navigation,
+            ),
+            entries.map(QuickMenuEntry::section),
+        )
+    }
+
+    @Test
+    fun `首次展开只提示一次并记录已看过`() {
+        val first = quickMenuFirstExpandHint(alreadySeen = false)
+        assertTrue(first.markSeen)
+        assertTrue(first.showLabels)
+
+        val second = quickMenuFirstExpandHint(alreadySeen = true)
+        assertFalse(second.markSeen)
+        assertFalse(second.showLabels)
+    }
+
+    @Test
+    fun `默认可用且可显式禁用`() {
+        val defaultItem = QuickMenuItem(Icons.Default.Settings, "settings") {}
+        val disabledItem = QuickMenuItem(Icons.Default.Settings, "settings", enabled = false) {}
+
+        assertTrue(defaultItem.enabled)
+        assertFalse(disabledItem.enabled)
     }
 }

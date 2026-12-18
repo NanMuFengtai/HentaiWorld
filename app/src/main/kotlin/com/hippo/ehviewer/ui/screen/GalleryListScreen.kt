@@ -627,11 +627,14 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     val quickRefresh = stringResource(R.string.refresh)
     val quickGoTo = stringResource(R.string.go_to)
     val quickLast = stringResource(R.string.quick_last)
-    LaunchedEffect(urlBuilder.mode, isTopList) {
+    // 空列表时「随机」没有意义（避免点了没反应却看起来可用）；「末页」在榜单已到末页时同理。
+    val hasItems = data.itemCount > 0
+    val currentPage = urlBuilder.page
+    LaunchedEffect(urlBuilder.mode, isTopList, hasItems, currentPage) {
         quickActions.value = buildList {
             if (urlBuilder.mode in arrayOf(MODE_NORMAL, MODE_UPLOADER, MODE_TAG)) {
                 add(
-                    QuickMenuItem(Icons.Default.Shuffle, quickRandom) {
+                    QuickMenuItem(Icons.Default.Shuffle, quickRandom, enabled = hasItems) {
                         quickScope.launch {
                             headerReset.request()
                             urlBuilder.setRange(Random.nextInt(100))
@@ -670,7 +673,11 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                     },
                 )
                 add(
-                    QuickMenuItem(Icons.AutoMirrored.Default.LastPage, quickLast) {
+                    QuickMenuItem(
+                        Icons.AutoMirrored.Default.LastPage,
+                        quickLast,
+                        enabled = !isTopList || currentPage < TOPLIST_PAGES,
+                    ) {
                         quickScope.launch {
                             headerReset.request()
                             if (isTopList) {
