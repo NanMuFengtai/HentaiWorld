@@ -129,6 +129,38 @@ fun AnimatedVisibilityScope.PicacgListScreen(
             }
     }
 
+    val sourceName = stringResource(R.string.search_source_picacg)
+    val listTitle = when {
+        vm.appliedQuery.isNotBlank() -> stringResource(
+            R.string.picacg_title_with_source,
+            vm.appliedQuery,
+            sourceName,
+        )
+        args.mode == PICACG_MODE_POPULAR -> stringResource(
+            R.string.picacg_title_with_middle,
+            stringResource(R.string.picacg_popular),
+            picacgPeriodLabel(vm.period),
+            sourceName,
+        )
+        args.mode == PICACG_MODE_CATEGORY -> stringResource(
+            R.string.picacg_title_with_middle,
+            stringResource(R.string.picacg_category),
+            vm.category.ifBlank { sourceName },
+            sourceName,
+        )
+        args.mode == PICACG_MODE_FAVORITES -> stringResource(
+            R.string.picacg_title_with_source,
+            stringResource(R.string.picacg_favorites),
+            sourceName,
+        )
+        else -> stringResource(
+            R.string.picacg_title_with_source,
+            stringResource(R.string.picacg_site),
+            sourceName,
+        )
+    }
+    val searchHint = stringResource(R.string.picacg_search_hint)
+
     SearchBarScreen(
         onApplySearch = { text ->
             navigator.openUnifiedSearch(SiteKey.PICACG, text)
@@ -138,14 +170,8 @@ fun AnimatedVisibilityScope.PicacgListScreen(
             searchBarExpanded = it
             if (!it) vm.onResume()
         },
-        title = when {
-            vm.appliedQuery.isNotBlank() -> "${vm.appliedQuery} · 哔咔"
-            args.mode == PICACG_MODE_POPULAR -> "热门 · ${picacgPeriodLabel(vm.period)} · 哔咔"
-            args.mode == PICACG_MODE_CATEGORY -> "分类 · ${vm.category.ifBlank { "哔咔" }} · 哔咔"
-            args.mode == PICACG_MODE_FAVORITES -> "收藏 · 哔咔"
-            else -> "最新 · 哔咔"
-        },
-        searchFieldHint = "搜标题或标签",
+        title = listTitle,
+        searchFieldHint = searchHint,
         searchFieldState = searchFieldState,
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
@@ -219,16 +245,21 @@ fun AnimatedVisibilityScope.PicacgListScreen(
                 }
                 vm.items.isEmpty() && args.mode == PICACG_MODE_FAVORITES -> Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(text = "还没有网络收藏", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = stringResource(R.string.picacg_favorites_empty_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "在详情页点「收藏 → 加入网络收藏」，这里就会列出来",
+                            text = stringResource(R.string.picacg_favorites_empty_message),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                vm.items.isEmpty() -> Centered { Text(text = "没有结果") }
+                vm.items.isEmpty() -> Centered {
+                    Text(text = stringResource(R.string.picacg_empty))
+                }
                 else -> LazyVerticalGrid(
                     columns = sourceGridCells(),
                     state = gridState,

@@ -1124,4 +1124,27 @@
     <string name="unified_favorites_sync_a11y">同步站内收藏</string>
     <string name="picacg_login_required_title">哔咔需要登录</string>
     <string name="picacg_login_required_message">哔咔不登录拿不到列表和详情，游客模式没有内容</string>
+    <string name="unified_favorites_load_failed">读取收藏失败</string>
+    <string name="unified_favorites_sync_none">没有可同步的收藏（未登录或站内为空）</string>
+    <string name="unified_favorites_sync_success">已同步 %1$d 本</string>
+    <string name="unified_favorites_sync_partial">已同步 %1$d 本（%2$s 失败）</string>
+    <string name="unified_favorites_sync_failed">同步失败：%1$s</string>
+    <string name="unified_favorites_removed">已取消收藏：%1$s</string>
+    <string name="unified_favorites_remove_local_failed">取消收藏失败：本地记录没删掉</string>
+    <string name="unified_favorites_remove_failed">取消收藏失败：%1$s</string>
+    <string name="unified_favorites_site_not_removed">站点没有把收藏取消掉</string>
+    <string name="unified_favorites_remove_dialog_title">取消收藏？</string>
+    <string name="unified_favorites_remove_confirm">取消收藏</string>
+    <string name="unified_favorites_remove_keep">留着</string>
+    <string name="unified_favorites_untitled">(无标题)</string>
+    <string name="unified_favorites_missing_token">缺少访问令牌，请重新同步或进站内收藏</string>
+    <string name="picacg_title_with_source">%1$s · %2$s</string>
+    <string name="picacg_title_with_middle">%1$s · %2$s · %3$s</string>
+    <string name="picacg_search_hint">搜标题或标签</string>
+    <string name="picacg_favorites_empty_title">还没有网络收藏</string>
+    <string name="picacg_favorites_empty_message">在详情页点「收藏 → 加入网络收藏」，这里就会列出来</string>
+    <string name="picacg_empty">没有结果</string>
+    <string name="picacg_period_today">今日</string>
+    <string name="picacg_period_week">本周</string>
+    <string name="picacg_period_month">本月</string>
 </resources>

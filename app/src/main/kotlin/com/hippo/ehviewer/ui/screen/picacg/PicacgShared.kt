@@ -7,7 +7,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import coil3.compose.AsyncImage
+import com.ehviewer.core.i18n.R
 import com.ehviewer.core.source.SourceImage
 
 /**
@@ -34,9 +36,12 @@ fun PicacgImage(
     }
 }
 
-/** 热门时段的中文名（站点只有 24 小时 / 7 天 / 30 天，没有全年）。 */
-fun picacgPeriodLabel(period: String): String = when (period) {
-    "week" -> "本周"
-    "month" -> "本月"
-    else -> "今日"
-}
+/** 热门时段的本地化短名（站点只有 24 小时 / 7 天 / 30 天，没有全年）。 */
+@Composable
+fun picacgPeriodLabel(period: String): String = stringResource(
+    when (period) {
+        "week" -> R.string.picacg_period_week
+        "month" -> R.string.picacg_period_month
+        else -> R.string.picacg_period_today
+    },
+)
