@@ -52,6 +52,14 @@ class DownloadStateLabelsTest {
         assertEquals(24, paused?.pages)
     }
 
+    @Test
+    fun `零页完成但页数已知时显示已暂停为零-y`() {
+        val paused = downloadPausedProgress(DownloadInfo.STATE_NONE, finished = 0, pages = 24)
+        assertEquals(0, paused?.finished)
+        assertEquals(24, paused?.pages)
+        assertTrue(downloadPausedProgress(DownloadInfo.STATE_NONE, finished = 0, pages = 0) == null)
+    }
+
     private fun downloadInfo(state: Int, legacy: Int, archiveStepFailed: Boolean): DownloadInfo {
         val gallery = GalleryEntity(
             gid = 1,

@@ -46,11 +46,16 @@ class JmSearchCodeTest {
         assertEquals(1363528L, JmSearchCode.albumIdForUnifiedSearch("1363528"))
         assertEquals(1363528L, JmSearchCode.albumIdForUnifiedSearch("JM1363528"))
         assertEquals(1363528L, JmSearchCode.albumIdForUnifiedSearch("jm 001363528"))
+        assertEquals(1363528L, JmSearchCode.albumIdForUnifiedSearch("0001363528"))
+        assertEquals(1363528L, JmSearchCode.albumIdForUnifiedSearch("jm0001363528"))
+        assertEquals(1363528L, JmSearchCode.albumIdForUnifiedSearch("0000000001363528"))
         // 年份、短数字、普通关键词、十位数字都不当编号（避免把正常关键词搜索带偏）
         assertNull(JmSearchCode.albumIdForUnifiedSearch("2026"))
         assertNull(JmSearchCode.albumIdForUnifiedSearch("1234"))
         assertNull(JmSearchCode.albumIdForUnifiedSearch("青梅"))
         assertNull(JmSearchCode.albumIdForUnifiedSearch("1234567890"))
+        assertNull(JmSearchCode.albumIdForUnifiedSearch("0001234567890"))
+        assertNull(JmSearchCode.albumIdForUnifiedSearch("00000"))
     }
 
     @Test

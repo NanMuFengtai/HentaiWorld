@@ -55,7 +55,10 @@ object JmSearchCode {
         EXPLICIT.matchEntire(t)?.let { m ->
             return m.groupValues[1].toLongOrNull()?.takeIf { it > 0 }
         }
-        if (t.length !in MIN_BARE_UNIFIED_DIGITS..MAX_UNIFIED_DIGITS || !t.all { it.isDigit() }) return null
-        return t.toLongOrNull()?.takeIf { it > 0 }
+        // 先吃掉前导零，再按有效数字 5～9 位判定：`0001363528` 是 1363528，不能因为总长 10 被拒。
+        val m = BARE.matchEntire(t) ?: return null
+        val digits = m.groupValues[1]
+        if (digits.length !in MIN_BARE_UNIFIED_DIGITS..MAX_UNIFIED_DIGITS) return null
+        return digits.toLongOrNull()?.takeIf { it > 0 }
     }
 }

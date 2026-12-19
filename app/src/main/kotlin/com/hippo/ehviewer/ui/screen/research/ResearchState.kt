@@ -104,3 +104,14 @@ fun shouldRetryFailedPage(
 
 /** 切回一个源时只有从没请求过才自动拉一页，已有状态（含失败）原样保留。 */
 fun shouldLoadOnSwitch(mappingExists: Boolean, loading: Boolean): Boolean = !mappingExists && !loading
+
+/**
+ * 「全部源」顶栏刷新时是否要重拉禁漫首屏：
+ * 首屏失败、从没请求过，或编号查专辑本身异常失败（关键词回退可能为空，但用户需要能重试编号）。
+ * 正常关键词搜索的空结果（attempted=true、firstError=null、albumLookupFailed=false）保持不动。
+ */
+fun shouldRetryJmOnAllRetry(
+    firstError: String?,
+    attempted: Boolean,
+    albumLookupFailed: Boolean,
+): Boolean = firstError != null || !attempted || albumLookupFailed

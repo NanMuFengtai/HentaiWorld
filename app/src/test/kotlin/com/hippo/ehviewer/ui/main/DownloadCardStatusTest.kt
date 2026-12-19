@@ -17,8 +17,15 @@ class DownloadCardStatusTest {
     private val none = DownloadInfo.STATE_NONE
 
     @Test
-    fun `一页没下时就是未启动`() {
-        assertNull(downloadPausedProgress(none, finished = 0, pages = 24))
+    fun `一页没下但已知页数时也算已暂停`() {
+        val paused = downloadPausedProgress(none, finished = 0, pages = 24)
+        assertEquals(0, paused?.finished)
+        assertEquals(24, paused?.pages)
+    }
+
+    @Test
+    fun `页数未知时才是未启动`() {
+        assertNull(downloadPausedProgress(none, finished = 0, pages = 0))
     }
 
     @Test

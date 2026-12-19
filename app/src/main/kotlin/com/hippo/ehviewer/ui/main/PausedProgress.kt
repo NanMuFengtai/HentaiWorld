@@ -16,8 +16,9 @@ data class PausedProgress(val finished: Int, val pages: Int)
  */
 fun downloadPausedProgress(state: Int, finished: Int, pages: Int): PausedProgress? = when {
     state != DownloadInfo.STATE_NONE -> null
-    finished <= 0 -> null
     pages <= 0 -> null
-    // 满页但还没结算（杀在最后一页之后）：照样是「停了下来」，显示 24/24 比「未启动」诚实
-    else -> PausedProgress(finished = finished, pages = pages)
+    // 已经知道这本有多少页（>0）时，0 页完成也可能是「断网重试循环中暂停」：
+    // 筛选计数本来就把 STATE_NONE 算作已暂停，卡片也显示「已暂停 · 0/y」才不会自相矛盾。
+    // 满页但还没结算（杀在最后一页之后）：照样是「停了下来」，显示 24/24 比「未启动」诚实。
+    else -> PausedProgress(finished = finished.coerceAtLeast(0), pages = pages)
 }

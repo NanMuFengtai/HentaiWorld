@@ -13,6 +13,7 @@ import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
 import com.hippo.ehviewer.hitomi.HitomiRepository
 import com.hippo.ehviewer.hitomi.hitomiErrorText
+import com.hippo.ehviewer.ui.screen.mergeSourceGalleryPage
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -94,7 +95,7 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
             try {
                 com.hippo.ehviewer.ui.main.sectionRequest(if (args.mode == HITOMI_MODE_POPULAR) "hitomi-popular" else "hitomi-home", next + 1)
                 val result = HitomiRepository.source().list(buildQuery(next))
-                items = if (next == 0) result.galleries else items + result.galleries
+                items = mergeSourceGalleryPage(items, result.galleries, reset = next == 0)
                 page = next
                 hasMore = result.hasMore
                 error = null

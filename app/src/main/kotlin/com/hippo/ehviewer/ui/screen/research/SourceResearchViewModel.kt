@@ -72,6 +72,14 @@ class JmSearchState {
     var timedOut by mutableStateOf(false)
         internal set
 
+    /**
+     * 首屏按编号查专辑时请求本身失败（网络/接口异常），不是「专辑不存在」。
+     * 回退关键词搜索可能为空且 firstError 为 null，顶栏重试要靠它重新尝试编号查询。
+     * 新一轮 reset 会清掉。
+     */
+    var albumLookupFailed by mutableStateOf(false)
+        internal set
+
     /** 「只看禁漫」视图自己的滚动位置。 */
     var scrollIndex by mutableIntStateOf(0)
     var scrollOffset by mutableIntStateOf(0)
@@ -300,6 +308,7 @@ class SourceResearchViewModel(
             jm.firstError = null
             jm.pageError = null
             jm.timedOut = false
+            jm.albumLookupFailed = false
         }
         val token = ++jm.requestId
         jm.attempted = true
@@ -308,7 +317,7 @@ class SourceResearchViewModel(
         jmJob = viewModelScope.launch {
             try {
                 if (reset) {
-                    resolveJmAlbumByCode()?.let { item ->
+                    resolveJmAlbumByCode(token)?.let { item ->
                         if (token != jm.requestId) return@launch
                         jm.items = listOf(item)
                         jm.page = 1
@@ -378,13 +387,14 @@ class SourceResearchViewModel(
      * 查不到（专辑不存在 / 接口失败）返回 null，由调用方回退普通关键词搜索——
      * 纯数字不一定是禁漫编号，不能因为查不到专辑就直接判「没找到」。
      */
-    private suspend fun resolveJmAlbumByCode(): JmApi.AlbumItem? {
+    private suspend fun resolveJmAlbumByCode(token: Int): JmApi.AlbumItem? {
         val albumId = JmSearchCode.albumIdForUnifiedSearch(query) ?: return null
         val album = try {
             withIOContext { JmApi.album(albumId) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            if (token == jm.requestId) jm.albumLookupFailed = true
             AppLog.w(TAG, "jm album $albumId lookup failed: ${e.message}")
             return null
         }
@@ -459,7 +469,7 @@ class SourceResearchViewModel(
         if (!jm.loading) {
             when {
                 jm.items.isNotEmpty() && jm.pageError != null -> retryFailedPageJm()
-                jm.firstError != null || !jm.attempted -> loadJm()
+                shouldRetryJmOnAllRetry(jm.firstError, jm.attempted, jm.albumLookupFailed) -> loadJm()
             }
         }
     }
