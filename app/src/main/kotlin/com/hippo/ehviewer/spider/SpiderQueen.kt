@@ -284,7 +284,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo, private val 
 
     /** 暂停收尾时直接读当前已完成页数，避免队列里的 onPageSuccess 还没送到就被丢弃。 */
     val finishedPages: Int
-        get() = mFinishedPages.load()
+        get() = if (downloadMode) mFinishedPages.load() else 0
 
     val error: String?
         get() = null

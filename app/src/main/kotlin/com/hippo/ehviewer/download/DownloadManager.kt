@@ -696,6 +696,12 @@ object DownloadManager : CoroutineScope {
         }
 
         // Update state
+        val bookTotal = SourceDownloaders.pageTotalOf(info.site, info.gidText ?: info.gid.toString())
+        val pagesAfter = pausedPageTotal(info.pages, bookTotal)
+        if (pagesAfter > 0 && info.pages != pagesAfter) {
+            info.pages = pagesAfter
+            persist { EhDB.updateGalleryPageCount(info.site, info.gid, pagesAfter) }
+        }
         info.finished = pausedFinishedPages(info.finished, observedFinished)
         info.state = DownloadInfo.STATE_NONE
         info.archiving = false

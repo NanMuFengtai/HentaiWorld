@@ -38,6 +38,13 @@ class DownloadStateLabelsTest {
     }
 
     @Test
+    fun `暂停收尾用整本页数对齐多话本分母`() {
+        assertEquals(20, pausedPageTotal(currentPages = 12, bookTotal = 20))
+        assertEquals(20, pausedPageTotal(currentPages = 20, bookTotal = 20))
+        assertEquals(20, pausedPageTotal(currentPages = 20, bookTotal = 0))
+    }
+
+    @Test
     fun `暂停后合并的已完成页数直接驱动卡片进度`() {
         val finished = pausedFinishedPages(current = 0, observed = 18)
         val paused = downloadPausedProgress(DownloadInfo.STATE_NONE, finished, pages = 24)
