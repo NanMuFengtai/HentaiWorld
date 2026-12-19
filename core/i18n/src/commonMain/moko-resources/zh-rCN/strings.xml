@@ -568,7 +568,7 @@
     <string name="pick_new_download_location">选择新路径</string>
     <string name="dont_show_again">不再显示</string>
     <string name="open_settings">打开设置</string>
-    <string name="app_link_not_verified_message">对于 Android 12 及更新的版本，您需要手动添加链接到已验证链接才能在 EhViewer 中打开 E-Hentai 链接。</string>
+    <string name="app_link_not_verified_message">对于 Android 12 及更新的版本，您需要手动添加链接到已验证链接才能在 HentaiWorld 中打开 E-Hentai 链接。</string>
     <string name="app_link_not_verified_title">应用链接未验证</string>
     <string name="open_by_default">默认打开</string>
     <string name="settings_privacy_require_unlock">需要解锁</string>
@@ -742,7 +742,6 @@
     <string name="nhentai_date_empty">这段时间没有找到本子，换个范围试试</string>
     <string name="nhentai_read">开始阅读</string>
     <string name="nhentai_pages">%1$d 页</string>
-    <string name="nhentai_favorites">%1$d 收藏</string>
     <string name="nhentai_load_failed">加载失败：%1$s</string>
     <string name="nhentai_empty">没有结果</string>
     <string name="jm_site">禁漫</string>
@@ -762,8 +761,8 @@
     <string name="jm_history_empty">还没有阅读记录</string>
     <string name="jm_not_started">未开始</string>
     <string name="jm_cancel">取消</string>
-    <string name="jm_comment_empty">還沒有評論</string>
-    <string name="jm_comments">評論</string>
+    <string name="jm_comment_empty">还没有评论</string>
+    <string name="jm_comments">评论</string>
     <string name="jm_logout">登出</string>
     <string name="jm_login">登入</string>
     <string name="jm_favorites">收藏</string>
@@ -836,7 +835,7 @@
     <string name="logs_clear_summary">删除应用内的日志文件</string>
     <string name="logs_clear_confirm">删除应用内所有日志文件？已经同步到你文件夹里的那份不会被删。</string>
     <string name="logs_cleared">日志已清空</string>
-    <string name="logs_hint">闪退时日志会自动写进你选的文件夹。应用自己退出后，去那个文件夹把最新的 很太之家-*.log 或 crash-*.log 发过来就行。</string>
+    <string name="logs_hint">日志会自动写进你选的文件夹，闪退时也会存一份崩溃报告。应用自己退出后，去那个文件夹把最新的 hentaiworld-*.log 或 crash-*.log 发过来就行。</string>
 
     <string name="export_conflict_title">同名文件处理</string>
     <string name="export_conflict_skip">跳过</string>
@@ -1093,4 +1092,21 @@
     <string name="reader_gesture_zone_left">左侧</string>
     <string name="reader_gesture_zone_center">中间</string>
     <string name="reader_gesture_zone_right">右侧</string>
+    <string name="app_name" translatable="false">HentaiWorld</string>
+    <string name="site_e" translatable="false">e-hentai</string>
+    <string name="site_ex" translatable="false">exhentai</string>
+    <string name="doujinshi" translatable="false">DOUJINSHI</string>
+    <string name="manga" translatable="false">MANGA</string>
+    <string name="artist_cg" translatable="false">ARTIST CG</string>
+    <string name="game_cg" translatable="false">GAME CG</string>
+    <string name="western" translatable="false">WESTERN</string>
+    <string name="non_h" translatable="false">NON-H</string>
+    <string name="image_set" translatable="false">IMAGE SET</string>
+    <string name="cosplay" translatable="false">COSPLAY</string>
+    <string name="asian_porn" translatable="false">ASIAN PORN</string>
+    <string name="misc" translatable="false">MISC</string>
+    <string name="search_sp_suffix" />
+    <string name="rating_none" translatable="false">(´_ゝ`)</string>
+    <string name="settings_about_declaration" translatable="false">EhViewer</string>
+    <string name="settings_about_author_summary" translatable="false">&lt;del&gt;Hippo &amp;lt;ehviewersu$gmail.com&amp;gt;&lt;/del&gt;&lt;br&gt;&lt;del&gt;NekoInverter&lt;/del&gt;&lt;br&gt;&lt;del&gt;飛鳥澪&lt;/del&gt;&lt;br&gt;Foolbar</string>
 </resources>

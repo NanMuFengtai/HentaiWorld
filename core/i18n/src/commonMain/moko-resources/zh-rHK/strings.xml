@@ -24,23 +24,23 @@
     <string name="favourite">收藏</string>
     <string name="history">歷史</string>
     <string name="downloads">下載</string>
-    <string name="settings">設置</string>
+    <string name="settings">設定</string>
 
     <string name="username">用户名</string>
     <string name="password">密碼</string>
 
-    <string name="sign_in">登錄</string>
+    <string name="sign_in">登入</string>
     <string name="register">註冊</string>
-    <string name="sign_in_via_webview">通過網頁登錄</string>
+    <string name="sign_in_via_webview">通過網頁登入</string>
     <string name="sign_in_via_cookies">透過 Cookies 登入</string>
-    <string name="sign_in_first">請先登錄</string>
+    <string name="sign_in_first">請先登入</string>
 
     <string name="text_is_empty">文本為空</string>
     <string name="waring">警告</string>
 
-    <string name="invalid_download_location">似乎下載路徑不可用。請到重新設置下載路徑。</string>
+    <string name="invalid_download_location">似乎下載路徑不可用。請到重新設定下載路徑。</string>
 
-    <string name="clipboard_gallery_url_snack_message">剪切板裏有畫廊鏈接</string>
+    <string name="clipboard_gallery_url_snack_message">剪切板裏有畫廊連結</string>
     <string name="clipboard_gallery_url_snack_action">查看</string>
 
     <string name="error_timeout">超時</string>
@@ -49,13 +49,13 @@
     <string name="error_socket">網絡錯誤</string>
     <string name="error_unknown">奇怪的錯誤</string>
     <string name="error_cant_find_activity">找不到相應的應用</string>
-    <string name="error_cannot_parse_the_url">無法解析鏈接</string>
+    <string name="error_cannot_parse_the_url">無法解析連結</string>
     <string name="error_decoding_failed">解碼失敗</string>
     <string name="error_reading_failed">讀取失敗</string>
     <string name="error_out_of_range">越界</string>
     <string name="error_parse_error">解析失敗</string>
     <string name="error_509">509</string>
-    <string name="error_invalid_url">無效鏈接</string>
+    <string name="error_invalid_url">無效連結</string>
     <string name="error_get_ptoken_error">獲取 pToken 錯誤</string>
     <string name="error_cant_save_image">無法保存圖片</string>
     <string name="error_invalid_number">非法數字</string>
@@ -63,8 +63,8 @@
     <string name="app_waring">本應用中內容來自互聯網，部分內容可能對您的生理及心理造成難以恢復的傷害。本應用作者不會對由本應用造成的任何後果負責。\n\n未成年人應在監護人指導下使用本應用。</string>
     <string name="error_username_cannot_empty">用户名不可為空</string>
     <string name="error_password_cannot_empty">密碼不可為空</string>
-    <string name="guest_mode">跳過登錄</string>
-    <string name="sign_in_failed">登錄失敗</string>
+    <string name="guest_mode">跳過登入</string>
+    <string name="sign_in_failed">登入失敗</string>
     <string name="sign_in_failed_tip">若持續出錯，請嘗試“%s”。</string>
     <string name="get_it">知道了</string>
 
@@ -73,7 +73,7 @@
     <string name="gallery_list_search_bar_hint_e_hentai">搜索 E-Hentai</string>
     <string name="gallery_list_search_bar_open_gallery">打開畫廊</string>
     <string name="gallery_list_empty_hit">什麼都沒有找到</string>
-    <string name="gallery_list_empty_hit_subscription">請至 設置->EH->我的標籤 訂閲標籤</string>
+    <string name="gallery_list_empty_hit_subscription">請至 設定->EH->我的標籤 訂閲標籤</string>
 
     <string name="keyword_search">關鍵字搜索</string>
     <string name="image_search">圖片搜索</string>
@@ -167,11 +167,11 @@
     <string name="rating0">…</string>
 
     <!-- Gallery Info -->
-    <string name="gallery_info">畫廊信息</string>
+    <string name="gallery_info">畫廊資訊</string>
     <string name="copied_to_clipboard">已複製到剪切板</string>
     <string name="key_gid">Gid</string>
     <string name="key_token">Token</string>
-    <string name="key_url">鏈接</string>
+    <string name="key_url">連結</string>
     <string name="key_title">標題</string>
     <string name="key_title_jpn">日文標題</string>
     <string name="key_thumb">縮略圖</string>
@@ -208,7 +208,7 @@
     <string name="cancel_vote_down_successfully">已不再欽定為垃圾評論</string>
     <string name="vote_failed">投票失敗</string>
     <string name="check_vote_status">查看投票情況</string>
-    <string name="click_more_comments">點擊加載更多評論</string>
+    <string name="click_more_comments">點擊載入更多評論</string>
     <string name="last_edited">上次修改時間：%s</string>
 
     <!-- Gallery Previews -->
@@ -242,15 +242,15 @@
     <string name="download_remove_dialog_title">移除下載項</string>
     <string name="download_remove_dialog_message">從下載列表移除 %s ？</string>
     <string name="download_remove_dialog_message_2">從下載列表移除 %d 項？</string>
-    <string name="download_remove_dialog_check_text">刪除圖片文件</string>
+    <string name="download_remove_dialog_check_text">刪除圖片檔案</string>
     <string name="stat_download_action_stop_all">全部停止</string>
     <string name="default_download_label_name">默認</string>
     <string name="download_move_dialog_title">移動</string>
     <string name="download_labels">下載標籤</string>
     <string name="download_start_all">全部開始</string>
     <string name="download_stop_all">全部停止</string>
-    <string name="download_reset_reading_progress">重置阅读进度</string>
-    <string name="reset_reading_progress_message">重置所有已下载画廊的阅读进度？</string>
+    <string name="download_reset_reading_progress">重置閱讀進度</string>
+    <string name="reset_reading_progress_message">重置所有已下載畫廊的閱讀進度？</string>
     <string name="download_service_label">EhViewer 下載服務</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s，剩餘 %2$s</string>
@@ -286,8 +286,8 @@
     <!-- Set Security -->
 
     <!-- UConfig Activity -->
-    <string name="u_config">EHentai 設置</string>
-    <string name="apply_tip">點擊右上角的對勾來保存設置</string>
+    <string name="u_config">EHentai 設定</string>
+    <string name="apply_tip">點擊右上角的對勾來保存設定</string>
 
     <!-- My Tags Activity -->
     <string name="my_tags">我的標籤</string>
@@ -300,11 +300,11 @@
 
     <!-- Settings -->
     <string name="settings_eh">EH</string>
-    <string name="settings_eh_sign_out">退出登錄</string>
-    <string name="settings_eh_identity_cookies_signed">身份 Cookie 可用於登錄該賬號。&lt;br&gt;&lt;b&gt;注意數據安全&lt;/b&gt;</string>
-    <string name="settings_eh_identity_cookies_guest">未登錄</string>
-    <string name="settings_u_config">EHentai 設置</string>
-    <string name="settings_u_config_summary">EHentai 網站上的設置</string>
+    <string name="settings_eh_sign_out">退出登入</string>
+    <string name="settings_eh_identity_cookies_signed">身份 Cookie 可用於登入該帳號。&lt;br&gt;&lt;b&gt;注意數據安全&lt;/b&gt;</string>
+    <string name="settings_eh_identity_cookies_guest">未登入</string>
+    <string name="settings_u_config">EHentai 設定</string>
+    <string name="settings_u_config_summary">EHentai 網站上的設定</string>
     <string name="settings_my_tags">我的標籤</string>
     <string name="settings_my_tags_summary">EHentai 網站上的我的標籤</string>
     <string name="settings_eh_gallery_site">畫廊站點</string>
@@ -317,13 +317,13 @@
     <string name="settings_eh_detail_size_short">短</string>
     <string name="settings_eh_thumb_columns">縮略圖列數</string>
     <string name="settings_eh_show_jpn_title">顯示日文標題</string>
-    <string name="settings_eh_show_jpn_title_summary">需同時在 EHentai 網站設置中啟用 Japanese Title</string>
+    <string name="settings_eh_show_jpn_title_summary">需同時在 EHentai 網站設定中啟用 Japanese Title</string>
     <string name="settings_eh_show_gallery_pages">顯示畫廊頁數</string>
     <string name="settings_eh_show_gallery_pages_summary">在畫廊列表中顯示頁數</string>
     <string name="settings_eh_show_reading_progress">顯示閱讀進度</string>
     <string name="settings_eh_show_reading_progress_summary">在畫廊列表中顯示閱讀進度</string>
     <string name="settings_eh_show_tag_translations">顯示標籤翻譯</string>
-    <string name="settings_eh_show_tag_translations_summary">顯示翻譯後的標籤而非原始文字（需花費時間來下載數據文件）</string>
+    <string name="settings_eh_show_tag_translations_summary">顯示翻譯後的標籤而非原始文字（需花費時間來下載數據檔案）</string>
     <string name="settings_eh_tag_translations_source">補充翻譯（由 EhTagTranslation 提供）</string>
     <string name="settings_eh_tag_translations_source_url">https://github.com/EhTagTranslation/Editor/wiki</string>
     <string name="settings_eh_filter">屏蔽畫廊</string>
@@ -349,13 +349,13 @@
     <string name="settings_download_restore_failed">恢復失敗</string>
     <string name="settings_download_restore_successfully">成功恢復 %d 項</string>
     <string name="settings_download_clean_redundancy">清理下載宂餘</string>
-    <string name="settings_download_clean_redundancy_summary">清理下載目錄中不在下載列表裏的圖片文件</string>
+    <string name="settings_download_clean_redundancy_summary">清理下載目錄中不在下載列表裏的圖片檔案</string>
     <string name="settings_download_clean_redundancy_no_redundancy">未發現宂餘</string>
     <string name="settings_download_clean_redundancy_done">完成宂餘清理，共清理 %d 項</string>
 
     <string name="settings_advanced">高級</string>
     <string name="settings_advanced_save_parse_error_body">解析失敗時保存頁面內容</string>
-    <string name="settings_advanced_save_parse_error_body_summary">頁面內容可能含有隱私敏感信息</string>
+    <string name="settings_advanced_save_parse_error_body_summary">頁面內容可能含有隱私敏感資訊</string>
     <string name="settings_advanced_save_crash_log">應用崩潰時保存錯誤日誌</string>
     <string name="settings_advanced_save_crash_log_summary">錯誤日誌可以幫助開發者修正問題</string>
     <string name="settings_advanced_dump_logcat">導出日誌</string>
@@ -385,7 +385,7 @@
 
     <string name="please_wait">請稍候</string>
 
-    <string name="cant_read_the_file">無法讀取文件</string>
+    <string name="cant_read_the_file">無法讀取檔案</string>
 
     <string name="app_language_system">系統語言（默認）</string>
 
@@ -819,4 +819,338 @@
     <string name="reader_gesture_zone_left">左側</string>
     <string name="reader_gesture_zone_center">中間</string>
     <string name="reader_gesture_zone_right">右側</string>
+    <string name="app_name" translatable="false">HentaiWorld</string>
+    <string name="site_e" translatable="false">e-hentai</string>
+    <string name="site_ex" translatable="false">exhentai</string>
+    <string name="doujinshi" translatable="false">DOUJINSHI</string>
+    <string name="manga" translatable="false">MANGA</string>
+    <string name="artist_cg" translatable="false">ARTIST CG</string>
+    <string name="game_cg" translatable="false">GAME CG</string>
+    <string name="western" translatable="false">WESTERN</string>
+    <string name="non_h" translatable="false">NON-H</string>
+    <string name="image_set" translatable="false">IMAGE SET</string>
+    <string name="cosplay" translatable="false">COSPLAY</string>
+    <string name="asian_porn" translatable="false">ASIAN PORN</string>
+    <string name="misc" translatable="false">MISC</string>
+    <string name="all_favourites">全部收藏</string>
+    <string name="error_ip_banned">IP 被封禁</string>
+    <string name="app_waring_2">繼續使用即代表您同意上述條款。</string>
+    <string name="cloudflare_bypass_failed">未能繞過 Cloudflare 驗證</string>
+    <string name="search_sp_err1">頁數最大值至少為 10</string>
+    <string name="search_sp_err2">頁數範圍過窄</string>
+    <string name="search_sp_suffix" />
+    <string name="translate_tag_for_tagger">使用翻譯標籤</string>
+    <string name="save_progress">保存進度</string>
+    <string name="delete_quick_search">刪除快速搜尋“%s”？</string>
+    <string name="any">不限</string>
+    <string name="view_original">查看原圖</string>
+    <string name="clear_image_cache">清除圖片緩存</string>
+    <string name="clear_image_cache_confirm">清除該畫廊的所有圖片緩存？</string>
+    <string name="image_cache_cleared">已清除圖片緩存</string>
+    <string name="newer_version_available">此畫廊有新版本可用。</string>
+    <string name="newer_version_title">%1$s, 添加於 %2$s</string>
+    <string name="rating_none" translatable="false">(´_ゝ`)</string>
+    <string name="block_commenter">屏蔽評論者</string>
+    <string name="filter_the_commenter">屏蔽評論者“%s”？</string>
+    <string name="format_bold"><b>粗體</b></string>
+    <string name="format_italic"><i>斜體</i></string>
+    <string name="format_underline"><u>底線</u></string>
+    <string name="format_strikethrough"><strike>刪除線</strike></string>
+    <string name="format_url">連結</string>
+    <string name="format_plain">純文字</string>
+    <string name="download_state_archive_failed">CBZ 壓縮失敗</string>
+    <string name="stat_download_done_line_archive_failed">CBZ 壓縮失敗：%s</string>
+    <string name="select_grouping_mode">選擇分組依據</string>
+    <string name="select_grouping_mode_custom">自定義標籤</string>
+    <string name="select_grouping_mode_artist">作者</string>
+    <string name="unknown_artists">未知</string>
+    <string name="delete_label">刪除標籤“%s”？</string>
+    <string name="filter_commenter">評論者</string>
+    <string name="filter_comment">評論</string>
+    <string name="settings_eh_clear_igneous">清除 igneous</string>
+    <string name="settings_eh_show_vote_status">顯示標籤投票狀態</string>
+    <string name="settings_eh_show_gallery_comments">顯示畫廊評論</string>
+    <string name="settings_eh_show_gallery_comments_summary">在畫廊詳情頁中顯示評論</string>
+    <string name="settings_eh_show_gallery_comment_threshold">評論分數閾值</string>
+    <string name="settings_eh_show_gallery_comment_threshold_summary">隱藏低於或等於此分數的評論（-101 禁用）</string>
+    <string name="settings_read_reverse_volume">反轉音量鍵</string>
+    <string name="settings_block_extraneous_ads">[實驗性] 屏蔽外部廣告</string>
+    <string name="settings_ads_placeholder">[可選] 選擇替換外部廣告的圖片</string>
+    <string name="settings_storage">存儲</string>
+    <string name="storage_total_summary">%1$d 個檔案</string>
+    <string name="storage_note">數字來自 App 自己的目錄，和 du 讀到的是同一批字節；清緩存只刪能重建的東西。</string>
+    <string name="storage_saf_note">下載目錄在外部存儲（SAF）上，這裏不統計它的大小。</string>
+    <string name="storage_thumbnails">封面縮略圖緩存</string>
+    <string name="storage_thumbnails_summary">清了只是下次滾動時封面載入慢一點</string>
+    <string name="storage_reader_cache">閱讀器圖片緩存</string>
+    <string name="storage_reader_cache_summary">閱讀時緩存的頁面，清掉後打開會重新從源載入</string>
+    <string name="storage_confirm_reader_cache">緩存的頁面會被刪掉，再次打開時從源重新載入。</string>
+    <string name="storage_download_images">已下載圖片</string>
+    <string name="storage_download_images_summary">就是書本身，刪了可以重新下載</string>
+    <string name="storage_download_archives">CBZ 壓縮包</string>
+    <string name="storage_download_archives_summary">導出的壓縮包，每話一個包</string>
+    <string name="storage_database">資料庫</string>
+    <string name="storage_database_summary">收藏、歷史、下載記錄和同步狀態，不可清理</string>
+    <string name="storage_sync_log">同步日誌</string>
+    <string name="storage_sync_log_summary">可能含還沒推上去的操作，不可清理</string>
+    <string name="storage_app_log">日誌</string>
+    <string name="storage_app_log_summary">只用於排查問題，清理不影響同步歷史</string>
+    <string name="storage_temp">臨時檔案</string>
+    <string name="storage_temp_summary">導出、更新包和可以隨時重建的緩存</string>
+    <string name="storage_other">其他</string>
+    <string name="storage_other_summary">標籤翻譯和其他小檔案</string>
+    <string name="storage_clean">清理</string>
+    <string name="storage_clean_done">已清理 %1$s</string>
+    <string name="storage_confirm_title">清理%1$s？</string>
+    <string name="storage_confirm_download">會把這本從設備上刪掉，之後可以重新下載。</string>
+    <string name="storage_confirm_thumbnails">封面會在下次滾動時重新下載。</string>
+    <string name="storage_confirm_logs">日誌檔案會被刪掉，同步歷史不受影響。</string>
+    <string name="storage_confirm_temp">臨時檔案會被刪掉，需要時會重新生成。</string>
+    <string name="settings_download_download_delay">下載延時</string>
+    <string name="settings_download_download_delay_summary">每次下載延時 %s 毫秒</string>
+    <string name="settings_download_timeout_speed">最低下載速度（KB/s）</string>
+    <string name="settings_download_save_as_cbz">保存為 CBZ 壓縮包</string>
+    <string name="settings_download_archive_metadata">壓縮包元數據</string>
+    <string name="settings_download_archive_metadata_summary">下載壓縮包時生成 ComicInfo.xml</string>
+    <string name="settings_download_reload_metadata">重新載入元數據</string>
+    <string name="settings_download_reload_metadata_summary">為標籤可能發生變動的下載項更新 ComicInfo.xml</string>
+    <string name="settings_download_reload_metadata_successfully">成功載入 %d 項</string>
+    <string name="settings_download_reload_metadata_failed">載入元數據失敗: %s</string>
+    <string name="settings_accounts">帳號</string>
+    <string name="settings_advanced_enable_quic">QUIC 支援</string>
+    <string name="settings_advanced_hardware_bitmap_threshold">硬件位圖（性能更好）閾值</string>
+    <string name="settings_advanced_hardware_bitmap_threshold_summary">若長圖無法載入請嘗試減小此項</string>
+    <string name="settings_advanced_backup_favorite">備份收藏列表</string>
+    <string name="settings_advanced_backup_favorite_summary">備份雲端收藏列表到本地</string>
+    <string name="settings_advanced_backup_favorite_start">正在備份收藏列表 %s</string>
+    <string name="settings_advanced_backup_favorite_nothing">沒有可以備份的收藏列表</string>
+    <string name="settings_advanced_backup_favorite_success">備份收藏列表成功</string>
+    <string name="settings_advanced_backup_favorite_failed">備份收藏列表失敗</string>
+    <string name="settings_about_declaration" translatable="false">EhViewer</string>
+    <string name="settings_about_author_summary" translatable="false">&lt;del&gt;Hippo &amp;lt;ehviewersu$gmail.com&amp;gt;&lt;/del&gt;&lt;br&gt;&lt;del&gt;NekoInverter&lt;/del&gt;&lt;br&gt;&lt;del&gt;飛鳥澪&lt;/del&gt;&lt;br&gt;Foolbar</string>
+    <string name="settings_about_commit_time">於 %s 提交</string>
+    <string name="license">許可證</string>
+    <string name="settings_restart">重啟以應用更改？</string>
+    <string name="default_favorites_warning">啟用此項將無法添加收藏備註</string>
+    <string name="favorite_note">收藏備註</string>
+    <string name="archive_free">免費</string>
+    <string name="archive_original">原始</string>
+    <string name="archive_resample">重採樣</string>
+    <string name="current_funds">當前資金：</string>
+    <string name="insufficient_funds">餘額不足</string>
+    <string name="insufficient_gp">沒有足夠的 GP 來下載原圖</string>
+    <string name="image_limits">圖片配額</string>
+    <string name="image_limits_summary">已用：</string>
+    <string name="image_limits_normal">未受限制</string>
+    <string name="image_limits_restricted">圖片分辨率限制為 1280x</string>
+    <string name="reset_cost">花費 %d GP 重置</string>
+    <string name="reset">重置</string>
+    <string name="clear_search_history">清除設備上的搜尋記錄</string>
+    <string name="clear_search_history_summary">移除您在此設備上執行過的搜尋查詢的記錄</string>
+    <string name="clear_search_history_confirm">要清除搜尋記錄嗎？</string>
+    <string name="search_history_cleared">已清除搜尋記錄</string>
+    <string name="download_service">下載服務</string>
+    <string name="sort_by">排序依據</string>
+    <string name="added_time_desc">添加時間（降序）</string>
+    <string name="added_time_asc">添加時間（升序）</string>
+    <string name="uploaded_time_desc">上傳時間（降序）</string>
+    <string name="uploaded_time_asc">上傳時間（升序）</string>
+    <string name="title_asc">標題（升序）</string>
+    <string name="title_desc">標題（降序）</string>
+    <string name="page_count_asc">頁數（升序）</string>
+    <string name="page_count_desc">頁數（降序）</string>
+    <string name="group_by_download_label">按下載標籤分組</string>
+    <string name="download_filter">過濾</string>
+    <string name="download_start_all_reversed">全部開始（倒序）</string>
+    <string name="no_browser_installed">請安裝一個瀏覽器。</string>
+    <string name="toplist_alltime">從始至終</string>
+    <string name="toplist_pastyear">過去一年</string>
+    <string name="toplist_pastmonth">過去一個月</string>
+    <string name="toplist_yesterday">昨日</string>
+    <string name="toplist">排行</string>
+    <string name="tag_vote_down">不，這不是</string>
+    <string name="tag_vote_up">是的，這很正確</string>
+    <string name="tag_vote_withdraw">撤回投票</string>
+    <string name="tag_vote_successfully">投票成功</string>
+    <string name="delete_search_history">從搜尋記錄中刪除“%s”？</string>
+    <string name="action_add_tag">添加標籤</string>
+    <string name="action_add_tag_tip">添加新標籤</string>
+    <string name="comment_user_uploader">%s （上傳者）</string>
+    <string name="no_network">無網絡</string>
+    <string name="settings_eh_metered_network_warning">流量計費網絡警告</string>
+    <string name="metered_network_warning">正在使用流量計費網絡</string>
+    <string name="settings_eh_request_news">定時請求新聞頁面</string>
+    <string name="settings_eh_hide_hv_events">隱藏 HV 事件通知</string>
+    <string name="copy_trans">複製翻譯</string>
+    <string name="default_download_dir_not_empty">默認下載目錄非空！</string>
+    <string name="reset_download_location">恢復默認路徑</string>
+    <string name="pick_new_download_location">選擇新路徑</string>
+    <string name="dont_show_again">不再顯示</string>
+    <string name="open_settings">打開設定</string>
+    <string name="app_link_not_verified_message">對於 Android 12 及更新的版本，您需要手動添加連結到已驗證連結才能在 HentaiWorld 中打開 E-Hentai 連結。</string>
+    <string name="app_link_not_verified_title">應用連結未驗證</string>
+    <string name="open_by_default">默認打開</string>
+    <string name="backup_before_update">更新前備份數據</string>
+    <string name="use_ci_update_channel">使用 CI 快照更新</string>
+    <string name="ci_snapshot_download_hint">將在瀏覽器中打開 GitHub Actions 下載此快照，需要登入 GitHub。請解壓下載的 Artifact 後安裝 APK。</string>
+    <string name="settings_privacy_require_unlock">需要解鎖</string>
+    <string name="settings_privacy_require_unlock_delay">鎖定延遲</string>
+    <string name="settings_privacy_require_unlock_delay_summary">離開應用並在 %s 分鐘內返回時不需要解鎖</string>
+    <string name="settings_privacy_require_unlock_delay_summary_immediately">無論何時回到應用均要求解鎖</string>
+    <string name="filter_label">屏蔽項類型</string>
+    <string name="archive_passwd">壓縮包密碼</string>
+    <string name="archive_need_passwd">壓縮包需要密碼</string>
+    <string name="passwd_wrong">密碼錯誤</string>
+    <string name="passwd_cannot_be_empty">密碼不能為空</string>
+    <string name="list_tile_thumb_size">詳情模式下縮略圖大小</string>
+    <string name="account_name">帳號</string>
+    <string name="preload_thumb_aggressively">激進地預載縮略圖</string>
+    <string name="animate_items">列表項目動畫</string>
+    <string name="animate_items_summary">如遇崩潰/掉幀請嘗試禁用此項</string>
+    <string name="desktop_site">桌面版網站</string>
+    <string name="desktop_site_summary">更高的默認圖片分辨率\n如未能繞過 Cloudflare 驗證請嘗試禁用此項</string>
+    <string name="auto_updates">自動檢查更新</string>
+    <string name="update_frequency_never">從不</string>
+    <string name="update_frequency_daily">每天</string>
+    <string name="update_frequency_3days">每三天</string>
+    <string name="update_frequency_weekly">每週</string>
+    <string name="update_frequency_biweekly">每兩週</string>
+    <string name="update_frequency_monthly">每月</string>
+    <string name="update_failed">更新失敗：%s</string>
+    <string name="new_version_available">有新版本！</string>
+    <string name="already_latest_version">已是最新版本</string>
+    <string name="permission_denied">權限被拒</string>
+    <string name="download_gallery_first">請先下載畫廊！</string>
+    <string name="export_as_archive">導出為歸檔檔案</string>
+    <string name="export_as_archive_success">導出成功</string>
+    <string name="export_as_archive_failed">導出失敗</string>
+    <string name="pref_crop_borders">裁剪邊緣</string>
+    <string name="pref_reader_preview_first">先顯示預覽圖</string>
+    <string name="pref_reader_preview_first_summary">先用低清預覽圖墊着，原圖下載完成後自動替換。E 站和 nhentai 都生效。</string>
+    <string name="pref_reader_fast_mode">極速模式</string>
+    <string name="pref_reader_fast_mode_summary">當前頁同時向 H@H 和原圖源請求，哪個先下完用哪個。慢節點上更快，代價是多花一點流量。</string>
+    <string name="pref_reader_auto_next_chapter">讀完自動進入下一話</string>
+    <string name="pref_reader_auto_next_chapter_summary">多話本停在最後一屏時，等兩秒自動載入下一話第 1 頁；中途碰一下螢幕就不跳。</string>
+    <string name="pref_show_reader_seekbar">顯示跳頁拖動條</string>
+    <string name="pref_double_tap_to_zoom">雙擊縮放</string>
+    <string name="action_copy">複製</string>
+    <string name="wide_color_gamut">使用Display P3色彩空間</string>
+    <string name="settings_eh_request_news_timepicker">設定請求新聞頁面的時間</string>
+    <string name="dark_theme_off">總是關閉</string>
+    <string name="dark_theme_on">總是開啟</string>
+    <string name="blocked_image">已屏蔽的圖片</string>
+    <string name="show_blocked_image">顯示已屏蔽的圖片</string>
+    <string name="source_eh">E-Hentai</string>
+    <string name="source_nhentai">nhentai</string>
+    <string name="source_switch">切換內容源</string>
+    <string name="nhentai_home">首頁</string>
+    <string name="nhentai_popular">熱門</string>
+    <string name="nhentai_tags">標籤</string>
+    <string name="nhentai_search">搜尋</string>
+    <string name="nhentai_search_hint">關鍵詞或標籤</string>
+    <string name="nhentai_date_filter">時間篩選</string>
+    <string name="nhentai_date_filter_hint">只顯示這段時間內上傳的本子。和標籤一起用可以進一步收窄，比如「兔子 + 最近 90 天」。</string>
+    <string name="nhentai_date_recent_days">%1$d 天</string>
+    <string name="nhentai_date_clear">清除</string>
+    <string name="nhentai_date_empty">這段時間沒有找到本子，換個範圍試試</string>
+    <string name="nhentai_read">開始閱讀</string>
+    <string name="nhentai_pages">%1$d 頁</string>
+    <string name="nhentai_favorites">收藏</string>
+    <string name="nhentai_load_failed">載入失敗：%1$s</string>
+    <string name="nhentai_empty">沒有結果</string>
+    <string name="jm_site">禁漫</string>
+    <string name="hitomi_site">hitomi</string>
+    <string name="hitomi_popular">熱門</string>
+    <string name="jm_search_hint">搜尋禁漫</string>
+    <string name="jm_empty">沒有內容</string>
+    <string name="jm_load_failed">載入失敗：%1$s</string>
+    <string name="jm_pages">%1$d 頁</string>
+    <string name="jm_chapter_count">共 %1$d 話</string>
+    <string name="jm_clear_history">清空歷史</string>
+    <string name="jm_clear_history_confirm">清空全部禁漫閱讀歷史？</string>
+    <string name="jm_clear">清空</string>
+    <string name="jm_history_empty">還沒有閱讀記錄</string>
+    <string name="jm_not_started">未開始</string>
+    <string name="jm_cancel">取消</string>
+    <string name="jm_comment_empty">還沒有評論</string>
+    <string name="jm_comments">評論</string>
+    <string name="jm_logout">登出</string>
+    <string name="jm_login">登入</string>
+    <string name="jm_favorites">收藏</string>
+    <string name="nhentai_all_tags">全部標籤</string>
+    <string name="nhentai_preview">預覽</string>
+    <string name="nhentai_uploaded">上傳於 %1$s</string>
+    <string name="nhentai_info_parody">原作</string>
+    <string name="nhentai_info_character">角色</string>
+    <string name="nhentai_info_group">社團</string>
+    <string name="nhentai_info_artist">作者</string>
+    <string name="nhentai_info_language">語言</string>
+    <string name="nhentai_info_category">分類</string>
+    <string name="settings_nhentai_account">nhentai 帳號</string>
+    <string name="settings_picacg_account">嗶咔帳號</string>
+    <string name="picacg_site">最新</string>
+    <string name="picacg_popular">熱門</string>
+    <string name="picacg_category">分類</string>
+    <string name="picacg_favorites">收藏</string>
+    <string name="nhentai_login">登入</string>
+    <string name="nhentai_logout">登出</string>
+    <string name="nhentai_favorite">收藏</string>
+    <string name="nhentai_favorited">已收藏</string>
+    <string name="nhentai_login_hint">登入後可收藏、查看收藏列表</string>
+    <string name="nhentai_login_success">已登入：%1$s</string>
+    <string name="nhentai_token_title">手動填入 token</string>
+    <string name="nhentai_token_hint">粘貼 access_token，或整段 Cookie</string>
+    <string name="nhentai_token_invalid">token 無效或已過期</string>
+    <string name="nhentai_history_search_hint">搜尋歷史標題</string>
+    <string name="nhentai_history_empty">還沒有瀏覽記錄</string>
+    <string name="nhentai_clear_history">清空歷史</string>
+    <string name="nhentai_clear_history_confirm">刪除全部 nhentai 瀏覽記錄？</string>
+    <string name="nhentai_continue_reading">繼續閱讀 %1$d/%2$d</string>
+    <string name="nhentai_download_all">下載全部（%1$d 頁）</string>
+    <string name="nhentai_downloading">下載中 %1$d/%2$d</string>
+    <string name="nhentai_downloaded">已下載 · 離線可讀</string>
+    <string name="nhentai_downloads_empty">還沒有下載的本子</string>
+    <string name="nhentai_download_delete_confirm">刪除這個本子的本地檔案？</string>
+    <string name="nhentai_download_incomplete">未完成 %1$d/%2$d</string>
+    <string name="nhentai_download_resume">繼續下載</string>
+    <string name="nhentai_download">下載</string>
+    <string name="nhentai_downloaded_short">已下載</string>
+    <string name="nhentai_continue_short">繼續 %1$d/%2$d</string>
+    <string name="settings_logs">日誌</string>
+    <string name="logs_enabled">記錄日誌到檔案</string>
+    <string name="logs_enabled_summary">保留文本日誌，崩了或者報錯時可以直接發出來</string>
+    <string name="logs_folder">日誌資料夾</string>
+    <string name="logs_folder_none">未選擇（只保存在應用內）</string>
+    <string name="logs_folder_set">日誌將保存到 %1$s</string>
+    <string name="logs_folder_failed">這個資料夾寫不進去，換一個試試</string>
+    <string name="logs_current">當前日誌檔案</string>
+    <string name="logs_size">應用內佔用 %1$d KB</string>
+    <string name="logs_now">立即同步</string>
+    <string name="logs_synced">已同步</string>
+    <string name="logs_view">查看最近日誌</string>
+    <string name="logs_copy">複製</string>
+    <string name="logs_empty">還沒有日誌</string>
+    <string name="logs_net_diag">網絡與載入診斷</string>
+    <string name="logs_net_diag_summary">流量、成功失敗次數和各來源的載入速度</string>
+    <string name="logs_events">最近請求流水</string>
+    <string name="logs_events_summary">每一次圖片和接口請求的結果與耗時</string>
+    <string name="logs_export">導出日誌包</string>
+    <string name="logs_export_summary">日誌、崩潰記錄和設備資訊打成一個 zip</string>
+    <string name="logs_export_done">日誌包已保存</string>
+    <string name="logs_export_failed">導出日誌失敗</string>
+    <string name="logs_clear">清空日誌</string>
+    <string name="logs_clear_summary">刪除應用內的日誌檔案</string>
+    <string name="logs_clear_confirm">刪除應用內所有日誌檔案？已經同步到你資料夾裏的那份不會被刪。</string>
+    <string name="logs_cleared">日誌已清空</string>
+    <string name="logs_hint">日誌會自動寫入你選取的資料夾，閃退時亦會存一份崩潰報告。如果應用程式自行關閉，請打開該資料夾，把最新的 hentaiworld-*.log 或 crash-*.log 檔案傳過來。</string>
+    <string name="export_conflict_title">同名檔案處理</string>
+    <string name="export_conflict_skip">跳過</string>
+    <string name="export_conflict_overwrite">覆蓋</string>
+    <string name="export_conflict_rename">自動改名（2）（3）…</string>
+    <string name="export_pick_dir_hint">請新建或選擇子目錄：Android 11 起不能直接選存儲根目錄和 Download 根目錄</string>
+    <string name="export_cancel">取消導出</string>
+    <string name="export_retry">重試未完成的</string>
+    <string name="quick_action_switch_source">換源</string>
+    <string name="quick_action_detail">詳情</string>
+    <string name="quick_action_page_actions">本頁操作</string>
 </resources>

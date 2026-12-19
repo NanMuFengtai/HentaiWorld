@@ -32,8 +32,8 @@
     <string name="homepage">Homepage</string>
     <string name="subscription">Subscription</string>
     <string name="whats_hot">What\'s hot</string>
-    <string name="all_favourites">All favourites</string>
-    <string name="favourite">Favourite</string>
+    <string name="all_favourites">All favorites</string>
+    <string name="favourite">Favorite</string>
     <string name="history">History</string>
     <string name="downloads">Downloads</string>
     <string name="settings">Settings</string>
@@ -98,8 +98,8 @@
     <string name="search_sft">Tags</string>
     <string name="select_image">Select image</string>
     <string name="select_image_first">Please select image first</string>
-    <string name="add_to_favourites">Add to favourites</string>
-    <string name="remove_from_favourites">Remove from favourites</string>
+    <string name="add_to_favourites">Add to favorites</string>
+    <string name="remove_from_favourites">Remove from favorites</string>
     <string name="delete_downloads">Delete downloads</string>
     <string name="switch_source">Switch source</string>
     <string name="search_all_sources">Search all sources</string>
@@ -760,7 +760,6 @@
     <string name="nhentai_date_empty">Nothing uploaded in this range, try another window</string>
     <string name="nhentai_read">Start reading</string>
     <string name="nhentai_pages">%1$d pages</string>
-    <string name="nhentai_favorites">%1$d favorites</string>
     <string name="nhentai_load_failed">Load failed: %1$s</string>
     <string name="nhentai_empty">Nothing found</string>
     <string name="jm_site">JM</string>
@@ -854,7 +853,7 @@
     <string name="logs_clear_summary">Delete logs kept inside the app</string>
     <string name="logs_clear_confirm">Delete every log file kept inside the app? Files already synced to your folder stay.</string>
     <string name="logs_cleared">Logs cleared</string>
-    <string name="logs_hint">Crash reports are written to the selected folder automatically. If the app closes by itself, open that folder and send the newest 很太之家-*.log or crash-*.log file.</string>
+    <string name="logs_hint">Logs are written to the selected folder automatically, and crash reports are saved there too. If the app closes by itself, open that folder and send the newest hentaiworld-*.log or crash-*.log file.</string>
 
     <string name="export_conflict_title">If the file already exists</string>
     <string name="export_conflict_skip">Skip</string>
@@ -1077,10 +1076,10 @@
     <string name="detail_copy_tag">Copy tag</string>
     <string name="detail_author">Author</string>
     <string name="detail_uploader">Uploader</string>
-    <string name="detail_stats_favorites">%1$s favourites</string>
+    <string name="detail_stats_favorites">%1$s favorites</string>
     <string name="detail_stats_likes">%1$s likes</string>
     <string name="detail_stats_views">%1$s views</string>
-    <string name="detail_login_to_favorite">Sign in to %1$s to add to favourites</string>
+    <string name="detail_login_to_favorite">Sign in to %1$s to add to favorites</string>
     <string name="detail_go_sign_in">Sign in</string>
     <string name="settings_group_accounts_sources">Accounts &amp; sources</string>
     <string name="settings_group_browse_reading">Browse &amp; reading</string>
