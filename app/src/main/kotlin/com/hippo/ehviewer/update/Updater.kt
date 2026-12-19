@@ -24,6 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import tachiyomi.data.release.requirePublicApk
 
 internal const val GITHUB_RATE_LIMIT_MESSAGE = "GitHub 接口限流，请稍后再试"
 
@@ -77,6 +78,14 @@ object Updater {
     internal fun reposForSetting(repo: String): List<String> {
         val clean = normalizeRepo(repo)
         return if (clean == DEFAULT_REPO || clean == LEGACY_REPO) TRANSITION_REPOS else listOf(clean)
+    }
+
+    /**
+     * 手动检查更新下载前的白名单：允许仓库与 [reposForSetting] 对当前设置的解析结果一致。
+     * 在发请求前拒绝非 GitHub 主机、错仓、http、带 query/fragment 或路径穿越的 URL。
+     */
+    internal fun requireManualUpdateUrl(url: String, repoSetting: String) {
+        requirePublicApk(url, reposForSetting(repoSetting))
     }
 
     private fun normalizeRepo(repo: String): String = repo.trim().trimEnd('/').removePrefix("https://github.com/")
@@ -314,6 +323,7 @@ object Updater {
         release: Release,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
+        requireManualUpdateUrl(release.apkUrl, com.hippo.ehviewer.Settings.updateRepo.value)
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         val target = File(dir, "update.apk")
         if (target.exists()) target.delete()
