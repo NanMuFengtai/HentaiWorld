@@ -876,4 +876,8 @@
     <string name="nhentai_info_tags">標籤</string>
     <string name="download_state_paused">已暫停</string>
     <string name="download_state_archiving">正在準備 CBZ</string>
+    <string name="jm_read">開始閱讀</string>
+    <string name="jm_continue_chapter">繼續閱讀 第 %1$d 話 · 第 %2$d 頁</string>
+    <string name="jm_chapters">章節</string>
+    <string name="progress_start">開始閱讀</string>
 </resources>

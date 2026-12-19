@@ -149,7 +149,13 @@ private fun DetailIdRow(displayId: String, onCopy: () -> Unit) {
                 .minimumInteractiveComponentSize()
                 .clip(MaterialTheme.shapes.small)
                 // 禁漫原来就支持长按编号复制；短按与长按统一走同一个复制动作。
-                .combinedClickable(onClick = onCopy, onLongClick = onCopy)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = copyLabel,
+                    onLongClickLabel = copyLabel,
+                    onClick = onCopy,
+                    onLongClick = onCopy,
+                )
                 .padding(vertical = 4.dp),
         )
         IconButton(onClick = onCopy) {
