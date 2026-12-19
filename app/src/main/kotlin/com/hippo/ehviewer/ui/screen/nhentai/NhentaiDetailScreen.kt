@@ -248,13 +248,15 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                             },
                             onTagClick = { tag ->
                                 val search = detailTagSearchQuery(SiteKey.NHENTAI, tag.type, tag.name)
-                                navigator.navigate(
-                                    SourceResearchScreenDestination(
-                                        source = SiteKey.NHENTAI,
-                                        query = search.query,
-                                        displayQuery = search.displayQuery,
-                                    ),
-                                )
+                                if (search.query.isNotBlank()) {
+                                    navigator.navigate(
+                                        SourceResearchScreenDestination(
+                                            source = SiteKey.NHENTAI,
+                                            query = search.query,
+                                            displayQuery = search.displayQuery,
+                                        ),
+                                    )
+                                }
                             },
                             onCopyId = { copyText(current.id.toString(), copiedIdMessage) },
                             onCopyTag = { name -> copyText(name, copiedTagMessage) },

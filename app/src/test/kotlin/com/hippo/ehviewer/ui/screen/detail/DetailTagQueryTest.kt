@@ -24,26 +24,30 @@ class DetailTagQueryTest {
     }
 
     @Test
-    fun `nhentai uses namespace except category and language`() {
-        assertEquals(
-            DetailTagSearchQuery("parody:blue archive", "blue archive"),
-            detailTagSearchQuery(SiteKey.NHENTAI, "parody", "blue archive"),
+    fun `nhentai keeps every native namespace without quotes`() {
+        val native = listOf(
+            "tag" to "big breasts",
+            "artist" to "fei",
+            "parody" to "blue archive",
+            "character" to "hakurei reimu",
+            "group" to "foo",
+            "category" to "doujinshi",
+            "language" to "chinese",
         )
-        assertEquals(
-            DetailTagSearchQuery("artist:fei", "fei"),
-            detailTagSearchQuery(SiteKey.NHENTAI, "artist", "fei"),
-        )
-        assertEquals(
-            DetailTagSearchQuery("big breasts", "big breasts"),
-            detailTagSearchQuery(SiteKey.NHENTAI, "category", "big breasts"),
-        )
-        assertEquals(
-            DetailTagSearchQuery("english", "english"),
-            detailTagSearchQuery(SiteKey.NHENTAI, "language", "english"),
-        )
+        native.forEach { (namespace, name) ->
+            assertEquals(
+                "namespace=$namespace",
+                DetailTagSearchQuery("$namespace:$name", name),
+                detailTagSearchQuery(SiteKey.NHENTAI, " $namespace ", " $name "),
+            )
+        }
         assertEquals(
             DetailTagSearchQuery("x", "x"),
             detailTagSearchQuery(SiteKey.NHENTAI, null, "x"),
+        )
+        assertEquals(
+            DetailTagSearchQuery("x", "x"),
+            detailTagSearchQuery(SiteKey.NHENTAI, " ", "x"),
         )
     }
 
@@ -54,6 +58,17 @@ class DetailTagQueryTest {
                 "site=$site",
                 DetailTagSearchQuery("韩漫", "韩漫"),
                 detailTagSearchQuery(site, "tag", " 韩漫 "),
+            )
+        }
+    }
+
+    @Test
+    fun `blank name never produces a dangling namespace`() {
+        for (site in listOf(SiteKey.HITOMI, SiteKey.NHENTAI, SiteKey.HTMANGA, SiteKey.JM, SiteKey.PICACG)) {
+            assertEquals(
+                "site=$site",
+                DetailTagSearchQuery("", ""),
+                detailTagSearchQuery(site, "artist", "   "),
             )
         }
     }

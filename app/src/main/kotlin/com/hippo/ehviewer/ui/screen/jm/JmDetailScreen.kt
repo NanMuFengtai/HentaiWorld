@@ -80,6 +80,7 @@ import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBarMoreMenu
+import com.hippo.ehviewer.ui.screen.detail.detailTagSearchQuery
 import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
@@ -219,13 +220,16 @@ fun AnimatedVisibilityScope.JmDetailScreen(
                             onCopyId = { copyText(jmCode, copiedIdMessage) },
                             onCopyTag = { tag -> copyText(tag, copiedTagMessage) },
                             onSearch = { keyword ->
-                                navigator.navigate(
-                                    SourceResearchScreenDestination(
-                                        source = SiteKey.JM,
-                                        query = keyword,
-                                        displayQuery = keyword,
-                                    ),
-                                )
+                                val search = detailTagSearchQuery(SiteKey.JM, null, keyword)
+                                if (search.query.isNotBlank()) {
+                                    navigator.navigate(
+                                        SourceResearchScreenDestination(
+                                            source = SiteKey.JM,
+                                            query = search.query,
+                                            displayQuery = search.displayQuery,
+                                        ),
+                                    )
+                                }
                             },
                             onToggleFavorite = {
                                 if (!favoriteBusy) {

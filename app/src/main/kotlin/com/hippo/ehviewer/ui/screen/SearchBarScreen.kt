@@ -476,9 +476,13 @@ fun SearchBarScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    // 有页面标题（禁漫列表的「禁漫 · 查询词」）就显示标题；首页明确传 null，
-                    // 落到共用占位「搜索 / 链接 / ID」，不再把品牌名塞进搜索条。
-                    text = title?.takeIf { it.isNotBlank() } ?: searchFieldHint,
+                    // 已生效搜索词优先（History/Downloads 等页收起后仍看得到过滤条件），
+                    // 其次页面标题（标签/查询词），最后落到共用占位「搜索 / 链接 / ID」。
+                    text = collapsedSearchLabel(
+                        searchText = searchFieldState.text.toString(),
+                        title = title,
+                        hint = searchFieldHint,
+                    ),
                     modifier = Modifier.weight(1f),
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
@@ -615,6 +619,9 @@ fun wrapTagKeyword(keyword: String, translate: Boolean = false): String = run {
         "$keyword$"
     }
 }
+
+/** 折叠态搜索胶囊的文案优先级：已生效输入 > 页面标题 > 共用占位。 */
+internal fun collapsedSearchLabel(searchText: String, title: String?, hint: String): String = searchText.takeIf { it.isNotBlank() } ?: title?.takeIf { it.isNotBlank() } ?: hint
 
 private val TagTerminators = charArrayOf('"', '$')
 private val WhitespaceRegex = Regex("\\s+")

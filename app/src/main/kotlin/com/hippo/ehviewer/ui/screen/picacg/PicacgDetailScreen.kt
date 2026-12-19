@@ -78,6 +78,7 @@ import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBarMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.abbreviateDetailId
+import com.hippo.ehviewer.ui.screen.detail.detailTagSearchQuery
 import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.readerEntryPage
@@ -219,13 +220,16 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                         onCopyId = { copyText(detail.gallery.id, copiedIdMessage) },
                         onCopyTag = { name -> copyText(name, copiedTagMessage) },
                         onTagClick = { name ->
-                            navigator.navigate(
-                                SourceResearchScreenDestination(
-                                    source = SiteKey.PICACG,
-                                    query = name,
-                                    displayQuery = name,
-                                ),
-                            )
+                            val search = detailTagSearchQuery(SiteKey.PICACG, null, name)
+                            if (search.query.isNotBlank()) {
+                                navigator.navigate(
+                                    SourceResearchScreenDestination(
+                                        source = SiteKey.PICACG,
+                                        query = search.query,
+                                        displayQuery = search.displayQuery,
+                                    ),
+                                )
+                            }
                         },
                         onFavorite = { favMenuOpen = true },
                         onRead = { chapter, page ->

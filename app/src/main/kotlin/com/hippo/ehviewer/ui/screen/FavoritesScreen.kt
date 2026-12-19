@@ -80,7 +80,7 @@ import com.hippo.ehviewer.ui.awaitSelectDate
 import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryInfoListItem
 import com.hippo.ehviewer.ui.main.GalleryList
-import com.hippo.ehviewer.ui.main.SourceTabStrip
+import com.hippo.ehviewer.ui.main.hostedSourceTabStrip
 import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
@@ -220,7 +220,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
                 Icon(imageVector = Icons.Outlined.FolderSpecial, contentDescription = null)
             }
         },
-        topStrip = { SourceTabStrip() },
+        topStrip = hostedSourceTabStrip(),
     ) { contentPadding ->
         val listMode by Settings.listMode.collectAsState()
         com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect {

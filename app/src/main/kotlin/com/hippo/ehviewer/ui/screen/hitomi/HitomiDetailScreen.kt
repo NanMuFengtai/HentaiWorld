@@ -232,6 +232,7 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
 
 private fun navigateTag(navigator: DestinationsNavigator, tag: SourceTag) {
     val search = detailTagSearchQuery(SiteKey.HITOMI, tag.namespace, tag.name)
+    if (search.query.isBlank()) return
     navigator.navigate(
         SourceResearchScreenDestination(
             source = SiteKey.HITOMI,
