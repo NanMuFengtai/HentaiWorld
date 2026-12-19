@@ -157,16 +157,6 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) = Screen(
                 state = Settings.thumbColumns.asMutableState(),
             )
             SwitchPreference(
-                title = stringResource(id = R.string.settings_eh_show_gallery_pages),
-                summary = stringResource(id = R.string.settings_eh_show_gallery_pages_summary),
-                state = Settings.showGalleryPages.asMutableState(),
-            )
-            SwitchPreference(
-                title = stringResource(id = R.string.settings_eh_show_reading_progress),
-                summary = stringResource(id = R.string.settings_eh_show_reading_progress_summary),
-                state = Settings.showReadingProgress.asMutableState(),
-            )
-            SwitchPreference(
                 title = stringResource(id = R.string.settings_eh_show_vote_status),
                 state = Settings.showVoteStatus.asMutableState(),
             )

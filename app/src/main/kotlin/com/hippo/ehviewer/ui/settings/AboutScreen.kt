@@ -23,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.i18n.R
-import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.EhDB
@@ -31,6 +30,7 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
 import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.destinations.UpdateScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.openBrowser
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -47,9 +47,6 @@ import com.hippo.ehviewer.util.installPackage
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import moe.tarsin.coroutines.runSuspendCatching
-import moe.tarsin.snackbar
-import moe.tarsin.string
 
 @Composable
 @Stable
@@ -59,7 +56,6 @@ private fun versionCode() = "${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT_S
 @Composable
 fun AnimatedVisibilityScope.AboutScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    fun launchSnackbar(message: String) = launch { snackbar(message) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -76,34 +72,16 @@ fun AnimatedVisibilityScope.AboutScreen(navigator: DestinationsNavigator) = Scre
                 title = stringResource(id = R.string.settings_about_version),
                 summary = versionCode(),
             )
-            SwitchPreference(
-                title = stringResource(id = R.string.backup_before_update),
-                state = Settings.backupBeforeUpdate.asMutableState(),
-            )
-            SwitchPreference(
-                title = stringResource(id = R.string.use_ci_update_channel),
-                state = Settings.useCIUpdateChannel.asMutableState(),
-            )
             SimpleMenuPreferenceInt(
                 title = stringResource(id = R.string.auto_updates),
                 entry = com.hippo.ehviewer.R.array.update_frequency,
                 entryValueRes = com.hippo.ehviewer.R.array.update_frequency_values,
                 state = Settings.updateIntervalDays.asMutableState(),
             )
-            WorkPreference(title = stringResource(id = R.string.settings_about_check_for_updates)) {
-                runSuspendCatching {
-                    AppUpdater.checkForUpdate(true)?.let { showNewVersion(it) } ?: launchSnackbar(string(R.string.already_latest_version))
-                }.onFailure {
-                    launchSnackbar(
-                        string(
-                            com.hippo.ehviewer.error.ErrorMapper.classify(
-                                it,
-                                com.hippo.ehviewer.error.ErrorContext.UPDATE,
-                            ).titleRes,
-                        ),
-                    )
-                }
-            }
+            Preference(
+                title = stringResource(id = R.string.settings_about_check_for_updates),
+                onClick = { navigator.navigate(UpdateScreenDestination) },
+            )
         }
     }
 }

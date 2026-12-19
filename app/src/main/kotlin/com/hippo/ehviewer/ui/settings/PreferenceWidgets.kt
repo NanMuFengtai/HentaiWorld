@@ -4,6 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,12 +19,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.integerArrayResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ehviewer.core.ui.component.RollingNumber
 import com.hippo.ehviewer.ui.openBrowser
 import com.hippo.ehviewer.util.ProgressDialog
@@ -43,19 +51,37 @@ fun PreferenceHeader(
     @StringRes title: Int,
     childRoute: DirectionDestinationSpec,
     navigator: DestinationsNavigator,
+    summary: String? = null,
 ) {
     Preference(
         title = { Text(text = stringResource(title)) },
+        summary = summary?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         icon = { Icon(imageVector = icon, contentDescription = null) },
+        widgetContainer = {
+            Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        },
         onClick = { navigator.navigate(childRoute) },
     )
 }
 
 @Composable
-fun Preference(title: String, summary: String? = null, onClick: () -> Unit = {}) {
+fun SettingsGroupHeader(title: String) {
+    Text(
+        text = title,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+fun Preference(title: String, summary: String? = null, icon: ImageVector? = null, onClick: () -> Unit = {}) {
     Preference(
         title = { Text(title) },
         summary = summary?.let { { Text(it) } },
+        icon = icon?.let { { Icon(imageVector = it, contentDescription = null) } },
         onClick = onClick,
     )
 }

@@ -387,7 +387,6 @@ fun AnimatedVisibilityScope.DownloadScreen(navigator: DestinationsNavigator) = S
                 summary = "只在 CBZ 生成并校验成功之后才删；导出失败或取消都不删。默认关。",
                 state = Settings.exportDeleteSource.asMutableState(),
             )
-            ExportHistorySection()
         }
     }
 }

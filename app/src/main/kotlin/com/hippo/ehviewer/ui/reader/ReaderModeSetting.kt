@@ -24,7 +24,14 @@ import eu.kanade.tachiyomi.ui.reader.setting.OrientationType
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingModeType
 
 @Composable
-fun ReaderModeSetting(isWebtoon: Boolean) = Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+fun ReaderModeSetting(
+    isWebtoon: Boolean,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+    showBothViewers: Boolean = false,
+) = Column(
+    modifier = if (scrollable) modifier.verticalScroll(rememberScrollState()).navigationBarsPadding() else modifier,
+) {
     val readingMode = Settings.readingMode.asMutableState()
     SpinnerChoice(
         title = stringResource(id = R.string.pref_category_reading_mode),
@@ -47,17 +54,29 @@ fun ReaderModeSetting(isWebtoon: Boolean) = Column(modifier = Modifier.verticalS
         field = Settings.orientationMode.asMutableState(),
     )
     Spacer(modifier = Modifier.size(16.dp))
-    Crossfade(targetState = isWebtoon, label = "Setting") { webtoon ->
-        if (webtoon) {
-            WebtoonSetting()
-        } else {
-            PagerSetting()
+    if (showBothViewers) {
+        // 独立设置页看不到当前书本类型：把翻页和条漫两套专属项都摆出来，避免只有一半可调。
+        PagerSetting(showCropBorder = false)
+        Spacer(modifier = Modifier.size(16.dp))
+        WebtoonSetting(showCropBorder = false)
+        Spacer(modifier = Modifier.size(16.dp))
+        SwitchChoice(
+            title = stringResource(id = R.string.pref_crop_borders),
+            field = Settings.cropBorder.asMutableState(),
+        )
+    } else {
+        Crossfade(targetState = isWebtoon, label = "Setting") { webtoon ->
+            if (webtoon) {
+                WebtoonSetting()
+            } else {
+                PagerSetting()
+            }
         }
     }
 }
 
 @Composable
-private fun PagerSetting() = Column {
+private fun PagerSetting(showCropBorder: Boolean = true) = Column {
     Text(
         text = stringResource(id = R.string.pager_viewer),
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -106,14 +125,16 @@ private fun PagerSetting() = Column {
         values = listOf(1, 2, 3, 4),
         field = Settings.zoomStart.asMutableState(),
     )
-    SwitchChoice(
-        title = stringResource(id = R.string.pref_crop_borders),
-        field = Settings.cropBorder.asMutableState(),
-    )
+    if (showCropBorder) {
+        SwitchChoice(
+            title = stringResource(id = R.string.pref_crop_borders),
+            field = Settings.cropBorder.asMutableState(),
+        )
+    }
 }
 
 @Composable
-private fun WebtoonSetting() = Column {
+private fun WebtoonSetting(showCropBorder: Boolean = true) = Column {
     Text(
         text = stringResource(id = R.string.webtoon_viewer),
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -143,10 +164,12 @@ private fun WebtoonSetting() = Column {
         values = integerArrayResource(id = com.hippo.ehviewer.R.array.webtoon_side_padding_values).toList(),
         field = Settings.webtoonSidePadding.asMutableState(),
     )
-    SwitchChoice(
-        title = stringResource(id = R.string.pref_crop_borders),
-        field = Settings.cropBorder.asMutableState(),
-    )
+    if (showCropBorder) {
+        SwitchChoice(
+            title = stringResource(id = R.string.pref_crop_borders),
+            field = Settings.cropBorder.asMutableState(),
+        )
+    }
 }
 
 /** 自定义点按区域：三个动作 + 左右热区宽度（中间自动占剩余）。 */
