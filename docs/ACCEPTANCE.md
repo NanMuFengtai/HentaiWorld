@@ -3,10 +3,24 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-19 16:40（线上 **1.0.342** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.342 发布详情页统一第一批（五源）、设置页重组 A 包与下载状态修复，详见下方 1.0.342 节）
+> 最后更新: 2026-12-19 19:25（线上 **1.0.348** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.348 发布阅读器首次手势引导（#20）与发布链路收尾，详见下方 1.0.348 节）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
-> 发行：**`v1.0.342`**（12-19 16:30 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.342-10342.apk`（13,577,800 字节，sha256 `abe9b7937a02256c3dd7acf5f28e613d9af50568d3dc62da1275f5647090c918`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797666266` / `COMMIT: 6823fe2`）。上一版 `v1.0.324`（12-19 14:52 CST，sha256 `6a27843c…57557`，`BUILD_TIME: 1797660556` / `COMMIT: 50965f7`）；再前 `v1.0.316`（12-19 05:10 CST，sha256 `538f582b…b8a6`，`BUILD_TIME: 1797627161` / `COMMIT: e6b05e6`）、`v1.0.310`（03:18 CST，sha256 `f0b1af7f…6abaf1`，`COMMIT: 0ef317b`）、`v1.0.303`（01:42 CST，sha256 `22f553e9…3571`，`COMMIT: 73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选（质检需修后由 1.0.316 取代）。
+> 发行：**`v1.0.348`**（12-19 19:18 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.348-10348.apk`（13,596,224 字节，sha256 `e4587cee0804035c64d555cac7abd06c736833ca5fc248ac75631d11f7c0dc68`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797676489` / `COMMIT: b82d6b5`）。上一版 `v1.0.342`（12-19 16:30 CST，sha256 `abe9b793…c918`，`BUILD_TIME: 1797666266` / `COMMIT: 6823fe2`）；再前 `v1.0.324`（14:52 CST，sha256 `6a27843c…57557`，`COMMIT: 50965f7`）、`v1.0.316`（05:10 CST，sha256 `538f582b…b8a6`，`e6b05e6`）、`v1.0.310`（03:18 CST，sha256 `f0b1af7f…6abaf1`，`0ef317b`）、`v1.0.303`（01:42 CST，sha256 `22f553e9…3571`，`73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选（质检需修后由 1.0.316 取代）。
+
+## 1.0.348 验收与发布记录（12-19 晚 · 阅读器首次手势引导 #20 / 发布链路收尾）
+
+> 两条分支并行：码匠 `feat/reader-gesture-guide`（`534eb0d` 首次手势引导 + 设置→阅读器「手势说明」入口 + 10 key×4 语；巡检「可合并、无必须修」后追加 `7fe62a0` 签名按存储阅读模式、读屏左/中/右位置词，app 131/840）；铁匠 `chore/release-hygiene`（`7617b53` 手动更新下载 `requireManualUpdateUrl` 白名单、`releases.yml` 正文三行/universal 摘要/`generate-notes`、`publish-release.ps1` 现行流程 + `-DryRun`、`ManualUpdateWhitelistTest` 3 条；app 131/836）。巡检对 `534eb0d`、`7fe62a0`、`7617b53` 复核/快扫均「可合并，无必须修」。
+> 合并 main：`ca0738c`（手势引导）→ `b82d6b5`（发布链路）；版本 1.0.348 / 10348（合并后 `git rev-list --count 8aa9527..HEAD`=348）。集成 spotless 通过；app 132 suites / 843 tests、core:common 32 / 318、core:data 21 / 215，0 失败。
+> 质检 1.0.348（`out/qa-1.0.348/REPORT.md`）**可发布**，无必须修项（哔咔等未验沿用）。
+> 发布：`v1.0.348`（12-19 19:18 CST 新仓 Latest，非草稿非预览；唯一附件 `HentaiWorld-1.0.348-10348.apk` 13,596,224 字节，sha256 `e4587cee0804035c64d555cac7abd06c736833ca5fc248ac75631d11f7c0dc68`，digest / 下载回读重算与本地一致；正文 `SHA256:` / `BUILD_TIME: 1797676489` / `COMMIT: b82d6b5`；旧仓仍 v1.0.236；notes `out/release-notes-1.0.348.md`）。随后合并 `docs/i18n-a11y-audit-1219`（`bafa915` → `498b261`）：`docs/design/I18N-A11Y-AUDIT-1219.md` 入库。
+
+| 项 | 状态 | 实测/证据 |
+|---|---|---|
+| 阅读器首次手势引导 #20 + 设置「手势说明」入口（码匠） | ✅ 已发 | 质检（emulator-5554）：1.0.342→1.0.348 升级后 `reader_gesture_guide_signature` 为空；首进禁漫条漫等首图 Ready + 一帧后出现（约 50% 压暗、整条「菜单」+ 提示 + 角落「轻点任意处开始」），签名写入 `0\|0\|0\|0\|0\|20\|PREV\|MENU\|NEXT`；DEFAULT 下再开 E-Hentai 翻页书 1.5/2.7/4.0s 三图均无引导；stored→RTL 三列「下一页/菜单/上一页」、LTR「上一页/菜单/下一页」、自定义（左上一页/中无/右下一页）`content-desc="左侧 上一页, 右侧 下一页, 双击缩放 · 长按更多操作, 轻点任意处开始"`、水平反转标签与真实点击一致；点中心关闭后截图与未开引导页 sha256 完全相同（1/22、不翻页/不开菜单）；返回键只关引导留在阅读器；换第 2 话（3.5s/5s/更晚）与退出重进不重弹；亮度采样 0.47s 亮→1.16s 压暗→6.3s 后恢复（可见约 5.8s）；设置→阅读器→手势说明预览可重开/点任意处/返回关闭，English 文案正常；uiautomator 实测 role=Button、位置词、未绑定不播报；旧「新用户点按区域」叠加层首进未出现 |
+| 发布链路收尾（铁匠） | ✅ 已发（CI/真机下载未验） | 关于页 `1.0.348 (b82d6b5)`；更新页「当前版本 1.0.348 · b82d6b5 / 构建时间 2026-12-19 18:34」；点检查更新不崩并显示「已是最新版本」；手动更新下载白名单由 `ManualUpdateWhitelistTest` 3 条锁（默认/新/旧及自定义源允许；错误 host/http/query/穿越/API 拒绝）；`releases.yml` PyYAML + bash -n 通过、`ReleaseWorkflowTest` 断言生成说明与正文三行/universal 摘要；`publish-release.ps1 -DryRun` 实跑输出正确且不调 GitHub（以上为铁匠/巡检静态与自报）；GitHub Actions 真实运行、DryRun 现场复跑、自定义源真机下载未验 |
+| 回归/升级 | ✅ | 1.0.342→1.0.348 覆盖升级成功、`firstInstallTime` 保留；升级前后 DB 与 progress 一致（PROGRESS 18/HISTORY 20/GALLERIES 48/DOWNLOADS 0/DOWNLOAD_DIRNAME 11，progress.json 1313B md5 `c8a9a147…`）；冷启动 2587ms；首页六源切换、E 详情↔阅读器、下载空态、统一历史、设置/阅读器/高级/关于/更新页正常；logcat 36,781 行 FATAL 0/ANR 0/AndroidRuntime 0；测后 APK 哈希未变；最终 DB PROGRESS 19/HISTORY 21/GALLERIES 49（差异仅新读 `('eh',4416523)`）、progress.json 1455B/22 条 |
+| 观察（非阻断） | 记入 KNOWN-ISSUES | OBS-348-01：禁漫条漫从第 1 话切第 2 话后左侧残留约 137px 灰带与竖排「上一话」、页码 1/52 叠在画面上，上滑一次恢复（未对照 1.0.342 是否固有，与引导无关）；OBS-348-02 未绑定中间区保留极淡空框；OBS-348-03 英文读屏串略拗口；OBS-348-04 引导等首图 Ready 后才开始 6 秒计时（符合预期）。未验：TalkBack 实际朗读与动作标签、200ms 淡入淡出观感、升级后首进当次瞬时截图、双击缩放/长按快捷条回归、其它阅读模式引导、360dp/2.0 大字体/横屏/极暗页、旧「每次进入显示」组合、繁中/日文预览、CI 真实运行、`publish-release.ps1 -DryRun` 现场复跑、自定义源更新下载真机 |
 
 ## 1.0.342 验收与发布记录（12-19 傍晚 · 详情统一第一批（五源）/ 设置页重组 A 包 / 下载状态修复）
 

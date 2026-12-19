@@ -127,3 +127,30 @@
 
 - 1.0.342 观察（非阻断）：失败卡片点一次「失败」文字不触发重试（走 ⋮→重新下载）；x=0 暂停卡片显示「未启动」而状态条计数「已暂停 1」；断网中下载逐页重试 4 分钟+ 不很快失败；长按标签菜单搜索项仍是原始语法；英文下源名「绅士漫画」保留中文；nhentai 时间行并入收藏数。
 - 32 条清单剩余：E-Hentai 详情统一（待所有者定两处，推荐 1A+2A）、#16b 区块顺序与旧硬编码文案清理、#17/#23 多话章节、#20 首次手势引导（+设置手势说明入口）、#22 阅读器长按快捷条、#29 收藏两轴、#31 简繁清理、#32 无障碍收尾、#9 余源、圆角微调、本地/全站搜索历史 UI 开关、主题 Phase 1/2、错误提示少量页面、合集 reload 竞态等。1.0.324 及之前的已知限制继续沿用（见 KNOWN-ISSUES）。
+
+## 2026-12-19 · 1.0.348（#20 阅读器首次手势引导、发布链路收尾、#31/#32 前置盘点）
+
+**背景**：1.0.342 发布后 18:00 三线并行：码匠 `feat/reader-gesture-guide`（#20）、铁匠 `chore/release-hygiene`（共享待办 d3f0f938）、皮匠只读盘点 #31/#32。1.0.348 于 12-19 19:18 CST 发新仓 Latest（`b82d6b5`，sha256 `e4587cee…0dc68`）。
+
+**决定**
+
+1. 手势引导（#20）采用「首帧可见后一层 50% 压暗、点任意处关闭且吞掉该次点击、返回键先关引导、6 秒自动淡出、只出现一次」；分区按 `ViewerNavigation` + `TappingInvertMode` 的实际绑定采样：默认 RTL 翻页左「下一页」/中「菜单」/右「上一页」，LTR/双页反向/自定义点按区（含边宽、未绑定）/水平与纵向反转按真实绑定；条漫/连续竖向只画整条「菜单」+ 提示（按规范简化，真实默认 `webtoonNav=0` 下点左右/上下是滚动、中间开菜单，已记为口径后验）。
+2. 已看标记保存在 `reader_gesture_guide_signature`，内容为**存储的** `readingMode` 原始偏好 + 翻页/条漫导航预设与反转 + 点按区边宽与左中右动作；`DEFAULT` 按书解析出的有效模式只用于分区显示、不参与签名（否则条漫书与翻页书交替会每本重弹）；同一次阅读内换章不重弹；设置→阅读器新增「手势说明」入口（全屏 Dialog 预览，不受已看标记限制，点任意处/6 秒/返回关闭）。旧 `showNavigationOverlayNewUser` 不再用于首进（偏好保留并写 false）；`showNavigationOverlayOnStart` 在引导显示期间抑制。读屏合并读三区位置+动作+提示（左/中/右位置词，未绑定不播报；`onClickLabel` 用「关闭」）。
+3. 手动检查更新的下载：`Updater.download()` 在请求前用 `requireManualUpdateUrl(url, Settings.updateRepo.value)` → `requirePublicApk(url, reposForSetting(...))`，默认/新仓/旧仓值允许两官方仓，自定义 `owner/repo` 只允许该源；不放开 `requirePublicApk` 规则；自动更新 `AppUpdater` 路径不变。
+4. 发布链路：`releases.yml` 正式发布用 `releases/generate-notes` 生成说明 + 追加 `SHA256`（`release-manifest.json` 中 `-universal.apk` 的 sha256）/`BUILD_TIME`（源提交 epoch）/`COMMIT`（源提交前 7 位），草稿与最终发布共用同一正文；`tools/publish-release.ps1` 重写为 `vX.Y.Z` / `HentaiWorld-<ver>-<code>.apk` / `--target main --latest` / 正文三行，支持 `-DryRun`（不调 GitHub）、非 DryRun 工作树干净、旧仓仅 1.0.236、发布后回读 digest/大小/`isLatest`。
+5. 发布沿用既有约定：质检可发布即发 Latest，回读 Latest/非草稿非预览/tag→`b82d6b5`/附件 13,596,224 字节/digest 与下载重算 sha256 `e4587cee…0dc68`/正文三行齐/旧仓仍 `v1.0.236`；notes `out/release-notes-1.0.348.md`。
+6. #31/#32 前置盘点（`docs/design/I18N-A11Y-AUDIT-1219.md`）作为后续分批依据：P0 纯资源补 key + 共享返回键 CD；P1 共享骨架/主路径；P2 源内旧区块 + 错误消息（含 `LocalizedError` 中文匹配串耦合）；P3 WebDAV/更新/阅读器/导入导出重灾区。
+
+**验证**
+
+- 集成：合并 main `ca0738c`→`b82d6b5`；spotless 通过；app 132 suites / 843 tests、core:common 32 / 318、core:data 21 / 215，0 失败。
+- 巡检：`534eb0d` 可合并（1 处合并前签名口径，已由 `7fe62a0` 修并由快扫确认可合并）；`7617b53` 可合并、无必须修；合并前低风险已记（`publish-release.ps1` 非原子、三行取本地 HEAD 未比远端 main、默认选包按修改时间不解析版本码、`normalizeRepo` 未小写归一、`showNavigationOverlayNewUser` 只写不读、签名含当前不用的设置、TalkBack 描述尾部与动作标签略重、英文读屏串略拗口等）。
+- 质检 1.0.348：`out/qa-1.0.348/REPORT.md` 可发布——身份/升级一致（1.0.342→1.0.348，PROGRESS 18/HISTORY 20/GALLERIES 48/DOWNLOADS 0/DOWNLOAD_DIRNAME 11，progress.json 1313B md5 `c8a9a147…`，冷启动 2587ms）；手势引导 B1–B8 通过（升级后签名空；禁漫条漫首进整条菜单、签名 `0|0|0|0|0|20|PREV|MENU|NEXT`；DEFAULT 下 E-Hentai 翻页书不重弹；RTL/LTR/自定义/水平反转三列与读屏位置词正确；点中心关闭后与未开引导截图 sha256 相同；返回键只关引导；换章/重进不重弹；亮度采样约 5.8s 可见；设置预览可重开/English；uiautomator role=Button；旧新用户叠加层首进未出现）；关于页/更新页版本与检查更新无崩；logcat 36,781 行 FATAL/ANR/AndroidRuntime=0；最终 DB PROGRESS 19/HISTORY 21/GALLERIES 49（差异仅新读 `('eh',4416523)`）、progress.json 1455B/22 条。
+- 发布回读：新仓 Latest=`v1.0.348`、非草稿非预览、tag→`b82d6b5`、附件 13,596,224 字节、digest 与下载重算 sha256 `e4587cee…0dc68` 一致、正文 `SHA256:`/`BUILD_TIME: 1797676489`/`COMMIT: b82d6b5` 三行齐；旧仓 latest 仍 `v1.0.236`。
+- 发布后合并审计文档分支 `docs/i18n-a11y-audit-1219`（`bafa915` → `498b261`）。
+
+**未验/遗留**
+
+- 1.0.348 未验：TalkBack 实际朗读与动作标签朗读；200ms 淡入淡出观感；升级后首进当次瞬时截图；双击缩放/长按快捷条回归；其它阅读模式引导画面；360dp/2.0 大字体/横屏/极暗页面；旧「每次进入显示点按区域」组合；繁中/日文预览；`publish-release.ps1 -DryRun` 现场复跑、GitHub Actions 真实运行、自定义源更新下载真机。
+- 观察（非阻断）：OBS-348-01 禁漫条漫从第 1 话切第 2 话后左侧残留约 137px 灰带与竖排「上一话」、页码 1/52 叠在画面上，上滑一次恢复（未对照 1.0.342 是否固有，与引导无关，下批先查）；OBS-348-02 未绑定中间区保留极淡空框；OBS-348-03 英文读屏串略拗口；OBS-348-04 引导等首图 Ready 后才开始 6 秒计时（符合预期）。
+- 32 条清单剩余：E-Hentai 详情统一（待所有者定两处，推荐 1A+2A）、#16b 区块顺序与旧硬编码文案清理、#17/#23 多话章节、#22 阅读器长按快捷条、#29 收藏两轴、#31 简繁清理与 #32 无障碍（已有 `I18N-A11Y-AUDIT-1219.md`，从 P0 起分批）、#9 余源、圆角微调、本地/全站搜索历史 UI 开关、主题 Phase 1/2、错误提示少量页面、合集 reload 竞态等。
