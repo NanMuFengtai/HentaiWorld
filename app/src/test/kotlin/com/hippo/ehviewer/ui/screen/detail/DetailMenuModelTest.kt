@@ -107,5 +107,9 @@ class DetailMenuModelTest {
     fun authorPrefixUsesLocaleAwareColon() {
         assertEquals("作者：", detailAuthorLabel("作者", fullWidthColon = true))
         assertEquals("Author: ", detailAuthorLabel("Author", fullWidthColon = false))
+        assertTrue(detailAuthorUsesFullWidthColon("zh"))
+        assertTrue(detailAuthorUsesFullWidthColon("ja"))
+        assertFalse(detailAuthorUsesFullWidthColon("en"))
+        assertFalse(detailAuthorUsesFullWidthColon("ko"))
     }
 }

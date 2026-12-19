@@ -24,12 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
-import java.util.Locale
 
 /** 作者行里的一项；[onClick] 为 null 表示该源不支持按作者搜索，显示普通文字。 */
 data class DetailAuthor(val name: String, val onClick: (() -> Unit)? = null)
@@ -50,9 +50,10 @@ fun DetailAuthorRow(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        val fullWidthColon = Locale.getDefault().language.let { it == "zh" || it == "ja" }
+        // 用应用当前生效的本地化配置，跟随 AppCompatDelegate.setApplicationLocales 的应用内切语言。
+        val language = LocalConfiguration.current.locales[0].language
         Text(
-            text = detailAuthorLabel(label, fullWidthColon),
+            text = detailAuthorLabel(label, detailAuthorUsesFullWidthColon(language)),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 8.dp),
@@ -85,6 +86,9 @@ fun DetailAuthorRow(
 
 /** 作者/上传者前缀：中文、日文用全角冒号，其它语言用半角冒号加空格。 */
 internal fun detailAuthorLabel(label: String, fullWidthColon: Boolean): String = if (fullWidthColon) "$label：" else "$label: "
+
+/** 按应用当前语言决定作者前缀冒号：中文/日文全角，其它语言半角。 */
+internal fun detailAuthorUsesFullWidthColon(language: String): Boolean = language == "zh" || language == "ja"
 
 /** 可点作者名：主色，触控至少 48dp。 */
 @Composable
