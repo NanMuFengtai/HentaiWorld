@@ -39,6 +39,7 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       sha: ${{ steps.plan.outputs.sha }}
+      build_time: ${{ steps.plan.outputs.build_time }}
       publish: ${{ steps.plan.outputs.publish }}
       build: ${{ steps.plan.outputs.build }}
       mode: ${{ steps.sign.outputs.mode }}
@@ -79,6 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           source_sha=$(git rev-parse HEAD)
+          build_time=$(git show -s --format=%ct "$source_sha")
           # releaseVersion 在 app/build.gradle.kts 里是运行期算出来的（"1.15.${...}"），
           # 静态 sed 抓字面量只会抓到那串表达式，正则必不匹配——这里按同一套算法复算。
           # 若哪天改回字面量（"1.15.423"），优先用字面量。
@@ -131,7 +133,7 @@ jobs:
               echo "::error::Existing tag points to a different commit."; exit 1;
             }
           fi
-          printf 'tag=%s\nsha=%s\npublish=%s\nbuild=%s\n' "$tag" "$source_sha" "$PUBLISH" "$build" >> "$GITHUB_OUTPUT"
+          printf 'tag=%s\nsha=%s\nbuild_time=%s\npublish=%s\nbuild=%s\n' "$tag" "$source_sha" "$build_time" "$PUBLISH" "$build" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
@@ -472,6 +474,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       SOURCE_SHA: ${{ needs.prepare.outputs.sha }}
+      BUILD_TIME: ${{ needs.prepare.outputs.build_time }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -486,6 +489,7 @@ jobs:
         run: |
           set -euo pipefail
           version=${RELEASE_TAG#v}
+          [[ "$BUILD_TIME" =~ ^[0-9]+$ ]] || { echo "::error::Missing build time for release notes."; exit 1; }
           expected=$(printf 'HentaiWorld-%s-%s.apk\n' "$version" arm64-v8a "$version" armeabi-v7a "$version" universal "$version" x86_64 | sort)
           actual=$(find apks -type f | sed 's,^.*/,,' | sort)
           [[ "$actual" == "$expected" ]] || { echo "::error::Expected exactly four APKs."; exit 1; }
@@ -498,6 +502,16 @@ jobs:
             [[ "$name" != */* && "$name" == *.apk && "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Unsafe checksum entry."; exit 1; }
             printf '%s  %s\n' "$digest" "apks/$name" | sha256sum -c || exit 1
           done < <(jq -r '.attachments[] | [.name,.sha256] | @tsv' manifest/release-manifest.json)
+          # Clients prefer the -universal asset when a release has multiple APKs.
+          # Keep the machine-readable SHA256 in sync with that asset.
+          universal_sha=$(jq -r '.attachments[] | select(.name | endswith("-universal.apk")) | .sha256' manifest/release-manifest.json)
+          [[ "$universal_sha" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Missing universal APK digest in release manifest."; exit 1; }
+          gh api --method POST "repos/$GH_REPO/releases/generate-notes" \
+            -f tag_name="$RELEASE_TAG" -f target_commitish="$SOURCE_SHA" --jq .body > generated-release-notes.md
+          {
+            cat generated-release-notes.md
+            printf '\nSHA256: %s\nBUILD_TIME: %s\nCOMMIT: %s\n' "$universal_sha" "$BUILD_TIME" "${SOURCE_SHA:0:7}"
+          } > release-notes.md
           # The tag endpoint only discovers published releases reliably. Include drafts so a
           # failed upload can resume without creating another draft for the same version.
           gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > release-pages.json
@@ -549,11 +563,11 @@ jobs:
           }
           verify_tag
           if [[ "$release_count" == 0 ]]; then
-            args=(--verify-tag --target "$SOURCE_SHA" --title "$RELEASE_TAG" --generate-notes --draft)
+            args=(--verify-tag --target "$SOURCE_SHA" --title "$RELEASE_TAG" --notes-file release-notes.md --draft)
             gh release create "$RELEASE_TAG" "${args[@]}"
           fi
           gh release upload "$RELEASE_TAG" apks/*.apk --clobber || exit 1
           gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | sort > published-assets
           printf '%s\n' "$expected" | diff -u - published-assets || exit 1
           verify_tag
-          gh release edit "$RELEASE_TAG" --draft=false --latest
+          gh release edit "$RELEASE_TAG" --draft=false --latest --notes-file release-notes.md

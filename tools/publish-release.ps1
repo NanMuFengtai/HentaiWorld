@@ -1,112 +1,155 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
-  把 out\HentaiWorld.apk 发布成 GitHub Release，供 App 的「檢查更新」读取。
+  发布正式包到 GitHub Release（供 App 检查更新与自更新使用）。
 
-  用法：
+  当前流程（与 1.0.342 起的正式发布一致）：
+    .\tools\publish-release.ps1 -NotesFile out\release-notes-1.0.342.md
     .\tools\publish-release.ps1 -Notes "评论分批加载 / N 站标签样式"
-    .\tools\publish-release.ps1 -Notes "..." -Force     # 同一构建重新上传
+    .\tools\publish-release.ps1 -NotesFile ... -DryRun   # 只打印正文和命令，不触碰 GitHub
 
-  Tag 规则：build-<git 最后一次提交时间戳>，和 APK 里的 BuildConfig.COMMIT_TIME 一致。
-  所以发布前必须先把改动提交（工作树有未提交改动时脚本会提醒）。
+  约定：
+  - tag 为 vX.Y.Z，附件为 out\HentaiWorld-X.Y.Z-<versionCode>.apk（单个通用包）；
+  - 发布目标为 main，并设为 Latest；
+  - 正文保留人工说明，末尾追加机器可读三行：
+      SHA256: <通用 APK 的 sha256>
+      BUILD_TIME: <构建提交时间 epoch 秒>
+      COMMIT: <构建提交短哈希>
+  - 不覆盖已发布的 Release；需要重新发布时先升版本。
 #>
 param(
     [string]$Notes = "",
+    [string]$NotesFile = "",
     [string]$Repo = "NanMuFengtai/HentaiWorld",
     [string]$Apk = "",
-    [switch]$Force
+    [string]$Title = "",
+    [string]$TargetBranch = "main",
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$legacyRepo = "NanMuFengtai/ehviewer-pro-apk"
+$apkName = $null
+
 if ([string]::IsNullOrWhiteSpace($Apk)) {
-    # 和 dev-build.ps1 的产物名保持一致（原来这里是「很太之家Pro.apk」、那边产「很太之家.apk」，
-    # 两边对不上，publish 不带 -Apk 就会找不到文件）
-    $apkName = "HentaiWorld"
-    $Apk = Join-Path $root "out\$apkName.apk"
+    $outDir = Join-Path $root 'out'
+    $candidate = Get-ChildItem $outDir -Filter 'HentaiWorld-*-*.apk' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^HentaiWorld-\d+\.\d+\.\d+-\d+\.apk$' } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    if (-not $candidate) {
+        throw "找不到正式候选包：out\HentaiWorld-<版本>-<versionCode>.apk"
+    }
+    $Apk = $candidate.FullName
 }
-if (-not (Test-Path $Apk)) { throw "找不到 APK：$Apk" }
+if (-not (Test-Path -LiteralPath $Apk)) { throw "找不到 APK：$Apk" }
+$apkItem = Get-Item -LiteralPath $Apk
+$apkName = $apkItem.Name
+$match = [regex]::Match($apkName, '^HentaiWorld-([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)\.apk$')
+if (-not $match.Success) {
+    throw "APK 文件名必须是 HentaiWorld-<版本>-<versionCode>.apk（单个通用包）：$apkName"
+}
+$version = $match.Groups[1].Value
+$versionCode = $match.Groups[2].Value
+$tag = "v$version"
+if ([string]::IsNullOrWhiteSpace($Title)) { $Title = "HentaiWorld $version ($versionCode)" }
+
+if ($Repo -eq $legacyRepo -and $version -ne "1.0.236") {
+    throw "旧仓 $legacyRepo 已冻结在 v1.0.236，不再发布新版本：$tag"
+}
 
 $dirty = (& git -C $root status --porcelain) -join ''
 if ($dirty) {
-    Write-Host "警告：工作树有未提交的改动，发布出去的包可能与 tag 对不上。" -ForegroundColor Yellow
+    if (-not $DryRun) { throw "工作树有未提交改动；请先提交再发布，确保包与 tag/BuildConfig 对应。" }
+    Write-Warning "工作树有未提交改动（DryRun 仅预览）。"
 }
-
+$branch = (& git -C $root branch --show-current).Trim()
+if ($branch -ne $TargetBranch) {
+    Write-Warning "当前分支是 $branch，发布目标为 $TargetBranch；请确认源提交已合入并推送。"
+}
 $buildTime = (& git -C $root log -1 --format=%ct).Trim()
-$commitSha = (& git -C $root log -1 --format=%h).Trim()
-$tag = "build-$buildTime"
-$sha = (Get-FileHash -Path $Apk -Algorithm SHA256).Hash.ToLower()
-$sizeMb = [math]::Round((Get-Item $Apk).Length / 1MB, 1)
+$commitSha = (& git -C $root rev-parse --short=7 HEAD).Trim()
+if ($buildTime -notmatch '^[0-9]+$') { throw "取不到构建时间" }
+$sha = (Get-FileHash -LiteralPath $Apk -Algorithm SHA256).Hash.ToLower()
 
-$body = @"
-$Notes
+$notesText = ""
+if (-not [string]::IsNullOrWhiteSpace($NotesFile)) {
+    if (-not (Test-Path -LiteralPath $NotesFile)) { throw "找不到发布说明文件：$NotesFile" }
+    $notesText = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile).Path.Trim(), [Text.Encoding]::UTF8)
+} elseif (-not [string]::IsNullOrWhiteSpace($Notes)) {
+    $notesText = $Notes
+}
+# NotesFile 可能已经是上次生成的完整正文；剥离旧三行，按本次构建重新追加，避免重复。
+$cleanNotes = (($notesText -split "`r?`n") | Where-Object { $_ -notmatch '^(SHA256|BUILD_TIME|COMMIT):' }) -join "`n"
+$cleanNotes = $cleanNotes.Trim()
+$machineLines = "SHA256: $sha`nBUILD_TIME: $buildTime`nCOMMIT: $commitSha"
+$body = if ($cleanNotes) { "$cleanNotes`n`n$machineLines`n" } else { "$machineLines`n" }
 
-SHA256: $sha
-BUILD_TIME: $buildTime
-COMMIT: $commitSha
-"@
-
-$notesFile = Join-Path $env:TEMP "ehviewer-release-$buildTime.md"
-[System.IO.File]::WriteAllText($notesFile, $body, (New-Object System.Text.UTF8Encoding($false)))
-
-# 资产名固定：客户端只取第一个 .apk 结尾的资产，名字老变就会堆出一串旧包
-$assetName = "default.apk"
-
-# gh 不认 "路径#别名" 这种写法，中文路径还会被截断
-# （实测 很太之家Pro.apk 上传后变成 Pro.apk，所以这里改成 ASCII 名再传）。上传前统一复制到临时目录、
-# 再以 default.apk 这个名字传上去，资产名才稳定。
-$uploadDir = Join-Path $env:TEMP "ehviewer-release-$buildTime"
-New-Item -ItemType Directory -Force -Path $uploadDir | Out-Null
-$uploadSrc = Join-Path $uploadDir $assetName
-Copy-Item $Apk $uploadSrc -Force
-# 注意：PowerShell 5.1 下原生命令往 stderr 写东西会触发 NativeCommandError，
-# 这里临时把 ErrorActionPreference 放宽，只看退出码
-$prevEap = $ErrorActionPreference
-$ErrorActionPreference = 'Continue'
-& gh release view $tag --repo $Repo *> $null
-$exists = ($LASTEXITCODE -eq 0)
-$ErrorActionPreference = $prevEap
-
-$ErrorActionPreference = 'Continue'
-if ($exists) {
-    if (-not $Force) { throw "Release $tag 已存在；要覆盖上传请加 -Force" }
-    Write-Host "覆盖上传到已有 Release $tag ..." -ForegroundColor Cyan
-    # 清掉名字不同的旧 apk 资产，否则客户端 firstOrNull 可能拿到旧包；
-    # 同名的走 --clobber 原地替换，不会留空窗期
-    $stale = (& gh release view $tag --repo $Repo --json assets | ConvertFrom-Json).assets |
-        Where-Object { $_.name -like "*.apk" } | ForEach-Object { $_.name }
-    foreach ($n in $stale) {
-        if (-not [string]::IsNullOrWhiteSpace($n) -and $n -ne $assetName) {
-            & gh release delete-asset $tag $n --repo $Repo --yes *> $null
-        }
-    }
-    & gh release upload $tag $uploadSrc --repo $Repo --clobber
+if ($DryRun) {
+    $notesOut = Join-Path $env:TEMP "hentaiworld-release-notes-$version.md"
 } else {
-    Write-Host "创建 Release $tag ..." -ForegroundColor Cyan
-    & gh release create $tag $uploadSrc --repo $Repo --title "HentaiWorld $tag" --notes-file $notesFile
+    $outDir = Join-Path $root 'out'
+    if (-not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Force -Path $outDir | Out-Null }
+    $notesOut = Join-Path $outDir "release-notes-$version.md"
 }
-if ($LASTEXITCODE -ne 0) { throw "gh 发布失败（exit $LASTEXITCODE）" }
+[IO.File]::WriteAllText($notesOut, $body, (New-Object Text.UTF8Encoding($false)))
 
-# 正文必须跟着资产一起更新。只覆盖资产不刷正文时，客户端会用旧 SHA256
-# 去校验新包，结果就是「下載的檔案校驗失敗，已丟棄」。
-& gh release edit $tag --repo $Repo --title "HentaiWorld $tag" --notes-file $notesFile
-if ($LASTEXITCODE -ne 0) { throw "刷新 Release 正文失败（exit $LASTEXITCODE）" }
-
-# 以 GitHub 自己算的 digest 回读核对，确认线上就是本地这个包。
-# 注意：不要用 --jq 传带双引号的表达式——PowerShell 5.1 调原生命令会把引号吃掉，
-# jq 收到 select(.name == default.apk) 就报 "function not defined"。
-$info = & gh api "repos/$Repo/releases/tags/$tag" | ConvertFrom-Json
-$asset = $info.assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
-$remoteDigest = if ($null -ne $asset) { [string]$asset.digest } else { "" }
-$ErrorActionPreference = $prevEap
-if ($remoteDigest -ne "sha256:$sha") {
-    throw "线上资产与本地包不一致：本地 sha256:$sha，线上 $remoteDigest"
+$ghArgs = @(
+    'release', 'create', $tag, $Apk,
+    '--repo', $Repo,
+    '--title', $Title,
+    '--notes-file', $notesOut,
+    '--target', $TargetBranch,
+    '--latest'
+)
+$sizeMb = [math]::Round($apkItem.Length / 1MB, 2)
+if ($DryRun) {
+    Write-Host "DryRun：不调用 GitHub。" -ForegroundColor Yellow
+    Write-Host "  APK        $($apkItem.FullName)"
+    Write-Host "  size       $($apkItem.Length) bytes ($sizeMb MB)"
+    Write-Host "  repo       $Repo"
+    Write-Host "  tag        $tag"
+    Write-Host "  title      $Title"
+    Write-Host "  target     $TargetBranch"
+    Write-Host "  sha256     $sha"
+    Write-Host "  build_time $buildTime"
+    Write-Host "  commit     $commitSha"
+    Write-Host "  notes      $notesOut"
+    Write-Host ""
+    Write-Host "----- release notes -----"
+    Write-Host $body.TrimEnd()
+    Write-Host "-------------------------"
+    $display = $ghArgs | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
+    Write-Host ("gh " + ($display -join ' '))
+    return
 }
+
+& gh @ghArgs
+if ($LASTEXITCODE -ne 0) { throw "gh release create 失败（exit $LASTEXITCODE）" }
+
+$releaseJson = & gh api "repos/$Repo/releases/tags/$tag" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $releaseJson) { throw "回读 Release 失败：$tag" }
+if ([bool]$releaseJson.draft -or [bool]$releaseJson.prerelease) {
+    throw "线上 Release 不是正式版（draft=$($releaseJson.draft), prerelease=$($releaseJson.prerelease)）"
+}
+$remoteAsset = @($releaseJson.assets | Where-Object { $_.name -eq $apkName }) | Select-Object -First 1
+if (-not $remoteAsset) { throw "线上找不到附件：$apkName" }
+if ([string]$remoteAsset.digest -ne "sha256:$sha") {
+    throw "线上附件摘要与本地不一致：本地 sha256:$sha，线上 $($remoteAsset.digest)"
+}
+if ([long]$remoteAsset.size -ne $apkItem.Length) {
+    throw "线上附件大小与本地不一致：本地 $($apkItem.Length)，线上 $($remoteAsset.size)"
+}
+$isLatest = (& gh release view $tag --repo $Repo --json isLatest --jq .isLatest).Trim()
+if ($isLatest -ne 'true') { throw "Release $tag 未成为 Latest（isLatest=$isLatest）" }
 
 Write-Host ""
 Write-Host "已发布：https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green
 Write-Host "  tag        $tag"
 Write-Host "  commit     $commitSha"
-Write-Host "  APK        $sizeMb MB"
+Write-Host "  APK        $apkName ($($apkItem.Length) bytes)"
 Write-Host "  SHA256     $sha"
+Write-Host "  BUILD_TIME $buildTime"
+Write-Host "  notes      $notesOut"
 Write-Host ""
 Write-Host "手机打开 App → 设置 → 检查更新 即可看到这一版。"

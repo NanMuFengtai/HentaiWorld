@@ -112,15 +112,17 @@ class ReleaseWorkflowTest(private val scenario: String, private val expectedErro
             }
         }
         val capture = temp.resolve("output.log")
-        val builder = ProcessBuilder("bash", "-c", script)
+        val scriptFile = temp.resolve("publish.sh").apply { writeText(script) }
+        val builder = ProcessBuilder("bash", scriptFile.toAbsolutePath().toString())
             .directory(temp.toFile()).redirectErrorStream(true).redirectOutput(capture.toFile())
         builder.environment().apply {
-            this["PATH"] = bin.absolutePathString() + File.pathSeparator + getValue("PATH")
+            this["PATH"] = bin.absolutePathString() + File.pathSeparator + (get("PATH") ?: get("Path") ?: "")
             this["MOCK_RELEASE_STATE"] = stateFile.absolutePathString()
             this["GH_TOKEN"] = "offline-test-token"
             this["GH_REPO"] = "example/offline"
             this["RELEASE_TAG"] = tag
             this["SOURCE_SHA"] = RELEASE_SOURCE
+            this["BUILD_TIME"] = "1797666266"
         }
         val process = builder.start()
         if (!process.waitFor(60, TimeUnit.SECONDS)) {
@@ -135,6 +137,11 @@ class ReleaseWorkflowTest(private val scenario: String, private val expectedErro
             assertEquals(RELEASE_SOURCE, state["tag"])
             assertEquals(true, state["published"])
             assertEquals(attachments.map { it.getValue("name") }.toSet(), state["assets"].array().toSet())
+            val universalSha = attachments.single { it.getValue("name") == "HentaiWorld-2.34.56-universal.apk" }.getValue("sha256")
+            val body = state["release_body"] as? String ?: ""
+            assertTrue(body, body.contains("SHA256: $universalSha"))
+            assertTrue(body, body.contains("BUILD_TIME: 1797666266"))
+            assertTrue(body, body.contains("COMMIT: ${RELEASE_SOURCE.take(7)}"))
             if (scenario.startsWith("draft-")) assertFalse(calls.any { it.take(2) == listOf("release", "create") })
             if (scenario == "first-publication") {
                 val createTag = calls.indexOfFirst { "POST" in it }
@@ -200,6 +207,12 @@ object MockReleaseGitHub {
                         // Put matching drafts on a subsequent page to exercise pagination.
                         json(listOf(emptyList<Any>(), releases))
                     }
+                    endpoint == "releases/generate-notes" -> {
+                        check("--method" in args && "POST" in args)
+                        check("tag_name=$tag" in args && "target_commitish=$RELEASE_SOURCE" in args)
+                        val body = "## What's Changed\n\n- test release notes\n"
+                        if ("--jq" in args) body else json(mapOf("name" to tag, "body" to body))
+                    }
                     endpoint == "git/ref/tags/$tag" -> {
                         if (scenario == "ref-permission-error") fail(403)
                         val sha = state["tag"] as? String ?: initialTag() ?: fail(404)
@@ -248,6 +261,10 @@ object MockReleaseGitHub {
                     "edit" -> {
                         check("--draft=false" in args)
                         check("--latest" in args && "--prerelease" !in args)
+                        val notesIndex = args.indexOf("--notes-file")
+                        if (notesIndex >= 0 && notesIndex + 1 < args.size) {
+                            state["release_body"] = Path.of(args[notesIndex + 1]).readText()
+                        }
                         state["published"] = true
                         ""
                     }
