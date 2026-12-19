@@ -138,8 +138,9 @@ class ReleaseNotesMarkdownTest {
 
     @Test
     fun `未闭合标记按原文保留不丢字`() {
-        val inline = ReleaseNotesMarkdown.parseInline("**未闭合 和 `代码 和 [文字](https://example.com)")
-        assertEquals("**未闭合 和 `代码 和 [文字](https://example.com)", inline.text)
+        // 末尾的链接缺少右括号，属于畸形链接：与未闭合标记一样按原文保留。
+        val inline = ReleaseNotesMarkdown.parseInline("**未闭合 和 `代码 和 [文字](https://example.com")
+        assertEquals("**未闭合 和 `代码 和 [文字](https://example.com", inline.text)
         assertTrue(inline.spans.isEmpty())
 
         val blocks = ReleaseNotesMarkdown.parse("**未闭合 段落")
@@ -161,5 +162,66 @@ class ReleaseNotesMarkdownTest {
         val parsed = ReleaseNotesMarkdown.parse(long).single() as MarkdownBlock.Paragraph
         assertEquals("x".repeat(20000) + " 粗体 " + "y".repeat(20000), parsed.text.text)
         assertTrue(parsed.text.spans.single().bold)
+    }
+
+    @Test
+    fun `http与https链接只显示文字并带链接目标`() {
+        val inline = ReleaseNotesMarkdown.parseInline("见 [文档](https://example.com/a) 和 [旧站](http://example.com/b)")
+        assertEquals("见 文档 和 旧站", inline.text)
+        val links = inline.spans.filter { it.link != null }
+        assertEquals(listOf("https://example.com/a", "http://example.com/b"), links.map { it.link })
+        assertEquals("文档", inline.text.substring(links[0].start, links[0].end))
+        assertEquals("旧站", inline.text.substring(links[1].start, links[1].end))
+    }
+
+    @Test
+    fun `链接支持标题列表与段落`() {
+        val blocks = ReleaseNotesMarkdown.parse(
+            "## 标题 [文档](https://example.com/doc)\n\n- 列表 [项](https://example.com/list)\n\n段落 [文字](http://example.com)",
+        )
+        val heading = blocks[0] as MarkdownBlock.Heading
+        val item = blocks[1] as MarkdownBlock.ListItem
+        val paragraph = blocks[2] as MarkdownBlock.Paragraph
+        assertEquals("标题 文档", heading.text.text)
+        assertEquals("列表 项", item.text.text)
+        assertEquals("段落 文字", paragraph.text.text)
+        assertEquals("https://example.com/doc", heading.text.spans.single { it.link != null }.link)
+        assertEquals("https://example.com/list", item.text.spans.single { it.link != null }.link)
+        assertEquals("http://example.com", paragraph.text.spans.single { it.link != null }.link)
+    }
+
+    @Test
+    fun `链接与粗体行内代码共存且代码内不解析链接`() {
+        val inline = ReleaseNotesMarkdown.parseInline(
+            "**粗体 [链接](https://example.com)** 和 `代码 [不是链接](https://code.test)` 后 [正常](http://ok.test)",
+        )
+        assertEquals("粗体 链接 和 代码 [不是链接](https://code.test) 后 正常", inline.text)
+        val links = inline.spans.filter { it.link != null }
+        assertEquals(listOf("https://example.com", "http://ok.test"), links.map { it.link })
+        assertEquals("链接", inline.text.substring(links[0].start, links[0].end))
+        assertEquals("正常", inline.text.substring(links[1].start, links[1].end))
+        assertTrue(inline.spans.any { it.bold && it.start == 0 && it.end == inline.text.indexOf(" 和") })
+        val codeText = inline.text.indexOf("代码 [不是链接]")
+        assertTrue(inline.spans.any { it.code && it.start == codeText })
+        assertTrue(links.none { it.start >= codeText && it.end <= codeText + "代码 [不是链接](https://code.test)".length })
+    }
+
+    @Test
+    fun `非http链接与畸形链接保持原文不崩`() {
+        val cases = listOf(
+            "[旧站](ftp://example.com)",
+            "[邮件](mailto:a@example.com)",
+            "[空]()",
+            "[无主机](https://)",
+            "[带空格](https://example.com/a b)",
+            "[未闭合](https://example.com",
+            "[缺失地址]",
+            "[](https://example.com)",
+        )
+        cases.forEach { raw ->
+            val inline = ReleaseNotesMarkdown.parseInline(raw)
+            assertEquals(raw, inline.text)
+            assertTrue("应保持原文: $raw", inline.spans.none { it.link != null })
+        }
     }
 }
