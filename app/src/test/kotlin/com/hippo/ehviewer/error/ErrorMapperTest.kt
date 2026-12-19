@@ -4,12 +4,17 @@ import com.ehviewer.core.i18n.R
 import com.ehviewer.core.source.SourceException
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import java.io.EOFException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.file.AccessDeniedException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -20,11 +25,12 @@ import org.junit.Test
 class ErrorMapperTest {
 
     @Test
-    fun allTwelveKindsHaveHumanTitleReasonAndActions() {
+    fun allKindsHaveHumanTitleReasonAndActions() {
         val cases = listOf(
             ErrorMapper.classify(UnknownHostException("api.example.com")) to ErrorKind.OFFLINE,
             ErrorMapper.classify(IOException("net::ERR_PROXY_CONNECTION_FAILED, ErrorCode=11")) to ErrorKind.PROXY_FAILURE,
             ErrorMapper.classify(SocketTimeoutException("timed out")) to ErrorKind.TIMEOUT,
+            ErrorMapper.classify(SSLHandshakeException("connection closed")) to ErrorKind.CONNECTION_INTERRUPTED,
             ErrorMapper.classify(SourceException.Http(403, "https://example.com/a")) to ErrorKind.SOURCE_FORBIDDEN,
             ErrorMapper.classify(SourceException.Unauthorized()) to ErrorKind.AUTH_EXPIRED,
             ErrorMapper.classify(SourceException.Parse("bad html")) to ErrorKind.PARSE_FAILED,
@@ -38,9 +44,84 @@ class ErrorMapperTest {
         for ((result, expected) in cases) {
             assertEquals(expected, result.kind)
             assertTrue("$expected 必须有主文案", result.titleRes != 0)
-            assertTrue("$expected 必须有原因/建议", result.reasonRes != 0)
+            if (expected == ErrorKind.UNKNOWN) {
+                assertNull("$expected 不应重复标题作为原因", result.reasonRes)
+            } else {
+                assertTrue("$expected 必须有原因/建议", result.reasonRes != 0)
+            }
             assertTrue("$expected 必须有操作", result.actions.isNotEmpty())
         }
+    }
+
+    @Test
+    fun tlsConnectionClosedIsConnectionInterruptedWithActionableReason() {
+        val handshake = SSLHandshakeException("connection closed")
+        val general = ErrorMapper.classify(handshake)
+        assertEquals(ErrorKind.CONNECTION_INTERRUPTED, general.kind)
+        assertEquals(R.string.error_connection_interrupted_title, general.titleRes)
+        assertEquals(R.string.error_connection_interrupted_reason, general.reasonRes)
+        assertEquals(listOf(ErrorAction.RETRY), general.actions)
+
+        val update = ErrorMapper.classify(handshake, ErrorContext.UPDATE)
+        assertEquals(ErrorKind.CONNECTION_INTERRUPTED, update.kind)
+        assertEquals(R.string.error_connection_interrupted_title, update.titleRes)
+        assertEquals(R.string.error_update_connection_reason, update.reasonRes)
+        assertEquals(listOf(ErrorAction.RETRY), update.actions)
+
+        val reset = ErrorMapper.classify(SSLException("Connection reset"))
+        assertEquals(ErrorKind.CONNECTION_INTERRUPTED, reset.kind)
+        val brokenPipe = ErrorMapper.classify(SSLException("Broken pipe"))
+        assertEquals(ErrorKind.CONNECTION_INTERRUPTED, brokenPipe.kind)
+        val eofCause = ErrorMapper.classify(IOException("wrapper", SSLException("Read error", EOFException())))
+        assertEquals(ErrorKind.CONNECTION_INTERRUPTED, eofCause.kind)
+        val wrapped = ErrorMapper.classify(IOException("unexpected end of stream", SSLHandshakeException("connection closed")))
+        assertEquals(ErrorKind.CONNECTION_INTERRUPTED, wrapped.kind)
+        val throughProxy = ErrorMapper.classify(
+            IOException("Failed to connect to proxy 127.0.0.1:7890", SSLHandshakeException("connection closed")),
+        )
+        assertEquals(ErrorKind.PROXY_FAILURE, throughProxy.kind)
+
+        val fromMessage = ErrorMapper.classifyMessage("javax.net.ssl.SSLHandshakeException: connection closed")
+        assertEquals(ErrorKind.CONNECTION_INTERRUPTED, fromMessage.kind)
+        assertEquals(
+            R.string.error_update_connection_reason,
+            ErrorMapper.classifyMessage("javax.net.ssl.SSLHandshakeException: connection closed", ErrorContext.UPDATE).reasonRes,
+        )
+    }
+
+    @Test
+    fun tlsCertificateFailuresAreNotConnectionInterrupted() {
+        val trustAnchor = SSLHandshakeException(
+            "java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.",
+        )
+        assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classify(trustAnchor).kind)
+        assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classify(trustAnchor, ErrorContext.UPDATE).kind)
+
+        val certCause = SSLHandshakeException("connection closed").apply {
+            initCause(CertificateException("bad certificate"))
+        }
+        assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classify(certCause).kind)
+
+        val peerUnverified = SSLHandshakeException("Hostname api.github.com not verified").apply {
+            initCause(SSLPeerUnverifiedException("Hostname api.github.com not verified"))
+        }
+        assertEquals(ErrorKind.UNKNOWN, ErrorMapper.classify(peerUnverified).kind)
+        assertEquals(
+            ErrorKind.UNKNOWN,
+            ErrorMapper.classifyMessage(
+                "javax.net.ssl.SSLHandshakeException: java.security.cert.CertPathValidatorException: " +
+                    "Trust anchor for certification path not found.",
+            ).kind,
+        )
+    }
+
+    @Test
+    fun unknownHasNoDuplicatedReasonLine() {
+        val unknown = ErrorMapper.classify(IllegalStateException("boom"))
+        assertEquals(ErrorKind.UNKNOWN, unknown.kind)
+        assertEquals(R.string.error_unknown_title, unknown.titleRes)
+        assertNull(unknown.reasonRes)
+        assertNull(ErrorMapper.classifyHttp(500).reasonRes)
     }
 
     @Test

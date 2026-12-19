@@ -10,6 +10,7 @@ import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
+import java.io.EOFException
 import java.io.FileNotFoundException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -18,7 +19,12 @@ import java.net.SocketException
 import java.net.UnknownHostException
 import java.nio.file.AccessDeniedException
 import java.nio.file.NoSuchFileException
+import java.security.cert.CertPathBuilderException
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
 import java.util.concurrent.TimeoutException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.serialization.SerializationException
 
 /**
@@ -36,6 +42,9 @@ enum class ErrorKind {
 
     /** 请求超时、响应太慢。 */
     TIMEOUT,
+
+    /** TLS 握手或连接在传输中被网络/对端中断（connection closed、reset、EOF 等）。 */
+    CONNECTION_INTERRUPTED,
 
     /** 来源返回 403/拒绝访问（更新通道限流见 [RATE_LIMITED]）。 */
     SOURCE_FORBIDDEN,
@@ -125,6 +134,19 @@ object ErrorMapper {
     private val errorCodeToken = Regex("""\bERR_[A-Z0-9_]+\b""")
     private val storagePermissionError = Regex("""\b(?:EACCES|EPERM)\b|Permission denied""", RegexOption.IGNORE_CASE)
     private val proxyWord = Regex("""\bproxy\b""", RegexOption.IGNORE_CASE)
+    private val tlsInterruptedMessage = Regex(
+        """connection\s+closed|connection\s+reset|reset\s+by\s+peer|closed\s+by\s+peer|broken\s+pipe|""" +
+            """unexpected\s+end(?:\s+of\s+(?:stream|input|file))?|unexpected\s+eof|\bEOF\b|stream\s+was\s+reset""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val certificateFailureMessage = Regex(
+        """Trust\s+anchor\s+for\s+certification\s+path\s+not\s+found|certification\s+path|""" +
+            """\bCertificateException\b|\bCertPathValidatorException\b|\bCertPathBuilderException\b|""" +
+            """\bSSLPeerUnverifiedException\b|\bHostname\b.*\bnot\s+verified|""" +
+            """certificate\s+(?:expired|not\s+yet\s+valid)|unable\s+to\s+find\s+valid\s+certification\s+path""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val tlsExceptionMarker = Regex("""SSLHandshakeException|SSLException|javax\.net\.ssl\.SSL""")
 
     private val proxyErrorTokens = setOf(
         "ERR_PROXY_CONNECTION_FAILED",
@@ -179,6 +201,14 @@ object ErrorMapper {
         }
         if (throwable == null) {
             return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail)
+        }
+        // 证书校验失败（Trust anchor / CertificateException / SSLPeerUnverifiedException 等）
+        // 不是连接被中断，保持未知兜底；必须在遍历 cause 前先排除，避免外层 SSLException 被误判。
+        if (chainHasCertificateFailure(throwable)) {
+            return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail)
+        }
+        if (chainHasTlsInterruption(throwable)) {
+            return build(ErrorKind.CONNECTION_INTERRUPTED, context, hasOfflineDownloads, detail)
         }
         val seen = HashSet<Throwable>()
         var current: Throwable? = throwable
@@ -266,6 +296,7 @@ object ErrorMapper {
             ErrorKind.OFFLINE -> R.string.error_offline_title
             ErrorKind.PROXY_FAILURE -> R.string.error_proxy_title
             ErrorKind.TIMEOUT -> R.string.error_timeout_title
+            ErrorKind.CONNECTION_INTERRUPTED -> R.string.error_connection_interrupted_title
             ErrorKind.SOURCE_FORBIDDEN -> R.string.error_forbidden_title
             ErrorKind.AUTH_EXPIRED -> R.string.error_auth_title
             ErrorKind.PARSE_FAILED -> R.string.error_parse_title
@@ -283,6 +314,11 @@ object ErrorMapper {
         reasonRes = when (kind) {
             ErrorKind.OFFLINE, ErrorKind.TIMEOUT, ErrorKind.IMAGE_LOAD_FAILED -> R.string.error_check_network
             ErrorKind.PROXY_FAILURE -> R.string.error_proxy_reason
+            ErrorKind.CONNECTION_INTERRUPTED -> if (context == ErrorContext.UPDATE) {
+                R.string.error_update_connection_reason
+            } else {
+                R.string.error_connection_interrupted_reason
+            }
             ErrorKind.SOURCE_FORBIDDEN -> R.string.error_forbidden_reason
             ErrorKind.AUTH_EXPIRED -> R.string.error_auth_reason
             ErrorKind.PARSE_FAILED -> R.string.error_parse_reason
@@ -290,7 +326,7 @@ object ErrorMapper {
             ErrorKind.RATE_LIMITED -> R.string.error_rate_limit_reason
             ErrorKind.DOWNLOAD_DIR_UNAVAILABLE -> R.string.error_download_dir_reason
             ErrorKind.LOCAL_FILE_MISSING -> R.string.error_local_file_reason
-            ErrorKind.UNKNOWN -> R.string.error_unknown_reason
+            ErrorKind.UNKNOWN -> null
         },
         actions = when (kind) {
             ErrorKind.OFFLINE -> if (hasOfflineDownloads) {
@@ -298,7 +334,9 @@ object ErrorMapper {
             } else {
                 listOf(ErrorAction.RETRY)
             }
-            ErrorKind.PROXY_FAILURE, ErrorKind.TIMEOUT, ErrorKind.SOURCE_FORBIDDEN, ErrorKind.UNKNOWN ->
+            ErrorKind.PROXY_FAILURE, ErrorKind.TIMEOUT, ErrorKind.CONNECTION_INTERRUPTED,
+            ErrorKind.SOURCE_FORBIDDEN, ErrorKind.UNKNOWN,
+            ->
                 listOf(ErrorAction.RETRY)
             ErrorKind.AUTH_EXPIRED -> listOf(ErrorAction.LOGIN)
             ErrorKind.PARSE_FAILED -> listOf(ErrorAction.RETRY, ErrorAction.BACK)
@@ -379,6 +417,11 @@ object ErrorMapper {
         ) {
             return ErrorKind.TIMEOUT
         }
+        val tlsInterruptedText = tlsExceptionMarker.containsMatchIn(text) &&
+            tlsInterruptedMessage.containsMatchIn(text)
+        if (tlsInterruptedText && !certificateFailureMessage.containsMatchIn(text)) {
+            return ErrorKind.CONNECTION_INTERRUPTED
+        }
         val isFileMissingText = text.startsWith("java.nio.file.NoSuchFileException") ||
             text.startsWith("java.io.FileNotFoundException")
         if (isFileMissingText) {
@@ -423,5 +466,43 @@ object ErrorMapper {
             return true
         }
         return proxyWord.containsMatchIn(text)
+    }
+
+    /** 证书校验失败只看明确类型/文案，避免把普通的连接被中断归到证书问题。 */
+    private fun isCertificateFailure(error: Throwable): Boolean = error is CertificateException ||
+        error is CertPathValidatorException ||
+        error is CertPathBuilderException ||
+        error is SSLPeerUnverifiedException ||
+        certificateFailureMessage.containsMatchIn(error.message.orEmpty())
+
+    private fun chainHasCertificateFailure(start: Throwable): Boolean {
+        val seen = HashSet<Throwable>()
+        var current: Throwable? = start
+        while (current != null && seen.add(current)) {
+            if (isCertificateFailure(current)) return true
+            current = current.cause
+        }
+        return false
+    }
+
+    /**
+     * okhttp/Conscrypt 会包装异常：只有 cause 链里确有 SSLException/SSLHandshakeException，
+     * 且链上某层 message 或 EOFException 明确是连接被中断时才算，不看普通 IO 异常。
+     */
+    private fun chainHasTlsInterruption(start: Throwable): Boolean {
+        val seen = HashSet<Throwable>()
+        var current: Throwable? = start
+        var hasTlsException = false
+        var hasInterruptionMarker = false
+        var hasProxyMarker = false
+        while (current != null && seen.add(current)) {
+            if (current is SSLException) hasTlsException = true
+            if (current is EOFException) hasInterruptionMarker = true
+            if (tlsInterruptedMessage.containsMatchIn(current.message.orEmpty())) hasInterruptionMarker = true
+            if (hasProxyMarker(current.message)) hasProxyMarker = true
+            current = current.cause
+        }
+        // 明确指向代理的错误继续走 PROXY_FAILURE，提示检查代理设置更贴切。
+        return hasTlsException && hasInterruptionMarker && !hasProxyMarker
     }
 }

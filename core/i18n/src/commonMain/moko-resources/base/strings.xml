@@ -955,9 +955,12 @@
     <string name="error_update_rate_limit_title">Update checks are being rate-limited. Please try again later</string>
     <string name="error_download_dir_title">Can\'t access the download folder</string>
     <string name="error_local_file_missing_title">The local file is missing</string>
+    <string name="error_connection_interrupted_title">Connection interrupted</string>
     <string name="error_unknown_title">Failed to load. Please try again later</string>
     <string name="error_check_network">Check your network connection and try again</string>
     <string name="error_proxy_reason">Check your proxy settings and try again</string>
+    <string name="error_connection_interrupted_reason">Check your network connection, VPN or proxy settings and try again</string>
+    <string name="error_update_connection_reason">Unable to reach GitHub. Check whether your VPN or proxy covers api.github.com, or switch networks and try again</string>
     <string name="error_forbidden_reason">Try again later, or search another source</string>
     <string name="error_auth_reason">Sign in again to keep using this source</string>
     <string name="error_parse_reason">The source page may have changed</string>
@@ -965,7 +968,6 @@
     <string name="error_rate_limit_reason">Please try again later</string>
     <string name="error_download_dir_reason">Choose an accessible download folder again</string>
     <string name="error_local_file_reason">Download again to restore the file</string>
-    <string name="error_unknown_reason">Please try again later</string>
     <string name="error_action_reload">Reload</string>
     <string name="error_action_login">Sign in</string>
     <string name="error_action_view_downloads">View downloads</string>

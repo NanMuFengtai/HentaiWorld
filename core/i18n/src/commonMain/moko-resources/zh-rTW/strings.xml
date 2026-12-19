@@ -739,9 +739,12 @@
     <string name="error_update_rate_limit_title">更新請求過於頻繁，請稍後再試</string>
     <string name="error_download_dir_title">無法存取的下載資料夾</string>
     <string name="error_local_file_missing_title">本機檔案已遺失</string>
+    <string name="error_connection_interrupted_title">連線被中斷</string>
     <string name="error_unknown_title">載入失敗，請稍後重試</string>
     <string name="error_check_network">檢查網路連線後再試</string>
     <string name="error_proxy_reason">檢查代理設定後再試</string>
+    <string name="error_connection_interrupted_reason">請檢查網路連線、VPN 或代理設定後重試</string>
+    <string name="error_update_connection_reason">無法連線 GitHub，請檢查 VPN/代理是否覆蓋 api.github.com，或切換網路後重試</string>
     <string name="error_forbidden_reason">稍後再試，或換來源搜尋</string>
     <string name="error_auth_reason">重新登入後可繼續使用該來源</string>
     <string name="error_parse_reason">來源頁面可能已改版</string>
@@ -749,7 +752,6 @@
     <string name="error_rate_limit_reason">稍後再試</string>
     <string name="error_download_dir_reason">請重新選擇可存取的下載資料夾</string>
     <string name="error_local_file_reason">重新下載以恢復檔案</string>
-    <string name="error_unknown_reason">請稍後重試</string>
     <string name="error_action_reload">重新載入</string>
     <string name="error_action_login">去登入</string>
     <string name="error_action_view_downloads">查看已下載</string>
