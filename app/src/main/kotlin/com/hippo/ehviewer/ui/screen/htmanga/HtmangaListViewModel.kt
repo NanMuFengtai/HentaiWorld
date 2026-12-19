@@ -32,6 +32,33 @@ internal fun mergeHtmangaPage(
 ): List<SourceGallery> = (if (reset) incoming else current + incoming).distinctBy { it.id }
 
 /**
+ * 列表请求代次门：reload/切换条件后旧请求即使晚到也不能改列表或清掉新请求的 loading。
+ * [begin] 开新代次并接管 loading；旧代次的 [finish] 返回 false，只有最新代次能收尾。
+ */
+internal class HtmangaListRequestGate {
+    private var generation = 0L
+    private var loadingGeneration = 0L
+
+    val isLoading: Boolean
+        get() = loadingGeneration != 0L && loadingGeneration == generation
+
+    fun begin(): Long {
+        generation += 1
+        loadingGeneration = generation
+        return generation
+    }
+
+    fun isCurrent(token: Long): Boolean = token == generation
+
+    /** 返回 true 表示这次完成属于最新请求，调用方应把 loading 置回 false。 */
+    fun finish(token: Long): Boolean {
+        if (token != generation || loadingGeneration != token) return false
+        loadingGeneration = 0L
+        return true
+    }
+}
+
+/**
  * 绅士漫画列表页：最新 / 分类 / 搜索共用。
  *
  * 分类是站点固定的几项（同人誌·漢化 之类），直接摆在列表顶部当 chips，不用进设置。
@@ -61,6 +88,8 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
 
     private var started = false
     private var job: Job? = null
+    private var listVersion = 0L
+    private val requestGate = HtmangaListRequestGate()
 
     fun ensureLoaded() {
         if (started) return
@@ -69,17 +98,13 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
     }
 
     fun reload() {
-        job?.cancel()
-        items = emptyList()
-        page = 0
-        hasMore = false
-        error = null
-        fetch(next = 0)
+        listVersion += 1
+        startRequest(next = 0, reset = true)
     }
 
     fun loadMore() {
         if (loading || !hasMore) return
-        fetch(next = page + 1)
+        startRequest(next = page + 1, reset = false)
     }
 
     fun search(text: String) {
@@ -94,25 +119,38 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
         reload()
     }
 
-    private fun fetch(next: Int) {
-        if (loading) return
+    private fun startRequest(next: Int, reset: Boolean) {
+        // 先把旧请求取消，再由代次门接管 loading：旧任务的 finally 只能收尾自己那一代，
+        // 不会吞掉 reload 后立刻发出的新请求（首屏加载中切分类/重搜时尤其明显）。
+        job?.cancel()
+        val token = requestGate.begin()
+        if (reset) {
+            items = emptyList()
+            page = 0
+            hasMore = false
+            error = null
+        }
         loading = true
         job = viewModelScope.launch {
             try {
                 val result = HtmangaRepository.list(buildQuery(next))
+                if (!requestGate.isCurrent(token)) return@launch
                 items = mergeHtmangaPage(items, result.galleries, reset = next == 0)
                 page = next
                 hasMore = result.hasMore
                 error = null
                 AppLog.i(TAG, "page $next loaded ${result.galleries.size} more=${result.hasMore}")
-                enrichCollectionsInBackground(result.galleries)
+                enrichCollectionsInBackground(result.galleries, listVersion)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                if (!requestGate.isCurrent(token)) return@launch
                 error = htmangaErrorText(e)
                 AppLog.w(TAG, "page $next failed", e)
             } finally {
-                loading = false
+                if (requestGate.finish(token)) {
+                    loading = false
+                }
             }
         }
     }
@@ -121,11 +159,13 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
      * 合集本在列表里只带话数、不带总页数；先出列表再后台补。
      * 补到的页数按 id 合并回当前列表，拿不到就保持原样（UI 展示话数，不显示 0P）。
      */
-    private fun enrichCollectionsInBackground(galleries: List<SourceGallery>) {
+    private fun enrichCollectionsInBackground(galleries: List<SourceGallery>, version: Long) {
+        if (version != listVersion) return
         if (galleries.none { it.pageCount <= 0 && (it.chapterCount ?: 0) > 0 }) return
         viewModelScope.launch {
             // 首屏已先出；这里只是后台补页，可以等慢请求回写当前列表，别只停在「N 话」
             val enriched = HtmangaRepository.enrichCollectionPages(galleries, budgetMs = COLLECTION_ENRICH_WAIT_MS)
+            if (version != listVersion) return@launch
             items = mergeCollectionPages(items, enriched)
         }
     }
