@@ -395,7 +395,7 @@ private fun NhentaiCard(item: NhentaiApi.GalleryItem, progress: Int = 0, onClick
     val thumbUrl = remember(item.thumbnail) { NhentaiCdn.thumb(item.thumbnail) }
     val readState = cardReadProgress(progress, item.num_pages)
     val pagesText = pagesMetaText(item.num_pages, null, pagesUnit, chaptersUnit)
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         Box {
             SharedElementBox(key = nhentaiCoverKey(item.id), shape = ShapeDefaults.Medium) {
                 Box(
@@ -413,7 +413,14 @@ private fun NhentaiCard(item: NhentaiApi.GalleryItem, progress: Int = 0, onClick
                     )
                 }
             }
-            CardReadProgressBar(readState, Modifier.align(Alignment.BottomStart))
+            // 进度条单独套一层与封面同形的圆角裁剪，底部两角不再露成直角。
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(MaterialTheme.shapes.medium),
+            ) {
+                CardReadProgressBar(readState, Modifier.align(Alignment.BottomStart))
+            }
             CardStatusBadges(
                 downloaded = false,
                 readState = readState.state,

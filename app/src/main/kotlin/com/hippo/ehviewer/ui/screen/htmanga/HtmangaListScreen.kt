@@ -234,7 +234,7 @@ private fun Centered(content: @Composable () -> Unit) {
 private fun HtmangaCard(item: SourceGallery, onClick: () -> Unit) {
     val pagesUnit = stringResource(R.string.unit_pages)
     val chaptersUnit = stringResource(R.string.unit_chapters)
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         HtmangaCover(
             image = item.cover,
             modifier = Modifier

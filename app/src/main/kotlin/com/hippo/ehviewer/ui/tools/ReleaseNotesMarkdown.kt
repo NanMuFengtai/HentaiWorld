@@ -1,9 +1,14 @@
 package com.hippo.ehviewer.ui.tools
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -13,18 +18,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 
-/** 行内片段：粗体与行内代码（区间左闭右开，UTF-16 下标）。 */
+/** 行内片段：粗体、行内代码与 http(s) 链接（区间左闭右开，UTF-16 下标）。 */
 data class MarkdownSpan(
     val start: Int,
     val end: Int,
     val bold: Boolean = false,
     val code: Boolean = false,
+    val link: String? = null,
 )
 
 data class MarkdownInline(
@@ -36,13 +45,14 @@ sealed interface MarkdownBlock {
     data class Heading(val level: Int, val text: MarkdownInline) : MarkdownBlock
     data class ListItem(val depth: Int, val marker: String, val text: MarkdownInline) : MarkdownBlock
     data class Paragraph(val text: MarkdownInline) : MarkdownBlock
+    data class Quote(val text: MarkdownInline) : MarkdownBlock
 }
 
 /**
  * Release 说明用的 Markdown 小解析器（不引第三方库）。
  *
  * 只认发布说明实际用到的子集：`#` 标题（2～6 级）、`-` / `*` 无序列表（含嵌套缩进）、
- * `1.` 有序列表、段落、`**粗体**`、`` `行内代码` ``；分隔线直接忽略。
+ * `1.` 有序列表、段落、`>` 引用块、`**粗体**`、`` `行内代码` ``、`[文字](http(s)://...)` 链接；分隔线直接忽略。
  * 解析是纯函数，页面只负责把 [MarkdownBlock] 画出来。
  */
 object ReleaseNotesMarkdown {
@@ -50,6 +60,7 @@ object ReleaseNotesMarkdown {
     private val HeadingRegex = Regex("^(#{1,6})[ \\t]+(.+?)(?:[ \\t]+#+)?[ \\t]*$")
     private val UnorderedRegex = Regex("^([ \\t]*)[-*+]\\s+(.+)$")
     private val OrderedRegex = Regex("^([ \\t]*)(\\d+)[.)]\\s+(.+)$")
+    private val QuoteRegex = Regex("^[ \\t]*>[ \\t]?(.*)$")
 
     // 只认确实像发布标题的首标题：HentaiWorld X.Y.Z（可带构建号）或 x.y.z（可带 (构建号)）。
     private val VersionHeadingRegex = Regex(
@@ -62,6 +73,7 @@ object ReleaseNotesMarkdown {
         val lines = source.replace("\r\n", "\n").replace('\r', '\n').split('\n')
         val blocks = mutableListOf<MarkdownBlock>()
         val paragraph = StringBuilder()
+        val quote = StringBuilder()
 
         fun flushParagraph() {
             val text = paragraph.toString().trim()
@@ -69,17 +81,38 @@ object ReleaseNotesMarkdown {
             paragraph.setLength(0)
         }
 
+        fun flushQuote() {
+            val text = quote.toString().trim()
+            if (text.isNotEmpty()) blocks += MarkdownBlock.Quote(parseInline(text))
+            quote.setLength(0)
+        }
+
         for (raw in lines) {
             val line = raw.trimEnd()
             val trimmed = line.trim()
             if (trimmed.isEmpty()) {
                 flushParagraph()
+                flushQuote()
                 continue
             }
             if (trimmed == "---" || trimmed == "***" || trimmed == "___") {
                 flushParagraph()
+                flushQuote()
                 continue
             }
+            val quoted = QuoteRegex.matchEntire(line)
+            if (quoted != null) {
+                flushParagraph()
+                val content = quoted.groupValues[1].trim()
+                if (content.isEmpty()) {
+                    flushQuote()
+                } else {
+                    if (quote.isNotEmpty()) quote.append('\n')
+                    quote.append(content)
+                }
+                continue
+            }
+            flushQuote()
             val heading = HeadingRegex.matchEntire(trimmed)
             if (heading != null) {
                 flushParagraph()
@@ -113,6 +146,7 @@ object ReleaseNotesMarkdown {
             paragraph.append(trimmed)
         }
         flushParagraph()
+        flushQuote()
         return blocks
     }
 
@@ -172,24 +206,88 @@ object ReleaseNotesMarkdown {
                     continue
                 }
             }
+            if (src[i] == '[') {
+                val closeLabel = src.indexOf(']', i + 1).takeIf { it in (i + 1) until end } ?: -1
+                if (closeLabel > i + 1 && closeLabel + 1 < end && src[closeLabel + 1] == '(') {
+                    val closeUrl = findClosingParen(src, closeLabel + 2, end)
+                    if (closeUrl > closeLabel + 2) {
+                        val label = src.substring(i + 1, closeLabel)
+                        val url = src.substring(closeLabel + 2, closeUrl).trim()
+                        if (label.isNotBlank() && isLinkUrl(url)) {
+                            val segStart = out.length
+                            parseInlineRange(src, i + 1, closeLabel, out, spans)
+                            val segEnd = out.length
+                            if (segEnd > segStart) {
+                                spans += MarkdownSpan(segStart, segEnd, link = url)
+                            }
+                            i = closeUrl + 1
+                            continue
+                        }
+                    }
+                }
+            }
             out.append(src[i])
             i++
         }
     }
+
+    /** 只把带主机名的 http/https 地址当作可点链接；其它 scheme 或畸形写法保留原文。 */
+    private fun isLinkUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        val afterScheme = when {
+            lower.startsWith("https://") -> url.substring(8)
+            lower.startsWith("http://") -> url.substring(7)
+            else -> return false
+        }
+        if (afterScheme.isEmpty() || afterScheme.any { it.isWhitespace() }) return false
+        val authority = afterScheme
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+        return authority.isNotEmpty() && !authority.startsWith(':')
+    }
+
+    /** 找与 `(` 配对的 `)`（URL 内允许成对括号，如 `...(bar)`）；找不到返回 -1。 */
+    private fun findClosingParen(src: String, start: Int, end: Int): Int {
+        var depth = 0
+        var i = start
+        while (i < end) {
+            when (src[i]) {
+                '(' -> depth++
+                ')' -> if (depth == 0) return i else depth--
+            }
+            i++
+        }
+        return -1
+    }
 }
 
-private fun MarkdownInline.toAnnotatedString(codeBackground: Color): AnnotatedString = buildAnnotatedString {
+private fun MarkdownInline.toAnnotatedString(codeBackground: Color, linkColor: Color): AnnotatedString = buildAnnotatedString {
     append(text)
     spans.forEach { span ->
-        addStyle(
-            SpanStyle(
-                fontWeight = if (span.bold) FontWeight.SemiBold else null,
-                fontFamily = if (span.code) FontFamily.Monospace else null,
-                background = if (span.code) codeBackground else Color.Unspecified,
-            ),
-            span.start,
-            span.end,
-        )
+        if (span.bold || span.code) {
+            addStyle(
+                SpanStyle(
+                    fontWeight = if (span.bold) FontWeight.SemiBold else null,
+                    fontFamily = if (span.code) FontFamily.Monospace else null,
+                    background = if (span.code) codeBackground else Color.Unspecified,
+                ),
+                span.start,
+                span.end,
+            )
+        }
+        span.link?.let { url ->
+            addLink(
+                LinkAnnotation.Url(
+                    url = url,
+                    styles = TextLinkStyles(
+                        style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                    ),
+                ),
+                span.start,
+                span.end,
+            )
+        }
     }
 }
 
@@ -201,11 +299,12 @@ private fun MarkdownInline.toAnnotatedString(codeBackground: Color): AnnotatedSt
 fun ReleaseNotes(text: String, modifier: Modifier = Modifier) {
     val blocks = remember(text) { ReleaseNotesMarkdown.visibleBlocks(ReleaseNotesMarkdown.parse(text)) }
     val codeBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+    val linkColor = MaterialTheme.colorScheme.primary
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         blocks.forEach { block ->
             when (block) {
                 is MarkdownBlock.Heading -> Text(
-                    text = block.text.toAnnotatedString(codeBackground),
+                    text = block.text.toAnnotatedString(codeBackground, linkColor),
                     style = when (block.level) {
                         1 -> MaterialTheme.typography.titleLarge
                         2 -> MaterialTheme.typography.titleMedium
@@ -225,16 +324,32 @@ fun ReleaseNotes(text: String, modifier: Modifier = Modifier) {
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = block.text.toAnnotatedString(codeBackground),
+                        text = block.text.toAnnotatedString(codeBackground, linkColor),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 is MarkdownBlock.Paragraph -> Text(
-                    text = block.text.toAnnotatedString(codeBackground),
+                    text = block.text.toAnnotatedString(codeBackground, linkColor),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                is MarkdownBlock.Quote -> Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = block.text.toAnnotatedString(codeBackground, linkColor),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

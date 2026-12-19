@@ -331,7 +331,7 @@ private fun PicacgCard(item: SourceGallery, onClick: () -> Unit) {
         pagesMetaText(item.pageCount, item.chapterCount, pagesUnit, chaptersUnit),
         item.subtitle,
     )
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         PicacgImage(
             image = item.cover,
             modifier = Modifier
