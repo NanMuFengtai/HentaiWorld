@@ -136,6 +136,7 @@ fun DetailInfoHeader(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetailIdRow(displayId: String, onCopy: () -> Unit) {
     val copyLabel = stringResource(R.string.detail_copy_id)
@@ -147,7 +148,8 @@ private fun DetailIdRow(displayId: String, onCopy: () -> Unit) {
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .clip(MaterialTheme.shapes.small)
-                .clickable(role = Role.Button, onClick = onCopy)
+                // 禁漫原来就支持长按编号复制；短按与长按统一走同一个复制动作。
+                .combinedClickable(onClick = onCopy, onLongClick = onCopy)
                 .padding(vertical = 4.dp),
         )
         IconButton(onClick = onCopy) {
