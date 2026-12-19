@@ -140,8 +140,13 @@ if ([string]$remoteAsset.digest -ne "sha256:$sha") {
 if ([long]$remoteAsset.size -ne $apkItem.Length) {
     throw "线上附件大小与本地不一致：本地 $($apkItem.Length)，线上 $($remoteAsset.size)"
 }
-$isLatest = (& gh release view $tag --repo $Repo --json isLatest --jq .isLatest).Trim()
-if ($isLatest -ne 'true') { throw "Release $tag 未成为 Latest（isLatest=$isLatest）" }
+# 当前 gh 版本的 release view 不支持 isLatest 字段（v1.0.370 发布时因此误报退出 1）；
+# 改用 REST releases/latest 的 tag_name 与本次 tag 比较，失败/为空/不一致都抛错。
+$latestTagRaw = & gh api "repos/$Repo/releases/latest" --jq .tag_name
+if ($LASTEXITCODE -ne 0) { throw "回读 Latest Release 失败（exit $LASTEXITCODE）" }
+$latestTag = ($latestTagRaw | Out-String).Trim()
+if (-not $latestTag) { throw "线上没有 Latest Release（$Repo）" }
+if ($latestTag -ne $tag) { throw "Release $tag 未成为 Latest（线上 latest=$latestTag）" }
 
 Write-Host ""
 Write-Host "已发布：https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green
