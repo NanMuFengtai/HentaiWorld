@@ -213,3 +213,33 @@
 - 1.0.247 前 8 语种旧缺口 4016 条（ja 219 / ko 511 / de 487 / es 496 / fr 481 / nb-rNO 603 / th 502 / tr 717）仍回退英文；新补 304 条未经母语审校。
 - 巡检新发现 hitomi/哔咔列表加载中切分类的同类 reload 竞态（非本次引入，未改，留后续统一）。
 - 32 条清单剩余：E-Hentai 详情统一（待所有者定两处，推荐 1A+2A）、#16b、#17/#23、#22、#29、#31 P1+、#32 P1+、#9 余源、本地/全站搜索历史开关、主题 Phase 1/2、错误提示少量页面等。
+
+## 2026-12-20 · 1.0.378（用户录屏四项修复：标签比例/菜单锚点/搜索胶囊/标签跨源搜索）
+
+**背景**：用户 12-19 23:40 发 28 秒录屏，指出详情页标签比例差、右上角 ⋮ 菜单从屏幕中间弹出、点标签进入的列表页搜索条字体被裁、切换源标签只有高亮变化而列表不变（“在 E 站都好好的，一切源全都烂”）。项目负责人逐帧核对录屏（`user-video-1219`），确认四处根因并派工：码匠 `fix/detail-tag-video-1219`（`a28e942` + `e63c41e`）、铁匠 `fix/tag-query-mapping-1219`（`f6306b0`）；巡检两轮审查（首轮 3 项必须修，修正后均可合并）；合并 main `cf8a8e4`→`a0d9462`（count 378 → 1.0.378/10378），12-20 01:38 CST 发布 Latest（sha256 `ebe43152…e1246`）。
+
+**决定**
+
+1. **详情标签/作者点击统一走跨源结果页**：五源（Hitomi、nhentai、绅士漫画、禁漫、哔咔）详情标签/作者不再各进单源 `*ListScreen`，统一改为 `SourceResearchScreenDestination(source = 当前源, query = 原生/清理后的查询, displayQuery = 标签名)`，与 E-Hentai 标签点击一致；结果页顶部源 chips 通过 `SourceResearchViewModel.switchTo` + `QueryMapping` 真正按目标源重搜。新增 `detailTagSearchQuery` 纯函数统一 trim/空名兜底/nhentai 原生命名空间。
+2. **nhentai 原生查询映射（铁匠 `f6306b0`）**：实测 nhentai `/api/v2/search` 原生支持 `tag:/artist:/parody:/character:/group:/category:/language:`；`QueryMapping` 目标 nhentai 时保留这些命名空间并清洗 E 站引号/`$`，多词值**不加引号**（实测加引号 `character:"hakurei reimu"` 返回 0，不加引号 2215）；`SearchTermParser.NAMESPACES` 加 `category`；其它命名空间（如 `female:`）仍降级裸词+提示；`-排除` 仍判不支持；`language:` 不再判不支持。
+3. **未知来源（禁漫）不按画廊编号处理**：`researchSourceOfSiteKey(JM/未知)` 返回 `null`、`SourceResearchViewModel.origin` 可空；`QueryMapping.map` 仅在 `origin != null` 时启用纯数字画廊编号语义；禁漫标签/作者（包括纯数字文本）进统一结果页按关键词搜五个源，不报 `GALLERY_ID`；禁漫段自身仍由 `JmSearchCode.albumIdForUnifiedSearch` 处理编号。`SourceSearchApi` 单源入口保留 EH 兜底（仅测试调用）。
+4. **压栈列表页不再显示点不动的源标签条**：新增 `hostedSourceTabStrip()`，仅当 `LocalSourcePager.current != null`（首页 pager 托管）时返回 `SourceTabStrip`；五个源 ListScreen 与 Favorites 压栈页置 `topStrip = hostedSourceTabStrip()`；首页 SourcePager 的源标签条仍由 pager 真正换页。未改 Favorites 的“按源筛选收藏”语义（本来没有，仅去掉死控件）。
+5. **详情右上角菜单锚定顶栏按钮**：新增 `DetailTopBarMoreMenu`，把 ⋮ `IconButton` 与 `DetailMoreMenu` 放进同一 `Box` 作锚点；五源详情顶栏全部改用，删除 `DetailInfoHeader.titleMenu` 槽与参数透传；标题长按仍打开同一菜单（锚在右上角）。菜单项、顺序、分享/跨源搜索等回调不变。
+6. **标签视觉对齐 E-Hentai**：`DetailTagChip` 去掉 `minimumInteractiveComponentSize()`，与 E 站 `GalleryTag.BaseRoundText` 同样为外 4dp、内 h12/v4、`labelLarge`、64dp 圆角；五源 FlowRow 去掉额外 6dp 间距；Hitomi/Nhentai 保留左侧组名 + 右侧值列并给组名 4dp 外距；Htmanga/JM 紧凑 FlowRow；Picacg 纯文本标签改为可点/长按复制的 `DetailTagChip` FlowRow。触控热区约 28dp 高（同 E 站），保留 `Role.Button`/`onClickLabel`/`onLongClickLabel`/长按复制菜单。
+7. **折叠搜索胶囊统一并显示搜索词**：`SearchBarScreen` 折叠态不再在 48dp 高度里塞 M3 SearchBar（最小约 56dp，placeholder 上沿被裁），统一为首页同款自定义胶囊；`collapsedSearchLabel` 优先显示 `searchFieldState.text`（非空）→ `title` → 搜索提示，单行省略；有 `onOpenSearchPage` 的页面点胶囊仍跳独立搜索页，否则 `onExpandedChange(true)` 展开 M3 SearchBar 并用 `FocusRequester` 在展开后一帧聚焦；保留 `collapsedLeadingIcon`/`trailingIcon`（下载多选、历史清除等）。
+8. **公开 Release 正文继续只用旧客户端兼容语法**（承接 1.0.370 DEF-PUB-01）：1.0.378 发布说明不使用 `>` 行首引用块或 `[文字](URL)` Markdown 链接，只保留标题/列表/粗体/行内代码/纯文本；发布后回读确认 `notes_quote_line=false`、`notes_md_link=false`。
+9. **发布流程事故与修正**：本机仓库 local config 中 `http.https://github.com.proxy = http://127.0.0.1:7890` 在 01:40 后 TLS 握手失效（URL 专用配置覆盖环境变量与普通 `http.proxy`）；`gh` 走可用 `7897` 先创建了 Release，导致 tag `v1.0.378` 一度指向旧 remote main `1e3972b`。随后改用 `git -c http.https://github.com.proxy=http://127.0.0.1:7897 push origin main` 把 main 推到 `a0d9462`，再用 GitHub API `PATCH git/refs/tags/v1.0.378` 把 tag 移到 `a0d9462` 并回读 main/tag/release/资产一致。后续 `git push` 应带该 URL 级 `-c` 或更新本机代理配置；发布前先确认远端 main 已到目标提交再创建 Release（脚本可考虑后续改进为“先校验远端 main == 本地 HEAD”）。
+
+**验证**
+
+- 集成：`check-i18n.ps1` PASS（四语各 1095 key、占位符 3285 项 0 不一致）；`spotlessCheck` 通过；app 136 套 868 条、core:common 32 套 323 条、core:data 21 套 215 条，0 失败/0 错误/0 跳过。
+- 巡检：`a28e942` 需修 3 项（nhentai category/language 裸词、JM 来源回落 EH、折叠胶囊不显示已生效搜索词）；铁匠 `f6306b0` 可合并；`e63c41e` 修正后与 `f6306b0` 一起复核可合并（nhentai 七类命名空间保留、JM origin=null 不判编号、折叠胶囊词→title→hint、Favorites 死源条）。
+- 质检候选（`out/qa-1.0.378/REPORT.md`）**可发布**：身份/升级（1.0.370→1.0.378 保数据、冷启动 2683ms、APK 哈希不变）；四源标签比例/长按菜单、四源 ⋮ 菜单锚点与长按标题、分享面板、使用标题跨源搜索；Downloads 折叠胶囊/展开聚焦/关键词显示/清除回落/am kill 恢复；Hitomi `female:nakadashi` 统一结果页并切 hitomi/nhentai/绅士漫画/哔咔/禁漫 均真实换源（E 段因限流报原文）；nhentai `language:english` 保留无“不支持”、`category:doujinshi` 降级提示、`big breasts` 多词 50 条、`tag:big breasts` 换 hitomi 有结果；绅士漫画 `催眠`、禁漫 `青年漫` 47 条无 GALLERY_ID、作者 `米蔵` 均通过；收藏/禁漫压栈无源标签条、首页源条正常；logcat 35,963 行 FATAL 0/ANR 0/AndroidRuntime 0；最终 PROGRESS 21/HISTORY 23/GALLERIES 51（+1 冒烟阅读）、progress.json 1649B md5 `b294972e…`。
+- 发布回读：新仓 Latest=`v1.0.378`、非草稿非预览、main 与 tag 均 `a0d9462`；附件 13,740,964 字节、digest 与下载重算 `ebe43152…e1246` 一致；正文三行 `SHA256`/`BUILD_TIME: 1797698316`/`COMMIT: a0d9462` 齐、无行首 `>`/Markdown 链接；旧仓 latest 仍 `v1.0.236`。
+
+**未验/遗留**
+
+- E-Hentai 出口 IP 当时被限流封禁（ban 约 13 小时）：E-Hentai 实时列表、E 详情标签对照、E chip 段未实测（静态/单测覆盖）；解除后需补测并在 KNOWN-ISSUES 记录。
+- 哔咔详情受登录墙阻塞：哔咔详情标签比例、⋮ 菜单锚点、标签点击/换源未实机；纯数字禁漫标签/作者实机样本未构造；HistoryScreen/NhentaiHistory 仓内无导航入口未验；Downloads 多选 leadingIcon（无下载项）未验；大字体/窄屏/深色/TalkBack 未验。
+- 观察：统一历史是展开输入框且 × 收起即清关键词；Gboard 回车需两次（条内箭头一次）；禁漫详情首次加载约 90 秒；`tag:big breasts` 换 hitomi 无提示直接有结果；限流错误可在 E chip 展开原文；折叠胶囊显示 `searchFieldState.text`（含未提交草稿）；标签触控约 28dp（同 E 站）；`docs/CATEGORY-SOURCES.md:50` 已更新，`CategoryCatalog.kt` 注释仍旧口径；release 脚本仍缺“远端 main 是否等于本地 HEAD”校验。
+- 原有遗留：E-Hentai 详情统一待所有者定两处（1A+2A 推荐，t_8880f94c/t_c15f6e52）、#16b/#17/#23/#22/#29/#31 P1+/#32 P1+、1.0.247 前 8 语种旧缺口 4016 条未母语审校、OBS-PUB-01 首次手动检查瞬时「已是最新」等。

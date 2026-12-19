@@ -47,7 +47,7 @@ id=14283 name='anal'         count=126954
   - `"big breasts"` total 246219（首条 706195）
   - `big breasts`（不加引号）total 247127 —— 不精确，所以标签不走去搜索，走 `MODE_TAGGED` 的 `tag_id` 列表
   - `"big breasts" language:chinese` total 61507
-- 语言分组：换源搜索的 `QueryMapping`（core，12-12 口径）仍把 nhentai 的 `language:` 判成「不支持」，走 `SourceResearchScreen` 会直接出提示不搜；所以语言标签走 `NhentaiListScreen(MODE_SEARCH, initialQuery="language:<tag>")`——给 `NhentaiListArgs` 加了 `initialQuery`，VM 的 `activeQuery` 取它，`rawPage` 命中 `query.isNotBlank() → NhentaiApi.search(query, page)`，能连续翻页；标题栏把纯 `language:xxx` 显示成「语言 · 中文」。没动 core 的换源映射。
+- 语言分组：换源搜索的 `QueryMapping`（core）在 2026-12-20（1.0.378）起已原生支持 nhentai 的 `tag:/artist:/parody:/character:/group:/category:/language:`（保留命名空间、清洗 E 站引号/`$`、多词值不加引号，`SearchTermParser.NAMESPACES` 含 `category`），不再把 `language:` 判成「不支持」。12-12 时的旧实现曾判不支持，所以语言标签走了 `NhentaiListScreen(MODE_SEARCH, initialQuery="language:<tag>")`——给 `NhentaiListArgs` 加了 `initialQuery`，VM 的 `activeQuery` 取它，`rawPage` 命中 `query.isNotBlank() → NhentaiApi.search(query, page)`，能连续翻页；标题栏把纯 `language:xxx` 显示成「语言 · 中文」。该路线保留（`CategoryCatalog.kt` 注释里的旧理由已过时，行为未改）。
 - 标签分组走 `NhentaiListScreen(MODE_TAGGED, tagId, tagName)`（已有页，`/api/v2/galleries/tagged?tag_id=&page=&sort=date`）。
 
 ### 禁漫（18:17 实测，账号 uid=6675925）
