@@ -56,6 +56,7 @@ class JmSearchCodeTest {
         assertNull(JmSearchCode.albumIdForUnifiedSearch("1234567890"))
         assertNull(JmSearchCode.albumIdForUnifiedSearch("0001234567890"))
         assertNull(JmSearchCode.albumIdForUnifiedSearch("00000"))
+        assertNull(JmSearchCode.albumIdForUnifiedSearch("00001234"))
     }
 
     @Test

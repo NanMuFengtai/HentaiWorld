@@ -330,7 +330,7 @@
     <string name="theme_mode">Temamodus</string>
     <string name="skin">Tema stil</string>
     <string name="skin_default">Standard</string>
-    <string name="skin_default_sub">Merke rosa</string>
+    <string name="skin_default_sub">Merkevarerosa</string>
     <string name="skin_paper">Minimalt papir</string>
     <string name="skin_paper_sub">Kremhvit · blå</string>
     <string name="dark_theme_light">Lys</string>
@@ -404,12 +404,12 @@
     <string name="download_redownload_message">Fjerner nedlastede sider og nedlastinger igjen.</string>
     <string name="download_redownload_message_pages">Sletter nedlastede sider og laster ned %1$d sider på nytt.</string>
     <string name="download_redownload_message_pages_size">Sletter nedlastede sider og laster ned %1$d sider på nytt (ca. %2$s).</string>
-    <string name="detail_title">Arbeidsdetaljer</string>
+    <string name="detail_title">Verksdetaljer</string>
     <string name="detail_label_id">ID %1$s</string>
     <string name="detail_copy_title">Kopier tittel</string>
     <string name="detail_copy_id">Kopier ID</string>
     <string name="detail_copy_link">Kopier lenken</string>
-    <string name="detail_share_work">Del arbeid</string>
+    <string name="detail_share_work">Del verk</string>
     <string name="detail_search_by_title">Søk etter tittel i alle kilder</string>
     <string name="detail_copied_title">Tittel kopiert</string>
     <string name="detail_copied_id">Kopierte ID %1$s</string>
@@ -419,7 +419,7 @@
     <string name="detail_search_tag">Søk på denne taggen her</string>
     <string name="detail_copy_tag">Kopier taggen</string>
     <string name="detail_author">Forfatter</string>
-    <string name="detail_uploader">Laster opp</string>
+    <string name="detail_uploader">Opplaster</string>
     <string name="detail_stats_favorites">%1$s favoritter</string>
     <string name="detail_stats_likes">%1$s liker</string>
     <string name="detail_stats_views">%1$s visninger</string>

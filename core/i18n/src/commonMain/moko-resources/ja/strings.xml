@@ -618,7 +618,7 @@
     <string name="downloads_loading">ダウンロードを整理中…</string>
     <string name="downloads_empty_search_title">一致するダウンロードはありません</string>
     <string name="downloads_empty_search_clear">検索をクリア</string>
-    <string name="downloads_empty_filter_title">これらのフィルターではダウンロードはできません</string>
+    <string name="downloads_empty_filter_title">このフィルターに該当するダウンロードはありません</string>
     <string name="downloads_empty_filter_clear">フィルターをクリアする</string>
     <string name="search_edit_keyword">キーワードを編集する</string>
     <string name="search_other_sources">他のソース</string>
@@ -831,12 +831,12 @@
     <string name="download_redownload_message">ダウンロードしたページをクリアし、再度ダウンロードします。</string>
     <string name="download_redownload_message_pages">ダウンロードしたページをクリアし、%1$d ページを再ダウンロードします。</string>
     <string name="download_redownload_message_pages_size">ダウンロードしたページをクリアし、%1$d ページ (約 %2$s) を再ダウンロードします。</string>
-    <string name="detail_title">仕事内容</string>
+    <string name="detail_title">作品詳細</string>
     <string name="detail_label_id">ID %1$s</string>
     <string name="detail_copy_title">タイトルをコピー</string>
     <string name="detail_copy_id">IDをコピーする</string>
     <string name="detail_copy_link">リンクをコピー</string>
-    <string name="detail_share_work">仕事を共有する</string>
+    <string name="detail_share_work">作品を共有</string>
     <string name="detail_search_by_title">すべてのソースでタイトルを検索</string>
     <string name="detail_copied_title">タイトルをコピーしました</string>
     <string name="detail_copied_id">コピーされた ID %1$s</string>
@@ -909,7 +909,7 @@
     <string name="unified_favorites_remove_confirm">お気に入りを削除</string>
     <string name="unified_favorites_remove_keep">キープする</string>
     <string name="unified_favorites_untitled">(無題)</string>
-    <string name="unified_favorites_missing_token">アクセストークンがありません。再同期するか、サイトのお気に入りを開きます。</string>
+    <string name="unified_favorites_missing_token">アクセストークンがありません。再同期するか、サイトのお気に入りを開いてください。</string>
     <string name="picacg_title_with_source">%1$s · %2$s</string>
     <string name="picacg_title_with_middle">%1$s · %2$s · %3$s</string>
     <string name="picacg_search_hint">タイトルやタグを検索する</string>

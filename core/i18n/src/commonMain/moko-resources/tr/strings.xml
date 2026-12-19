@@ -217,7 +217,7 @@
     <string name="theme_mode">Tema modu</string>
     <string name="skin">Tema stili</string>
     <string name="skin_default">Varsayılan</string>
-    <string name="skin_default_sub">Marka pembe</string>
+    <string name="skin_default_sub">Marka pembesi</string>
     <string name="skin_paper">Minimum kağıt</string>
     <string name="skin_paper_sub">Krem beyazı · mavi</string>
     <string name="dark_theme_light">Işık</string>
@@ -288,15 +288,15 @@
     <string name="download_export_cbz">CBZ\'yi dışa aktar</string>
     <string name="download_move_label">Etiketi taşı</string>
     <string name="download_redownload_title">\"%1$s\" yeniden indirilsin mi?</string>
-    <string name="download_redownload_message">İndirilen sayfaları ve indirilenleri tekrar temizler.</string>
+    <string name="download_redownload_message">İndirilen sayfaları temizler ve yeniden indirir.</string>
     <string name="download_redownload_message_pages">İndirilen sayfaları temizler ve %1$d sayfayı yeniden indirir.</string>
     <string name="download_redownload_message_pages_size">İndirilen sayfaları temizler ve %1$d sayfayı yeniden indirir (yaklaşık %2$s).</string>
-    <string name="detail_title">İş ayrıntıları</string>
+    <string name="detail_title">Eser ayrıntıları</string>
     <string name="detail_label_id">Kimlik %1$s</string>
     <string name="detail_copy_title">Başlığı kopyala</string>
-    <string name="detail_copy_id">Kimliği kopyala</string>
+    <string name="detail_copy_id">ID\'yi kopyala</string>
     <string name="detail_copy_link">Bağlantıyı kopyala</string>
-    <string name="detail_share_work">Çalışmayı paylaş</string>
+    <string name="detail_share_work">Eseri paylaş</string>
     <string name="detail_search_by_title">Tüm kaynaklarda başlık ara</string>
     <string name="detail_copied_title">Başlık kopyalandı</string>
     <string name="detail_copied_id">%1$s kimliği kopyalandı</string>
@@ -337,7 +337,7 @@
     <string name="reader_gesture_hints">Yakınlaştırmak için iki kez dokunun · Daha fazlası için uzun basın</string>
     <string name="reader_gesture_tap_anywhere">Başlamak için herhangi bir yere dokunun</string>
     <string name="reader_gesture_guide_title">Hareket kılavuzu</string>
-    <string name="reader_gesture_guide_summary">Okuma hareketlerini görüntüleyin ve bölgelere dokunun</string>
+    <string name="reader_gesture_guide_summary">Okuma hareketlerini ve dokunma bölgelerini görüntüleyin.</string>
     <string name="reader_gesture_zone_left">Sol</string>
     <string name="reader_gesture_zone_center">Merkez</string>
     <string name="reader_gesture_zone_right">Sağ</string>
@@ -350,7 +350,7 @@
     <string name="jm_comments_readonly_note">JM mobil API\'si yalnızca yorumların okunmasını destekler; Web sitesinde yorum yayınlayın.</string>
     <string name="jm_comment_anonymous">İsimsiz</string>
     <string name="jm_comment_image_only">(Resim yorumu)</string>
-    <string name="unified_favorites_empty_hint">Henüz favori yok. Yeni favoriler yerel olarak kaydedilir; Mevcut site favorilerini bir kez senkronize etmek için aşağıya dokunun.</string>
+    <string name="unified_favorites_empty_hint">Henüz favori yok. Yeni favoriler yerel olarak kaydedilir; mevcut site favorilerini bir kez senkronize etmek için aşağıya dokunun.</string>
     <string name="unified_favorites_sync">Favorileri sitelerden senkronize et</string>
     <string name="unified_favorites_syncing">Senkronize ediliyor…</string>
     <string name="unified_favorites_sync_a11y">Site favorilerini senkronize et</string>
