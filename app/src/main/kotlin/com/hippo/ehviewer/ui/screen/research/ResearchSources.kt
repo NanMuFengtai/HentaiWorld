@@ -8,8 +8,8 @@ import com.ehviewer.core.model.SiteKey
  *
  * 这里只剩 Android 侧真正需要的那层薄包装：
  * - [siteKey]：卡片 key 用 `"$siteKey:$id"`，两站同 id 不会串味；
- * - [researchSourceOfSiteKey]：页面入参是字符串站点键，转回枚举；未知站点沿用原来的兜底（当 E 站），
- *   禁漫本来就不会进这个页面。
+ * - [researchSourceOfSiteKey]：页面入参是字符串站点键，转回枚举；不在换源枚举里的站点（如禁漫）返回
+ *   null，让调用方保留「来源未知」语义（纯数字按关键词搜索，不按画廊编号处理）。
  *
  * **别在这里再写一遍映射规则**——两份规则漂移过，就是这次合并的原因。
  */
@@ -28,4 +28,4 @@ val ResearchSource.siteKey: String
         ResearchSource.PICACG -> SiteKey.PICACG
     }
 
-fun researchSourceOfSiteKey(site: String): ResearchSource = ResearchSource.entries.firstOrNull { it.siteKey == site } ?: ResearchSource.EH
+fun researchSourceOfSiteKey(site: String): ResearchSource? = ResearchSource.entries.firstOrNull { it.siteKey == site }

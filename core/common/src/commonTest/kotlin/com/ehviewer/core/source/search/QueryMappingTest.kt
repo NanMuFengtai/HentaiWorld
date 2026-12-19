@@ -45,7 +45,7 @@ class QueryMappingTest {
         assertEquals(true, result.canSearch)
     }
 
-    // 4. nhentai 没有命名空间：降级成裸词，并明确提示
+    // 4. nhentai 不支持的命名空间（female: 是 E/H 的语法）：降级成裸词，并明确提示
     @Test
     fun nhentaiDegradesNamespace() {
         val result = map("female:sole female", ResearchSource.NHENTAI)
@@ -56,30 +56,55 @@ class QueryMappingTest {
         assertNull(result.unsupported)
     }
 
-    // 5. 多个命名空间降级时各自给提示，但搜索词只拼一遍
+    // 5. 多个不支持的命名空间降级时各自给提示，但搜索词只拼一遍
     @Test
     fun nhentaiDegradesMultipleNamespaces() {
-        val result = map("tag:big artist:fei", ResearchSource.NHENTAI)
+        val result = map("female:big series:fei", ResearchSource.NHENTAI)
         assertEquals("big fei", result.text)
         assertEquals(2, result.notices.size)
-        assertTrue(result.notices.any { it.contains("tag:") })
-        assertTrue(result.notices.any { it.contains("artist:") })
+        assertTrue(result.notices.any { it.contains("female:") })
+        assertTrue(result.notices.any { it.contains("series:") })
     }
 
-    // 6. nhentai 没有语言过滤：判不支持，不给空结果
+    // 6. nhentai 搜索接口原生吃 language:（详情页 language 标签点击也走这条）
     @Test
-    fun nhentaiRejectsLanguageFilter() {
+    fun nhentaiAcceptsLanguageFilter() {
         val result = map("language:chinese", ResearchSource.NHENTAI)
-        assertEquals(UnsupportedCode.LANGUAGE_FILTER, result.unsupported?.code)
-        assertEquals(false, result.canSearch)
+        assertEquals("language:chinese", result.text)
+        assertEquals(true, result.canSearch)
+        assertNull(result.unsupported)
+        assertEquals(emptyList<String>(), result.notices)
     }
 
-    // 7. 语言过滤和其他词混在一起也不支持（nhentai 没法只丢语言）
+    // 7. 语言和其他词混在一起时照常组合；不要把语言丢掉或判成不支持
     @Test
-    fun nhentaiRejectsLanguageWithOtherTerms() {
+    fun nhentaiAcceptsLanguageWithOtherTerms() {
         val result = map("big breasts language:chinese", ResearchSource.NHENTAI)
-        assertEquals(UnsupportedCode.LANGUAGE_FILTER, result.unsupported?.code)
-        assertTrue(result.unsupported?.message.orEmpty().contains("language:"))
+        assertEquals("big breasts language:chinese", result.text)
+        assertEquals(true, result.canSearch)
+        assertNull(result.unsupported)
+        assertEquals(emptyList<String>(), result.notices)
+    }
+
+    // 7b. nhentai 自己的命名空间保留，不拆成裸词也不误报不支持
+    @Test
+    fun nhentaiKeepsNativeNamespaces() {
+        listOf(
+            "tag:nakadashi",
+            "artist:fei",
+            "parody:touhou",
+            "group:foo",
+            "category:doujinshi",
+        ).forEach { raw ->
+            val result = map(raw, ResearchSource.NHENTAI)
+            assertEquals(raw, result.text)
+            assertNull(result.unsupported)
+            assertEquals(emptyList<String>(), result.notices)
+        }
+        assertEquals(
+            "character:hakurei reimu",
+            map("character:hakurei reimu", ResearchSource.NHENTAI).text,
+        )
     }
 
     // 8. nhentai 不支持 -排除
@@ -166,12 +191,17 @@ class QueryMappingTest {
         assertEquals(emptyList<String>(), result.notices)
     }
 
-    // 18. 来源站不在这套映射里（禁漫）：编号那条文案不能编一个站名出来
+    // 18. 来源站不在这套映射里（禁漫）：纯数字按普通关键词搜，不误判成画廊编号
     @Test
-    fun unknownOriginGalleryIdSaysOriginSite() {
-        val result = QueryMapping.map("4380650", ResearchSource.HITOMI, origin = null)
-        assertEquals(UnsupportedCode.GALLERY_ID, result.unsupported?.code)
-        assertTrue(result.unsupported?.message.orEmpty().contains("原站点"))
+    fun unknownOriginNumericIsKeywordNotGalleryId() {
+        ResearchSource.entries.forEach { target ->
+            val result = QueryMapping.map("4380650", target, origin = null)
+            assertEquals("4380650", result.text)
+            assertNull(result.galleryId)
+            assertNull(result.unsupported)
+            assertTrue(result.canSearch)
+            assertEquals(emptyList<String>(), result.notices)
+        }
     }
 
     // 哔咔（picacg）：只有关键词搜索。
@@ -221,11 +251,16 @@ class QueryMappingTest {
         assertEquals(UnsupportedCode.GALLERY_ID, result.unsupported?.code)
     }
 
-    // E-Hentai 标签（带引号和结尾 $）换到只有关键词搜索的源：去掉命名空间/引号/$，保留原文并提示
+    // E-Hentai 标签（带引号和结尾 $）换到 nhentai 保留原生命名空间；换到关键词源则降级并提示
     @Test
     fun eTagValueIsCleanedForKeywordSources() {
         val raw = "parody:\"blue archive$\""
-        listOf(ResearchSource.NHENTAI, ResearchSource.HTMANGA, ResearchSource.PICACG).forEach { target ->
+        val nhentai = map(raw, ResearchSource.NHENTAI, origin = ResearchSource.EH)
+        assertEquals("parody:blue archive", nhentai.text)
+        assertNull(nhentai.unsupported)
+        assertEquals(emptyList<String>(), nhentai.notices)
+
+        listOf(ResearchSource.HTMANGA, ResearchSource.PICACG).forEach { target ->
             val result = map(raw, target, origin = ResearchSource.EH)
             assertEquals("blue archive", result.text)
             assertNull(result.unsupported)
@@ -233,7 +268,9 @@ class QueryMappingTest {
             assertTrue(result.notices.first().contains("parody:"))
             assertTrue(result.notices.first().contains("blue archive"))
         }
-        assertEquals("blue archive", map("parody:blue archive$", ResearchSource.NHENTAI, origin = ResearchSource.EH).text)
+        assertEquals("parody:blue archive", map("parody:blue archive$", ResearchSource.NHENTAI, origin = ResearchSource.EH).text)
+        assertEquals("tag:blue archive", map("tag:\"blue archive$\"", ResearchSource.NHENTAI, origin = ResearchSource.EH).text)
+        assertEquals("artist:blue archive", map("artist:\"blue archive$\"", ResearchSource.NHENTAI, origin = ResearchSource.EH).text)
         assertEquals("blue archive", map("tag:\"blue archive$\"", ResearchSource.HTMANGA, origin = ResearchSource.EH).text)
         assertEquals("blue archive", map("artist:\"blue archive$\"", ResearchSource.PICACG, origin = ResearchSource.EH).text)
     }
@@ -260,5 +297,126 @@ class QueryMappingTest {
             "cosplayer:\"blue archive$\"",
             map("cosplayer:\"blue archive$\"", ResearchSource.EH, origin = ResearchSource.EH).text,
         )
+    }
+
+    // hitomi 详情原生标签（female:/tag:/artist:/多词值）换到五个目标的矩阵
+    @Test
+    fun hitomiSourceTagMatrixAcrossTargets() {
+        val origin = ResearchSource.HITOMI
+        data class Case(
+            val raw: String,
+            val eh: String,
+            val nhentai: String,
+            val nhentaiDegraded: Boolean,
+            val hitomi: String,
+            val keyword: String,
+        )
+        listOf(
+            Case("female:nakadashi", "female:nakadashi", "nakadashi", true, "female:nakadashi", "nakadashi"),
+            Case("tag:nakadashi", "tag:nakadashi", "tag:nakadashi", false, "tag:nakadashi", "nakadashi"),
+            Case("artist:fei", "artist:fei", "artist:fei", false, "artist:fei", "fei"),
+            Case(
+                "female:big breasts",
+                "female:\"big breasts\"",
+                "big breasts",
+                true,
+                "female:big breasts",
+                "big breasts",
+            ),
+        ).forEach { c ->
+            val eh = map(c.raw, ResearchSource.EH, origin)
+            assertEquals(c.eh, eh.text, c.raw)
+            assertNull(eh.unsupported, c.raw)
+            assertEquals(emptyList<String>(), eh.notices, c.raw)
+
+            val nhentai = map(c.raw, ResearchSource.NHENTAI, origin)
+            assertEquals(c.nhentai, nhentai.text, c.raw)
+            assertNull(nhentai.unsupported, c.raw)
+            assertEquals(if (c.nhentaiDegraded) 1 else 0, nhentai.notices.size, c.raw)
+
+            val hitomi = map(c.raw, ResearchSource.HITOMI, origin)
+            assertEquals(c.hitomi, hitomi.text, c.raw)
+            assertNull(hitomi.unsupported, c.raw)
+            assertEquals(emptyList<String>(), hitomi.notices, c.raw)
+
+            listOf(ResearchSource.HTMANGA, ResearchSource.PICACG).forEach { target ->
+                val degraded = map(c.raw, target, origin)
+                assertEquals(c.keyword, degraded.text, "${c.raw} -> $target")
+                assertNull(degraded.unsupported, "${c.raw} -> $target")
+                assertEquals(1, degraded.notices.size, "${c.raw} -> $target")
+            }
+        }
+    }
+
+    // nhentai 详情原生标签（tag/artist/parody/character/group/category/language）换到五个目标的矩阵
+    @Test
+    fun nhentaiSourceTagMatrixAcrossTargets() {
+        val origin = ResearchSource.NHENTAI
+        data class Case(
+            val raw: String,
+            val nhentai: String,
+            val eh: String,
+            val hitomi: String,
+            val hitomiDegraded: Boolean,
+            val keyword: String,
+            val languageUnsupported: Boolean = false,
+        )
+        listOf(
+            Case("tag:nakadashi", "tag:nakadashi", "tag:nakadashi", "tag:nakadashi", false, "nakadashi"),
+            Case("artist:fei", "artist:fei", "artist:fei", "artist:fei", false, "fei"),
+            Case("parody:touhou", "parody:touhou", "parody:touhou", "parody:touhou", false, "touhou"),
+            Case(
+                "character:hakurei reimu",
+                "character:hakurei reimu",
+                "character:\"hakurei reimu\"",
+                "character:hakurei reimu",
+                false,
+                "hakurei reimu",
+            ),
+            Case("group:foo", "group:foo", "group:foo", "group:foo", false, "foo"),
+            Case("category:doujinshi", "category:doujinshi", "category:doujinshi", "doujinshi", true, "doujinshi"),
+            Case("language:chinese", "language:chinese", "language:chinese", "language:chinese", false, "", true),
+        ).forEach { c ->
+            val nhentai = map(c.raw, ResearchSource.NHENTAI, origin)
+            assertEquals(c.nhentai, nhentai.text, c.raw)
+            assertNull(nhentai.unsupported, c.raw)
+            assertEquals(emptyList<String>(), nhentai.notices, c.raw)
+
+            val eh = map(c.raw, ResearchSource.EH, origin)
+            assertEquals(c.eh, eh.text, c.raw)
+            assertNull(eh.unsupported, c.raw)
+            assertEquals(emptyList<String>(), eh.notices, c.raw)
+
+            val hitomi = map(c.raw, ResearchSource.HITOMI, origin)
+            assertEquals(c.hitomi, hitomi.text, c.raw)
+            assertNull(hitomi.unsupported, c.raw)
+            assertEquals(if (c.hitomiDegraded) 1 else 0, hitomi.notices.size, c.raw)
+
+            listOf(ResearchSource.HTMANGA, ResearchSource.PICACG).forEach { target ->
+                val degraded = map(c.raw, target, origin)
+                if (c.languageUnsupported) {
+                    assertEquals(UnsupportedCode.LANGUAGE_FILTER, degraded.unsupported?.code, "${c.raw} -> $target")
+                } else {
+                    assertEquals(c.keyword, degraded.text, "${c.raw} -> $target")
+                    assertNull(degraded.unsupported, "${c.raw} -> $target")
+                    assertEquals(1, degraded.notices.size, "${c.raw} -> $target")
+                }
+            }
+        }
+    }
+
+    // 禁漫/绅士漫画/哔咔的普通标签文字（含中文、纯数字）在来源未知时都按关键词搜
+    @Test
+    fun plainKeywordsFromUnknownOriginSearchAllTargetsAsKeywords() {
+        listOf("nakadashi", "中文标签", "1234567").forEach { raw ->
+            ResearchSource.entries.forEach { target ->
+                val result = QueryMapping.map(raw, target, origin = null)
+                assertEquals(raw, result.text, "$raw -> $target")
+                assertNull(result.galleryId, "$raw -> $target")
+                assertNull(result.unsupported, "$raw -> $target")
+                assertTrue(result.canSearch, "$raw -> $target")
+                assertEquals(emptyList<String>(), result.notices, "$raw -> $target")
+            }
+        }
     }
 }

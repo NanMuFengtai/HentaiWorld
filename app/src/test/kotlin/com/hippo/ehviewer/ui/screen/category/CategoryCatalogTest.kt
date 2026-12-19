@@ -113,7 +113,7 @@ class CategoryCatalogTest {
     }
 
     @Test
-    fun ehSearchQueriesSurviveQueryMappingButNhentaiLanguageDoesNot() {
+    fun ehAndNhentaiSearchQueriesSurviveQueryMapping() {
         // E 站标签/语言走 Search(target=EH) → SourceResearchScreen；换源映射必须原样放过
         val ehTag = QueryMapping.map(ehTagQuery("female", "big breasts"), ResearchSource.EH, ResearchSource.EH)
         assertTrue(ehTag.canSearch)
@@ -121,10 +121,10 @@ class CategoryCatalogTest {
         val ehLang = QueryMapping.map("language:chinese", ResearchSource.EH, ResearchSource.EH)
         assertEquals("language:chinese", ehLang.text)
 
-        // nhentai 的 language: 被旧换源映射判成不支持（core 的口径，本次不动 core），
-        // 所以 nhentai 语言标签必须走 NhentaiQuery → 列表页自己的搜索
+        // nhentai v2 搜索接口原生支持 language: 查询，换源映射现在也原样保留
         val nhLang = QueryMapping.map("language:chinese", ResearchSource.NHENTAI, ResearchSource.NHENTAI)
-        assertFalse("core 换源映射仍拒绝 nhentai language:，若哪天支持了这里可以改回 Search", nhLang.canSearch)
+        assertTrue(nhLang.canSearch)
+        assertEquals("language:chinese", nhLang.text)
     }
 
     // ---------- 禁漫 ----------
