@@ -126,6 +126,7 @@ import com.hippo.ehviewer.ui.GalleryInfoBottomSheet
 import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.confirmRemoveDownload
 import com.hippo.ehviewer.ui.destinations.GalleryCommentsScreenDestination
+import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.getFavoriteIcon
 import com.hippo.ehviewer.ui.jumpToReaderByPage
 import com.hippo.ehviewer.ui.main.ArchiveList
@@ -141,6 +142,8 @@ import com.hippo.ehviewer.ui.navToReader
 import com.hippo.ehviewer.ui.openBrowser
 import com.hippo.ehviewer.ui.screen.related.EhRelatedLoader
 import com.hippo.ehviewer.ui.screen.related.EhRelatedRow
+import com.hippo.ehviewer.ui.screen.research.tagDisplayText
+import com.hippo.ehviewer.ui.screen.research.tagSearchQuery
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
@@ -769,7 +772,17 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
         val upTag = stringResource(R.string.tag_vote_up)
         val downTag = stringResource(R.string.tag_vote_down)
         val withDraw = stringResource(R.string.tag_vote_withdraw)
-        fun search(tag: String) = navigate(ListUrlBuilder(mode = ListUrlBuilder.MODE_TAG, keyword = tag).asDst())
+        fun search(tag: String) {
+            val query = tagSearchQuery(tag)
+            if (query.isEmpty()) return
+            navigate(
+                SourceResearchScreenDestination(
+                    source = SiteKey.EH,
+                    query = query,
+                    displayQuery = tagDisplayText(tag),
+                ),
+            )
+        }
         GalleryTags(
             tagGroups = tags,
             onTagClick = ::search,

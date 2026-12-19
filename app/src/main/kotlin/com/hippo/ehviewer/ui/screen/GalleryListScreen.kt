@@ -119,7 +119,6 @@ import com.hippo.ehviewer.ui.main.GalleryList
 import com.hippo.ehviewer.ui.main.LocalQuickPageActions
 import com.hippo.ehviewer.ui.main.QuickMenuItem
 import com.hippo.ehviewer.ui.main.SearchFilter
-import com.hippo.ehviewer.ui.main.SourceTabStrip
 import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -535,7 +534,6 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                 Icon(imageVector = Icons.Outlined.Bookmarks, contentDescription = stringResource(id = R.string.quick_search))
             }
         },
-        topStrip = { SourceTabStrip() },
         filter = {
             SearchFilter(
                 category = category,

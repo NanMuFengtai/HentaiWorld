@@ -4,6 +4,7 @@ import com.hippo.ehviewer.jm.JmSearchCode
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
+import com.hippo.ehviewer.ui.screen.wrapTagKeyword
 import com.hippo.ehviewer.util.AppLog
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 
@@ -25,4 +26,23 @@ fun DestinationsNavigator.openUnifiedSearch(origin: String, query: String) {
     }
     AppLog.i(TAG, "open origin=$origin query=$text")
     navigate(SourceResearchScreenDestination(source = origin, query = text))
+}
+
+/**
+ * E-Hentai 详情标签（`parody:blue archive`）→ 统一搜索页的 E-Hentai 精确标签查询
+ * （`parody:"blue archive$"`）。其它源由 QueryMapping 再按各自语法降级。
+ */
+internal fun tagSearchQuery(tag: String): String {
+    val trimmed = tag.trim()
+    if (trimmed.isEmpty()) return ""
+    return wrapTagKeyword(trimmed)
+}
+
+/** 结果页标题/空态展示用的干净标签文字（如 `blue archive`），不露命名空间、引号和 `$`。 */
+internal fun tagDisplayText(tag: String): String {
+    val raw = tag.trim()
+    if (raw.isEmpty()) return ""
+    val value = raw.substringAfter(':', raw).trim()
+    val cleaned = value.removeSurrounding("\"").removeSuffix("$").trim().replace('_', ' ')
+    return cleaned.ifBlank { raw }
 }
