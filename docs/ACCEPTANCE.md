@@ -3,10 +3,33 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-19 21:15（线上 **1.0.359** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.359 为四语资源 P0、共享返回键读屏名称与三处硬编码修复，详见下方 1.0.359 节）
+> 最后更新: 2026-12-19 23:25（线上 **1.0.370** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.370 为四项共享待办清零 + 八语种 304 键补译 + 1.0.370 说明旧客户端兼容修正，详见下方 1.0.370 节）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
-> 发行：**`v1.0.359`**（12-19 21:09 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.359-10359.apk`（13,621,224 字节，sha256 `ea2836669d57889fb30548ac6018aaca009de124da7675812fe7b6d4bcd83c40`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797684406` / `COMMIT: 58496ac`）。上一版 `v1.0.348`（12-19 19:18 CST，sha256 `e4587cee…0dc68`，`BUILD_TIME: 1797676489` / `COMMIT: b82d6b5`）；再前 `v1.0.342`（16:30 CST，sha256 `abe9b793…c918`，`COMMIT: 6823fe2`）、`v1.0.324`（14:52 CST，sha256 `6a27843c…57557`，`50965f7`）、`v1.0.316`（05:10 CST，sha256 `538f582b…b8a6`，`e6b05e6`）、`v1.0.310`（03:18 CST，sha256 `f0b1af7f…6abaf1`，`0ef317b`）、`v1.0.303`（01:42 CST，sha256 `22f553e9…3571`，`73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。未发布候选：1.0.314（由 1.0.316 取代）、1.0.356（需修后由 1.0.359 取代）。
+> 发行：**`v1.0.370`**（12-19 22:59 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.370-10370.apk`（13,740,964 字节，sha256 `03b5fcf0775aabaee7392b3657408c7e386c6f1da43a9dc1b436369da47f7849`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797689940` / `COMMIT: 142ca2c`）。上一版 `v1.0.359`（12-19 21:09 CST，sha256 `ea2836669d57889fb30548ac6018aaca009de124da7675812fe7b6d4bcd83c40`，`BUILD_TIME: 1797684406` / `COMMIT: 58496ac`）；再前 `v1.0.348`（12-19 19:18 CST，sha256 `e4587cee…0dc68`，`COMMIT: b82d6b5`）、`v1.0.342`（`abe9b793…c918`，`6823fe2`）、`v1.0.324`（`6a27843c…57557`，`50965f7`）、`v1.0.316`（`538f582b…b8a6`，`e6b05e6`）、`v1.0.310`（`f0b1af7f…6abaf1`，`0ef317b`）、`v1.0.303`（`22f553e9…3571`，`73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。未发布候选：1.0.314（由 1.0.316 取代）、1.0.356（需修后由 1.0.359 取代）。
+
+## 1.0.370 验收与发布记录（12-19 深夜 · 四项共享待办清零 + 八语种补译 + 说明兼容修正）
+
+> 背景：用户 21:33 问“还有四项待办”后于 21:36 明确“都完成掉，不是直接删掉”；共享待办恢复 4 项并三路推进：码匠 `fix/todo-cleanup-1219`、铁匠 `fix/todo-cleanup-core-1219`、质检 `out/qa-update18-1219`（真实 v1.0.359 更新弹窗/更新页验证，发现 DEF-U18-01）。巡检逐笔复核均「可合并」（译文 7 处明显误译必须修，修正后复核通过；码匠 `c66f052` 引用块/链接边界/进度条圆角复核通过）。合并 main `cb0e67e`（客户端）→ `142ca2c`（底层/补译），count=370 → 1.0.370/10370。集成：`check-i18n.ps1` PASS（四语各 1095 key）；spotless 通过；app 134 套 861 条、core:common 32/318、core:data 21/215，0 失败。
+> 复验：质检 1.0.370（`out/qa-1.0.370/REPORT.md`）候选**可发布**（无新增必须修；卡片圆角/合集 N 话无 0P、Htmanga 竞态、四条 route 单次导航、清空后一次返回、x=0 暂停 `已暂停 · 0/22` 与筛选一致、`0001363528`→JM1363528、hitomi 去重 38 新标题无重复、日语抽检、更新检查、1.0.359→1.0.370 升级保数据、logcat 26,919 行 FATAL 0/ANR 0/AndroidRuntime 0）。
+> 发布后活验证（DEF-PUB-01，P2）：1.0.359 客户端的旧解析器无法渲染 1.0.370 说明初稿中的 `>` 引用块与 `[文字](URL)` 链接，原样显示标记；已将线上 v1.0.370 说明正文改为旧版兼容纯文本（去掉引用块/链接语法，三行机器字段与附件不变）并回读。1.0.359 降级复验通过：启动弹窗与更新页首段普通段落无 `>`、「上一版」纯文本裸 URL 无 `](` 残留、标题/列表/粗体/行内代码/末尾三行正常，首查即发现 1.0.370；1.0.370 新解析器仅单测覆盖（更新页不展示当前版本说明，活验证顺延到下一版）。
+> 发布：`v1.0.370`（12-19 22:59 CST 新仓 Latest，非草稿非预览；唯一附件 `HentaiWorld-1.0.370-10370.apk` 13,740,964 字节，sha256 `03b5fcf0775aabaee7392b3657408c7e386c6f1da43a9dc1b436369da47f7849`，digest / 下载回读重算与本地一致；正文 `SHA256:` / `BUILD_TIME: 1797689940` / `COMMIT: 142ca2c`；旧仓仍 `v1.0.236`；notes `out/release-notes-1.0.370.md`）。随后合并 `f8eb302`（`5263168`：`publish-release.ps1` Latest 回读改 `gh api releases/latest`，巡检复核可合并）。
+
+| 项 | 状态 | 实测/证据 |
+|---|---|---|
+| 列表卡片圆角不裁字 + nhentai 进度条圆角（码匠 `1990370`、`c66f052`） | ✅ 已发 | 去掉 8 处外层 `Column.clip`（Htmanga/Hitomi/JmFavorite/JmList/Nhentai/Picacg/SourceResearch×2），封面圆角保留；nhentai 读到 25/45 进度条底部圆角贴合封面无直角外露（`080-nh-progressbar-zoom2.png`）。质检实测 E-Hentai、nhentai（11/15/51 页）、hitomi（`6 页 · japanese`）、绅士漫画（`197 页`、`4 话 · 204 页`、`3 话 · 223 页`，合集只显 N 话无 0P）、禁漫列表、全源结果（`15 页 · EN` 等）页数行完整；哔咔列表因登录墙未验；外层 ripple 直角记为观察 |
+| Htmanga reload 竞态（码匠 `e9f4b20`） | ✅ 已发 | `HtmangaListRequestGate` 代次 + `listVersion`；加载中快切「日語→English」、已加载后快切「同人誌→漢化→日語」、加载中重选来源均以最后选择为准，4 次 `HtmangaList: page 0 loaded`，无旧分类回写/空白卡死；3 条单测 |
+| 搜索单次导航 + 清空后一次返回（码匠 `bca723e`） | ✅ 已发 | 四条 route 全测：AllSources（`love`→全源→BACK 一次回首页）、SingleSource（E 目标→结果→BACK 一次）、JmDetail（`0001363528`→JM1363528 详情→BACK 一次）、JmList（`love`→禁漫列表→BACK 一次），无双弹；搜索栏输入 `love` 点 × 后 `mInputShown=false`，系统 BACK 一次直接回首页，清空后仍可点输入框继续输入 |
+| 更新说明 Markdown 引用块 + 链接（码匠 `ebb769c`、`c66f052`） | ✅ 已发（新解析器仅单测） | `QuoteRegex`/`MarkdownBlock.Quote`/`flushQuote`、`MarkdownSpan.link`/`LinkAnnotation.Url`、`isLinkUrl` 仅 http/https 带主机段、括号配对、非法保持原文；`ReleaseNotesMarkdownTest` 20 个 `@Test`（含新增 8 条）。1.0.370 新解析器的真机渲染未验（正常 UI 不展示当前版本说明）；公开说明按 DEF-PUB-01 改旧版兼容 |
+| x=0 暂停文案（铁匠 `d5d4ab5`） | ✅ 已发 | 暂停等待中 22 页项（`STATE=0`、finished 0、pages 22）卡片显示 `已暂停 · 0/22`（非未启动），筛选 `下载中 1 / 等待中 0 / 已暂停 1`；再暂停 113 页项显示 `已暂停 · 43/113`、`已暂停 2`；`pages<=0` 仍为未启动（静态/单测） |
+| 禁漫编号前导零（铁匠 `d5d4ab5`） | ✅ 已发 | `0001363528`→`JM1363528` 详情（319 页 · 14 话）；`1234567890` 回退禁漫列表关键词搜索「没有内容」；`00000`/`00001234`/显式前缀由单测/静态覆盖（`00000` 实点未做） |
+| hitomi / 哔咔列表去重（铁匠 `d5d4ab5`） | ✅ 已发 | 共享 `mergeSourceGalleryPage` + 3 条单测；hitomi 连续上滑 6 屏（排除相邻屏重叠带）新标题 38 个、重复 0；哔咔因登录墙仅静态/单测 |
+| 专辑失败重试（铁匠 `d5d4ab5`） | ✅ 已发（静态/单测） | `albumLookupFailed` + `shouldRetryJmOnAllRetry`（`SourceResearchViewModel.kt:80,311,397,472`、`ResearchStateTest.kt:124-128`）；实机故障注入未测 |
+| 403/429 治理核对（铁匠） | ✅ 已核对，无改动 | `Updater`/`AppUpdater` 新仓优先、失败/404 回退旧仓、限流文案优先保留；`DualRepoUpdateTest`/`UpdateRetryTest`；关于页检查更新正常 |
+| 8 语种补译 304 key（铁匠 `ffaf265`、`01e77d9`） | ✅ 已发 | ja/ko/de/es/fr/nb-rNO/th/tr 各补 1.0.247 以来新增 304 key（2432 行），新 key 缺口 0；修正巡检抽出 7 处明显误译（作品详情/分享作品/复制 ID/上传者/ja 下载筛选空态/tr 重下+手势说明）及若干低风险；日语实机抽检 `作品詳細/著者/ダウンロード/お気に入り`、⋮ 菜单与快捷菜单正确；旧缺口 4016 条仍回退英文，未母语审校 |
+| 发布脚本 Latest 回读（铁匠 `5263168`） | ✅ 已合 main（`f8eb302`） | `publish-release.ps1` 改用 `gh api releases/latest --jq .tag_name`，检查退出码/空输出/tag 不一致；巡检复核可合并；只读回读 `v1.0.370` 与 DryRun 通过，完整发布写路径待下次发版验证 |
+| 升级/回归 | ✅ | 1.0.359→1.0.370 覆盖升级成功、firstInstallTime 保留，测前数据一致（DB v27/ok、PROGRESS 20 / HISTORY 22 / GALLERIES 50 / DOWNLOADS 0 / DIRNAME 13，progress.json 1517B md5 `f7606322…`）；冷启动 2604ms；冒烟全过；logcat 26,919 行 FATAL 0 / ANR 0 / AndroidRuntime 0；发布后 1.0.359→1.0.370 升级链路再次通过（13,909 行 FATAL 0/ANR 0/AndroidRuntime 0，修正复验 9,578 行同为 0）；测后 APK 哈希未变 |
+| 观察（非阻断） | 记入 KNOWN-ISSUES | ripple 直角、nhentai 进度条 2dp 较细；哔咔/部分未验沿用；OBS-PUB-01 降级 1.0.359 首次手动检查曾显示「已是最新」约 1.5 分钟后重试恢复（推断新仓请求瞬时失败回退旧仓 v1.0.236），修正复验首查即发现 1.0.370，未定位根因；1.0.370 新解析器真机渲染顺延 |
 
 ## 1.0.359 验收与发布记录（12-19 深夜 · 四语资源 P0 + 共享返回键读屏名称 + 三处硬编码修复；1.0.356 候选需修后由本版取代）
 
