@@ -220,4 +220,45 @@ class QueryMappingTest {
         assertNull(result.galleryId)
         assertEquals(UnsupportedCode.GALLERY_ID, result.unsupported?.code)
     }
+
+    // E-Hentai 标签（带引号和结尾 $）换到只有关键词搜索的源：去掉命名空间/引号/$，保留原文并提示
+    @Test
+    fun eTagValueIsCleanedForKeywordSources() {
+        val raw = "parody:\"blue archive$\""
+        listOf(ResearchSource.NHENTAI, ResearchSource.HTMANGA, ResearchSource.PICACG).forEach { target ->
+            val result = map(raw, target, origin = ResearchSource.EH)
+            assertEquals("blue archive", result.text)
+            assertNull(result.unsupported)
+            assertEquals(1, result.notices.size)
+            assertTrue(result.notices.first().contains("parody:"))
+            assertTrue(result.notices.first().contains("blue archive"))
+        }
+        assertEquals("blue archive", map("parody:blue archive$", ResearchSource.NHENTAI, origin = ResearchSource.EH).text)
+        assertEquals("blue archive", map("tag:\"blue archive$\"", ResearchSource.HTMANGA, origin = ResearchSource.EH).text)
+        assertEquals("blue archive", map("artist:\"blue archive$\"", ResearchSource.PICACG, origin = ResearchSource.EH).text)
+    }
+
+    // E 站目标保留精确标签语法；hitomi 支持的命名空间保留并清值，不支持的降级关键词
+    @Test
+    fun eTagKeepsExactSyntaxOnEhAndUsesHitomiNamespaces() {
+        val raw = "parody:\"blue archive$\""
+        val eh = map(raw, ResearchSource.EH, origin = ResearchSource.EH)
+        assertEquals(raw, eh.text)
+        assertNull(eh.unsupported)
+        assertEquals(emptyList<String>(), eh.notices)
+
+        val hitomi = map(raw, ResearchSource.HITOMI, origin = ResearchSource.EH)
+        assertEquals("parody:blue archive", hitomi.text)
+        assertNull(hitomi.unsupported)
+        assertEquals(emptyList<String>(), hitomi.notices)
+
+        val hitomiPlain = map("cosplayer:\"blue archive$\"", ResearchSource.HITOMI, origin = ResearchSource.EH)
+        assertEquals("blue archive", hitomiPlain.text)
+        assertEquals(1, hitomiPlain.notices.size)
+        assertTrue(hitomiPlain.notices.first().contains("cosplayer:"))
+        assertEquals(
+            "cosplayer:\"blue archive$\"",
+            map("cosplayer:\"blue archive$\"", ResearchSource.EH, origin = ResearchSource.EH).text,
+        )
+    }
 }

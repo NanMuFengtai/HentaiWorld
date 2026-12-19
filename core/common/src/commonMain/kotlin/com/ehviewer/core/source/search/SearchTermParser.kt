@@ -43,6 +43,11 @@ object SearchTermParser {
         "language",
         "uploader",
         "reclass",
+        // E-Hentai 标签里常见的其它命名空间；带引号/结尾 $ 的值需整体识别后再由 QueryMapping 清洗。
+        "cosplayer",
+        "location",
+        "mixed",
+        "other",
     )
 
     private val WHITESPACE = Regex("""\s+""")
