@@ -60,6 +60,8 @@ class ReaderGestureGuideEntryState {
 /** 生成引导所需的当前点按绑定配置。 */
 data class ReaderGestureGuideBinding(
     val readingMode: ReadingModeType,
+    /** 存储的阅读模式原始偏好（签名用）；DEFAULT 下不同书解析出的有效模式不同，但首看标记不随书种变化。 */
+    val storedReadingModePref: Int = readingMode.prefValue,
     val pagerNav: Int,
     val pagerInvert: Int,
     val webtoonNav: Int,
@@ -138,7 +140,7 @@ private fun ViewerNavigation.NavigationRegion.toTapZoneAction(isRtl: Boolean): T
 
 /** 当前绑定配置的稳定签名；任一相关设置变化后，下次进入阅读器会重新引导一次。 */
 fun readerGestureGuideSignature(binding: ReaderGestureGuideBinding): String = buildString {
-    append(binding.readingMode.name).append('|')
+    append(binding.storedReadingModePref).append('|')
     append(binding.pagerNav).append('|')
     append(binding.pagerInvert).append('|')
     append(binding.webtoonNav).append('|')
@@ -155,6 +157,9 @@ fun shouldShowReaderGestureGuide(lastSeenSignature: String, currentSignature: St
 /** 简洁的无障碍描述：读屏一次读出分区动作、手势提示与关闭方式。 */
 fun readerGestureGuideA11yText(
     zones: ReaderGestureGuideZones,
+    zoneLeftLabel: String,
+    zoneCenterLabel: String,
+    zoneRightLabel: String,
     prevLabel: String,
     menuLabel: String,
     nextLabel: String,
@@ -165,9 +170,9 @@ fun readerGestureGuideA11yText(
         listOf(menuLabel)
     } else {
         listOfNotNull(
-            zones.left.label(prevLabel, menuLabel, nextLabel),
-            zones.center.label(prevLabel, menuLabel, nextLabel),
-            zones.right.label(prevLabel, menuLabel, nextLabel),
+            zones.left.label(prevLabel, menuLabel, nextLabel)?.let { "$zoneLeftLabel $it" },
+            zones.center.label(prevLabel, menuLabel, nextLabel)?.let { "$zoneCenterLabel $it" },
+            zones.right.label(prevLabel, menuLabel, nextLabel)?.let { "$zoneRightLabel $it" },
         )
     }
     return (zoneLabels + listOf(hints, tapAnywhere)).joinToString(", ")
@@ -183,6 +188,7 @@ private fun TapZoneAction.label(prev: String, menu: String, next: String): Strin
 /** 收集当前设置，组合成引导需要的绑定配置。 */
 @Composable
 fun rememberReaderGestureGuideBinding(readingMode: ReadingModeType): ReaderGestureGuideBinding {
+    val readingModePreference by Settings.readingMode.collectAsState()
     val pagerNav by Settings.readerPagerNav.collectAsState()
     val pagerInvert by Settings.readerPagerNavInverted.collectAsState()
     val webtoonNav by Settings.readerWebtoonNav.collectAsState()
@@ -193,6 +199,7 @@ fun rememberReaderGestureGuideBinding(readingMode: ReadingModeType): ReaderGestu
     val right by Settings.readerTapZoneRight.collectAsState()
     return ReaderGestureGuideBinding(
         readingMode = readingMode,
+        storedReadingModePref = readingModePreference,
         pagerNav = pagerNav,
         pagerInvert = pagerInvert,
         webtoonNav = webtoonNav,
@@ -242,10 +249,17 @@ private fun ReaderGestureGuideOverlay(
     val prevLabel = stringResource(R.string.reader_gesture_prev)
     val menuLabel = stringResource(R.string.reader_gesture_menu)
     val nextLabel = stringResource(R.string.reader_gesture_next)
+    val zoneLeftLabel = stringResource(R.string.reader_gesture_zone_left)
+    val zoneCenterLabel = stringResource(R.string.reader_gesture_zone_center)
+    val zoneRightLabel = stringResource(R.string.reader_gesture_zone_right)
     val hints = stringResource(R.string.reader_gesture_hints)
     val tapAnywhere = stringResource(R.string.reader_gesture_tap_anywhere)
+    val closeLabel = stringResource(R.string.done_close)
     val a11yText = readerGestureGuideA11yText(
         zones = zones,
+        zoneLeftLabel = zoneLeftLabel,
+        zoneCenterLabel = zoneCenterLabel,
+        zoneRightLabel = zoneRightLabel,
         prevLabel = prevLabel,
         menuLabel = menuLabel,
         nextLabel = nextLabel,
@@ -265,7 +279,7 @@ private fun ReaderGestureGuideOverlay(
             .clearAndSetSemantics {
                 contentDescription = a11yText
                 role = Role.Button
-                onClick(label = tapAnywhere) {
+                onClick(label = closeLabel) {
                     onDismiss()
                     true
                 }

@@ -816,4 +816,7 @@
     <string name="reader_gesture_tap_anywhere">輕點任意處開始</string>
     <string name="reader_gesture_guide_title">手勢說明</string>
     <string name="reader_gesture_guide_summary">查看閱讀手勢與點按區域</string>
+    <string name="reader_gesture_zone_left">左側</string>
+    <string name="reader_gesture_zone_center">中間</string>
+    <string name="reader_gesture_zone_right">右側</string>
 </resources>

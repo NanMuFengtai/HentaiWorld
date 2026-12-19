@@ -1090,4 +1090,7 @@
     <string name="reader_gesture_tap_anywhere">轻点任意处开始</string>
     <string name="reader_gesture_guide_title">手势说明</string>
     <string name="reader_gesture_guide_summary">查看阅读手势与点按区域</string>
+    <string name="reader_gesture_zone_left">左侧</string>
+    <string name="reader_gesture_zone_center">中间</string>
+    <string name="reader_gesture_zone_right">右侧</string>
 </resources>

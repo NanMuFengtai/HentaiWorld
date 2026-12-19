@@ -12,6 +12,7 @@ class ReaderGestureGuideTest {
 
     private fun binding(
         mode: ReadingModeType,
+        storedReadingModePref: Int = mode.prefValue,
         pagerNav: Int = 0,
         pagerInvert: Int = 0,
         webtoonNav: Int = 0,
@@ -19,6 +20,7 @@ class ReaderGestureGuideTest {
         tapZone: TapZoneConfig = TapZoneConfig(),
     ) = ReaderGestureGuideBinding(
         readingMode = mode,
+        storedReadingModePref = storedReadingModePref,
         pagerNav = pagerNav,
         pagerInvert = pagerInvert,
         webtoonNav = webtoonNav,
@@ -144,6 +146,26 @@ class ReaderGestureGuideTest {
     }
 
     @Test
+    fun signatureFollowsStoredReadingModeNotResolvedBookMode() {
+        // 同一 DEFAULT 设置（原始偏好 0）：一本解析成条漫、一本解析成翻页，签名必须相同，换书不重弹。
+        val webtoonBook = binding(ReadingModeType.WEBTOON, storedReadingModePref = 0)
+        val pagerBook = binding(ReadingModeType.RIGHT_TO_LEFT, storedReadingModePref = 0)
+        assertEquals(readerGestureGuideSignature(webtoonBook), readerGestureGuideSignature(pagerBook))
+        // 分区展示仍跟随有效阅读模式。
+        assertTrue(readerGestureGuideZones(webtoonBook).isWebtoon)
+        assertFalse(readerGestureGuideZones(pagerBook).isWebtoon)
+        // 真正改了存储的阅读模式后签名变化，下次进入重弹一次。
+        val storedRtl = binding(ReadingModeType.RIGHT_TO_LEFT, storedReadingModePref = ReadingModeType.RIGHT_TO_LEFT.prefValue)
+        assertTrue(
+            shouldShowReaderGestureGuide(
+                readerGestureGuideSignature(pagerBook),
+                readerGestureGuideSignature(storedRtl),
+            ),
+        )
+        assertNotEquals(readerGestureGuideSignature(webtoonBook), readerGestureGuideSignature(storedRtl))
+    }
+
+    @Test
     fun accessibilityTextMergesZonesAndHints() {
         val pagerZones = ReaderGestureGuideZones(
             isWebtoon = false,
@@ -152,9 +174,12 @@ class ReaderGestureGuideTest {
             right = TapZoneAction.NEXT,
         )
         assertEquals(
-            "上一页, 菜单, 下一页, 双击缩放 · 长按更多操作, 轻点任意处开始",
+            "左侧 上一页, 中间 菜单, 右侧 下一页, 双击缩放 · 长按更多操作, 轻点任意处开始",
             readerGestureGuideA11yText(
                 zones = pagerZones,
+                zoneLeftLabel = "左侧",
+                zoneCenterLabel = "中间",
+                zoneRightLabel = "右侧",
                 prevLabel = "上一页",
                 menuLabel = "菜单",
                 nextLabel = "下一页",
@@ -170,6 +195,9 @@ class ReaderGestureGuideTest {
         )
         val webtoonText = readerGestureGuideA11yText(
             zones = webtoonZones,
+            zoneLeftLabel = "左侧",
+            zoneCenterLabel = "中间",
+            zoneRightLabel = "右侧",
             prevLabel = "上一页",
             menuLabel = "菜单",
             nextLabel = "下一页",
@@ -179,5 +207,47 @@ class ReaderGestureGuideTest {
         assertEquals("菜单, 双击缩放 · 长按更多操作, 轻点任意处开始", webtoonText)
         assertFalse(webtoonText.contains("上一页"))
         assertFalse(webtoonText.contains("下一页"))
+
+        // 未绑定/隐藏的区域不读位置词；RTL 时左右实际动作跟随互换。
+        val rtlZones = ReaderGestureGuideZones(
+            isWebtoon = false,
+            left = TapZoneAction.NEXT,
+            center = TapZoneAction.MENU,
+            right = TapZoneAction.PREV,
+        )
+        assertEquals(
+            "左侧 下一页, 中间 菜单, 右侧 上一页, 双击缩放 · 长按更多操作, 轻点任意处开始",
+            readerGestureGuideA11yText(
+                zones = rtlZones,
+                zoneLeftLabel = "左侧",
+                zoneCenterLabel = "中间",
+                zoneRightLabel = "右侧",
+                prevLabel = "上一页",
+                menuLabel = "菜单",
+                nextLabel = "下一页",
+                hints = "双击缩放 · 长按更多操作",
+                tapAnywhere = "轻点任意处开始",
+            ),
+        )
+        val oneBound = ReaderGestureGuideZones(
+            isWebtoon = false,
+            left = TapZoneAction.NONE,
+            center = TapZoneAction.MENU,
+            right = TapZoneAction.NONE,
+        )
+        assertEquals(
+            "中间 菜单, 双击缩放 · 长按更多操作, 轻点任意处开始",
+            readerGestureGuideA11yText(
+                zones = oneBound,
+                zoneLeftLabel = "左侧",
+                zoneCenterLabel = "中间",
+                zoneRightLabel = "右侧",
+                prevLabel = "上一页",
+                menuLabel = "菜单",
+                nextLabel = "下一页",
+                hints = "双击缩放 · 长按更多操作",
+                tapAnywhere = "轻点任意处开始",
+            ),
+        )
     }
 }

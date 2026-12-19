@@ -1108,4 +1108,7 @@
     <string name="reader_gesture_tap_anywhere">Tap anywhere to start</string>
     <string name="reader_gesture_guide_title">Gesture guide</string>
     <string name="reader_gesture_guide_summary">View reading gestures and tap zones</string>
+    <string name="reader_gesture_zone_left">Left</string>
+    <string name="reader_gesture_zone_center">Center</string>
+    <string name="reader_gesture_zone_right">Right</string>
 </resources>
