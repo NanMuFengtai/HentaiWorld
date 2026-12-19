@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,46 +16,36 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShapeDefaults
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,34 +57,46 @@ import com.ehviewer.core.ui.util.SETNodeGenerator
 import com.ehviewer.core.ui.util.SharedElementBox
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
 import com.hippo.ehviewer.error.ErrorAction
-import com.hippo.ehviewer.error.ErrorContext
-import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDetailCache
 import com.hippo.ehviewer.nhentai.NhentaiDownload
 import com.hippo.ehviewer.nhentai.NhentaiDownloads
 import com.hippo.ehviewer.nhentai.NhentaiHistory
-import com.hippo.ehviewer.nhentai.NhentaiHistoryEntry
 import com.hippo.ehviewer.nhentai.NhentaiImages
 import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
+import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.NhentaiAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
-import com.hippo.ehviewer.ui.main.NavigationIcon
+import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
+import com.hippo.ehviewer.ui.screen.detail.DetailActionBar
+import com.hippo.ehviewer.ui.screen.detail.DetailAuthor
+import com.hippo.ehviewer.ui.screen.detail.DetailAuthorRow
 import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
+import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
+import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
+import com.hippo.ehviewer.ui.screen.detail.DetailLinks
+import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
+import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
+import com.hippo.ehviewer.ui.screen.detail.DetailPlainTag
+import com.hippo.ehviewer.ui.screen.detail.DetailStyle
+import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
+import com.hippo.ehviewer.ui.screen.detail.DetailTagGroupLabel
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.screen.related.NhentaiRelatedRow
 import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
-import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.AppHelper
+import com.hippo.ehviewer.util.addTextToClipboard
+import com.hippo.ehviewer.util.findActivity
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -109,7 +110,19 @@ import okio.Path
 @Serializable
 data class NhentaiDetailArgs(val id: Long)
 
-private const val TAG = "NhentaiDetail"
+/**
+ * nhentai 只有三态（没有 DownloadManager 五态）：完成、下载中、有未完成记录（可重试）、无记录。
+ */
+internal fun nhentaiDetailDownloadUi(
+    completed: Boolean,
+    downloading: Boolean,
+    hasRecord: Boolean,
+): DetailDownloadUi = when {
+    completed -> DetailDownloadUi(R.string.download_state_downloaded, enabled = false)
+    downloading -> DetailDownloadUi(R.string.download_state_downloading, enabled = false, loading = true)
+    hasRecord -> DetailDownloadUi(R.string.action_retry, enabled = true)
+    else -> DetailDownloadUi(R.string.download, enabled = true)
+}
 
 @Destination<RootGraph>
 @Composable
@@ -124,6 +137,10 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
     val coverPath = vm.cover
     val error = vm.error
     val favorited = vm.favorited
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackBarHostState.current
+    val context = LocalContext.current
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
 
     val downloads by NhentaiDownloads.items.collectAsState()
     val historyEntries by NhentaiHistory.entries.collectAsState()
@@ -139,11 +156,44 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
     val resumePage: Int? = unified?.page ?: lastPage.takeIf { it > 0 }
     val readLabel = resumeLabel(resumePage, detail?.pages?.size ?: 0)
 
+    val downloadUi = nhentaiDetailDownloadUi(
+        completed = downloadRecord?.completed == true,
+        downloading = downloadRecord != null && NhentaiDownloads.isDownloading(args.id),
+        hasRecord = downloadRecord != null,
+    )
+
+    fun copyText(text: String, message: String) {
+        with(context) { addTextToClipboard(text) }
+        scope.launch { snackbar.showSnackbar(message) }
+    }
+    val menuTitle = detail?.displayTitle.orEmpty()
+    val menuLink = detail?.let { DetailLinks.nhentaiGalleryUrl(it.id) }
+    val menuItems = rememberStandardDetailMenuItems(
+        title = menuTitle,
+        copyId = detail?.id?.toString(),
+        link = menuLink,
+        onCopy = { text, message -> copyText(text, message) },
+        onShare = { text -> with(context) { AppHelper.share(findActivity(), text) } },
+        onSearchByTitle = { query ->
+            navigator.navigate(SourceResearchScreenDestination(source = SiteKey.NHENTAI, query = query))
+        },
+    )
+
     Scaffold(
         topBar = {
             DetailTopBar(
-                title = detail?.displayTitle ?: stringResource(R.string.source_nhentai),
+                title = stringResource(R.string.detail_title),
                 onBack = { navigator.popBackStack() },
+                actions = {
+                    if (detail != null) {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.more),
+                            )
+                        }
+                    }
+                },
             )
         },
     ) { paddingValues ->
@@ -162,39 +212,64 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                 current == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                else -> with(nhentaiDetailThumbs) {
-                    NhentaiDetailGrid(
-                        detail = current,
-                        cover = coverPath,
-                        favorited = favorited,
-                        download = downloadRecord,
-                        lastPage = lastPage,
-                        resumePage = resumePage,
-                        readLabel = readLabel,
-                        onToggleFavorite = {
-                            vm.toggleFavorite { navigator.navigate(NhentaiAccountScreenDestination) }
-                        },
-                        onDownload = { NhentaiDownloads.start(current) },
-                        onRead = { index ->
-                            navigator.navigate(ReaderScreenDestination(ReaderScreenArgs.Nhentai(current.id, index)))
-                        },
-                        related = vm.related,
-                        onOpenRelated = { item ->
-                            NhentaiDetailCache.warm(item.id)
-                            navigator.navigate(NhentaiDetailScreenDestination(NhentaiDetailArgs(item.id)))
-                        },
-                        onTagClick = { tag ->
-                            navigator.navigate(
-                                NhentaiListScreenDestination(
-                                    NhentaiListArgs(
-                                        mode = NhentaiApi.MODE_TAGGED,
-                                        tagId = tag.id,
-                                        tagName = tag.name,
+                else -> {
+                    val copiedIdMessage = stringResource(R.string.detail_copied_id, current.id.toString())
+                    val copiedTagMessage = stringResource(R.string.copied_to_clipboard)
+                    with(nhentaiDetailThumbs) {
+                        NhentaiDetailGrid(
+                            detail = current,
+                            cover = coverPath,
+                            favorited = favorited,
+                            downloadUi = downloadUi,
+                            lastPage = lastPage,
+                            resumePage = resumePage,
+                            readLabel = readLabel,
+                            menuExpanded = menuExpanded,
+                            menuItems = menuItems,
+                            onDismissMenu = { menuExpanded = false },
+                            onTitleLongClick = { menuExpanded = true },
+                            onToggleFavorite = {
+                                if (!NhentaiSession.isSignedIn) {
+                                    scope.launch {
+                                        val result = snackbar.showSnackbar(
+                                            message = context.getString(
+                                                R.string.detail_login_to_favorite,
+                                                context.getString(R.string.search_source_nhentai),
+                                            ),
+                                            actionLabel = context.getString(R.string.detail_go_sign_in),
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            navigator.navigate(NhentaiAccountScreenDestination)
+                                        }
+                                    }
+                                } else {
+                                    vm.toggleFavorite { navigator.navigate(NhentaiAccountScreenDestination) }
+                                }
+                            },
+                            onDownload = { NhentaiDownloads.start(current) },
+                            onRead = { index ->
+                                navigator.navigate(ReaderScreenDestination(ReaderScreenArgs.Nhentai(current.id, index)))
+                            },
+                            related = vm.related,
+                            onOpenRelated = { item ->
+                                NhentaiDetailCache.warm(item.id)
+                                navigator.navigate(NhentaiDetailScreenDestination(NhentaiDetailArgs(item.id)))
+                            },
+                            onTagClick = { tag ->
+                                navigator.navigate(
+                                    NhentaiListScreenDestination(
+                                        NhentaiListArgs(
+                                            mode = NhentaiApi.MODE_TAGGED,
+                                            tagId = tag.id,
+                                            tagName = tag.name,
+                                        ),
                                     ),
-                                ),
-                            )
-                        },
-                    )
+                                )
+                            },
+                            onCopyId = { copyText(current.id.toString(), copiedIdMessage) },
+                            onCopyTag = { name -> copyText(name, copiedTagMessage) },
+                        )
+                    }
                 }
             }
         }
@@ -224,14 +299,20 @@ private fun NhentaiDetailGrid(
     detail: NhentaiApi.Detail,
     cover: Path?,
     favorited: Boolean?,
-    download: NhentaiDownload?,
+    downloadUi: DetailDownloadUi,
     lastPage: Int,
     resumePage: Int?,
     readLabel: String,
+    menuExpanded: Boolean,
+    menuItems: List<DetailMenuItem>,
+    onDismissMenu: () -> Unit,
+    onTitleLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDownload: () -> Unit,
     onRead: (Int) -> Unit,
     onTagClick: (NhentaiApi.Tag) -> Unit,
+    onCopyId: () -> Unit,
+    onCopyTag: (String) -> Unit,
     related: List<NhentaiApi.GalleryItem>,
     onOpenRelated: (NhentaiApi.GalleryItem) -> Unit,
 ) {
@@ -243,63 +324,31 @@ private fun NhentaiDetailGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-            DetailHeader(detail, cover, onTagClick)
+            NhentaiInfoHeader(
+                detail = detail,
+                cover = cover,
+                menuExpanded = menuExpanded,
+                menuItems = menuItems,
+                onDismissMenu = onDismissMenu,
+                onTitleLongClick = onTitleLongClick,
+                onTagClick = onTagClick,
+                onCopyId = onCopyId,
+            )
         }
         item(key = "actions", span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                // 下载 / 收藏 / 阅读 三个按钮并排：阅读放最右手边（拇指位），和用户习惯一致
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilledTonalButton(
-                        onClick = onDownload,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                    ) {
-                        DownloadButtonContent(detail, download)
-                    }
-                    FilledTonalButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (favorited == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (favorited == true) {
-                                stringResource(R.string.nhentai_favorited)
-                            } else {
-                                stringResource(R.string.nhentai_favorite)
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            val target = readerEntryPage(resumePage, detail.pages.size)
-                            onRead(target)
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = readLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            // 下载 / 收藏 / 阅读 三个按钮并排：阅读放最右手边（拇指位），和用户习惯一致
+            DetailActionBar(
+                download = downloadUi,
+                favorite = favorited == true,
+                readLabel = readLabel,
+                onDownload = onDownload,
+                onFavorite = onToggleFavorite,
+                onRead = { onRead(readerEntryPage(resumePage, detail.pages.size)) },
+            )
         }
         if (detail.tags.isNotEmpty()) {
             item(key = "tags", span = { GridItemSpan(maxLineSpan) }) {
-                TagGroups(detail.tags, onTagClick)
+                TagGroups(detail.tags, onTagClick, onCopyTag)
             }
         }
         if (detail.pages.isNotEmpty()) {
@@ -327,164 +376,81 @@ private fun NhentaiDetailGrid(
     }
 }
 
-@Composable
-private fun DownloadButtonContent(detail: NhentaiApi.Detail, download: NhentaiDownload?) {
-    val active = download != null && NhentaiDownloads.isDownloading(detail.id)
-    when {
-        download?.completed == true -> {
-            Icon(
-                imageVector = Icons.Default.DownloadDone,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.nhentai_downloaded_short),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        download != null && active -> Text(
-            text = "${download.done}/${download.total}",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        download != null -> Text(
-            text = "${download.done}/${download.total}",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        else -> {
-            Icon(
-                imageVector = Icons.Default.Download,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.nhentai_download),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 context(_: SharedTransitionScope, _: TransitionsVisibilityScope, _: SETNodeGenerator)
-private fun DetailHeader(
+private fun NhentaiInfoHeader(
     detail: NhentaiApi.Detail,
     cover: Path?,
+    menuExpanded: Boolean,
+    menuItems: List<DetailMenuItem>,
+    onDismissMenu: () -> Unit,
+    onTitleLongClick: () -> Unit,
     onTagClick: (NhentaiApi.Tag) -> Unit,
+    onCopyId: () -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        SharedElementBox(key = nhentaiCoverKey(detail.id), shape = ShapeDefaults.Medium) {
-            Box(
-                modifier = Modifier
-                    .width(116.dp)
-                    .aspectRatio(0.72f)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                AsyncImage(
-                    model = cover?.toUri() ?: NhentaiCdn.thumb(detail.thumbnail.path),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-        }
-        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                text = detail.displayTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start,
-            )
-            val japanese = detail.title.japanese
-            if (!japanese.isNullOrBlank() && japanese != detail.title.english) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = japanese,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            // 作者靠右，多个作者斜杠分隔、各自可点：点谁就搜谁的作品
-            val artists = detail.tags.filter { it.type == "artist" }.ifEmpty {
-                detail.tags.filter { it.type == "group" }
-            }
-            if (artists.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Text(
-                        text = stringResource(R.string.nhentai_info_artist) + "：",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    artists.forEachIndexed { index, tag ->
-                        if (index > 0) {
-                            Text(
-                                text = " / ",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            text = tag.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onTagClick(tag) }
-                                .padding(horizontal = 2.dp, vertical = 1.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            // 收藏 / 页数 / 编号 / 上传日期，四行靠右，和禁漫详情页一致
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "♥ ${formatCount(detail.num_favorites)} 收藏",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "${detail.num_pages} 页",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "#${detail.id}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val uploaded = formatDate(detail.upload_date)
-                if (uploaded.isNotEmpty()) {
-                    Text(
-                        text = "上傳於 $uploaded",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+    val japanese = detail.title.japanese
+    val subtitle = japanese?.takeIf { it.isNotBlank() && it != detail.title.english }
+    // 作者：artist 优先，没有则 group；tag_id 无效的退回普通文字，避免假结果
+    val artists = detail.tags.filter { it.type == "artist" }.ifEmpty {
+        detail.tags.filter { it.type == "group" }
     }
+    val pages = detail.num_pages.takeIf { it > 0 } ?: detail.pages.size
+    val unitPages = stringResource(R.string.unit_pages)
+    val meta = buildList {
+        add(stringResource(R.string.search_source_nhentai))
+        if (pages > 0) add("$pages $unitPages")
+    }.joinToString(" · ")
+    val uploaded = formatDate(detail.upload_date)
+    val favorites = stringResource(R.string.detail_stats_favorites, formatCount(detail.num_favorites))
+    val infoLine = listOfNotNull(uploaded.takeIf { it.isNotEmpty() }, favorites).joinToString(" · ")
+
+    DetailInfoHeader(
+        cover = {
+            SharedElementBox(key = nhentaiCoverKey(detail.id), shape = ShapeDefaults.Medium) {
+                Box(
+                    modifier = Modifier
+                        .width(116.dp)
+                        .aspectRatio(0.72f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    AsyncImage(
+                        model = cover?.toUri() ?: NhentaiCdn.thumb(detail.thumbnail.path),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+        },
+        title = detail.displayTitle,
+        onTitleLongClick = onTitleLongClick,
+        subtitle = subtitle,
+        author = {
+            DetailAuthorRow(
+                label = stringResource(R.string.detail_author),
+                authors = artists.map { tag ->
+                    DetailAuthor(
+                        name = tag.name,
+                        onClick = if (tag.id > 0) ({ onTagClick(tag) }) else null,
+                    )
+                },
+            )
+        },
+        meta = meta,
+        displayId = detail.id.toString(),
+        copyId = detail.id.toString(),
+        onCopyId = onCopyId,
+        infoLine = infoLine,
+        titleMenu = {
+            DetailMoreMenu(
+                expanded = menuExpanded,
+                onDismiss = onDismissMenu,
+                items = menuItems,
+            )
+        },
+    )
 }
 
 /** 18115 -> 18.1K，151118 -> 151.1K，1510000 -> 1.5M。 */
@@ -496,50 +462,40 @@ private fun formatCount(value: Int): String = when {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagGroups(tags: List<NhentaiApi.Tag>, onTagClick: (NhentaiApi.Tag) -> Unit) {
+private fun TagGroups(
+    tags: List<NhentaiApi.Tag>,
+    onTagClick: (NhentaiApi.Tag) -> Unit,
+    onCopyTag: (String) -> Unit,
+) {
     val groups = tags.groupBy { it.type }.toList()
         .sortedBy { (type, _) -> TagOrder.indexOf(type).let { if (it < 0) TagOrder.size else it } }
     Column {
         groups.forEach { (type, list) ->
             // E 站那种一行一组：左边类型胶囊（蓝底），右边这一组的标签值（粉底）自动换行
             Row(modifier = Modifier.fillMaxWidth()) {
-                TagPill(text = stringResource(labelOf(type)), isGroup = true)
-                FlowRow {
+                DetailTagGroupLabel(
+                    text = stringResource(labelOf(type)),
+                    modifier = Modifier.padding(4.dp),
+                )
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     list.forEach { tag ->
-                        TagPill(
-                            text = tag.name,
-                            modifier = Modifier.clickable { onTagClick(tag) },
-                        )
+                        if (tag.id > 0) {
+                            DetailTagChip(
+                                text = tag.name,
+                                onClick = { onTagClick(tag) },
+                                onCopy = { onCopyTag(tag.name) },
+                            )
+                        } else {
+                            DetailPlainTag(text = tag.name)
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-/** E 站 TagChip 同款：64dp 圆角胶囊，类型用 primaryContainer，值用 tertiaryContainer。 */
-@Composable
-private fun TagPill(
-    text: String,
-    modifier: Modifier = Modifier,
-    isGroup: Boolean = false,
-) {
-    Surface(
-        modifier = modifier.padding(4.dp),
-        color = if (isGroup) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.tertiaryContainer
-        },
-        shape = RoundedCornerShape(64.dp),
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
