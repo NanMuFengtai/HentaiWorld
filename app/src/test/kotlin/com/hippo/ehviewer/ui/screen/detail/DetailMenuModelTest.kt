@@ -95,4 +95,11 @@ class DetailMenuModelTest {
         assertEquals("https://hitomi.la/galleries/3213319.html", DetailLinks.hitomiGalleryUrl("3213319"))
         assertEquals("https://www.wnacg.com/photos-index-aid-2713061.html", DetailLinks.htmangaGalleryUrl("2713061"))
     }
+
+    @Test
+    fun longPicacgIdIsAbbreviatedForDisplayOnly() {
+        assertEquals("5f0a1c…9b2d", abbreviateDetailId("5f0a1c99d4e7a2b3c4d5e6f79b2d"))
+        assertEquals("5f0a1c", abbreviateDetailId("5f0a1c"))
+        assertEquals("123456789012", abbreviateDetailId("123456789012"))
+    }
 }
