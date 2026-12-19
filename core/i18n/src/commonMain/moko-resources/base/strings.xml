@@ -1110,4 +1110,19 @@
     <string name="reader_gesture_zone_left">Left</string>
     <string name="reader_gesture_zone_center">Center</string>
     <string name="reader_gesture_zone_right">Right</string>
+    <string name="jm_comments_count">%1$s comments</string>
+    <string name="jm_comments_view_all">View all %1$s comments</string>
+    <string name="jm_view_comments">View comments</string>
+    <string name="jm_comments_title_count">Comments (%1$s)</string>
+    <string name="jm_comments_load_more">Scroll to load more</string>
+    <string name="jm_comments_no_more">No more comments</string>
+    <string name="jm_comments_readonly_note">The JM mobile API only supports reading comments; post comments on the website.</string>
+    <string name="jm_comment_anonymous">Anonymous</string>
+    <string name="jm_comment_image_only">(Image comment)</string>
+    <string name="unified_favorites_empty_hint">No favorites yet. New favorites are saved locally; tap below to sync existing site favorites once.</string>
+    <string name="unified_favorites_sync">Sync favorites from sites</string>
+    <string name="unified_favorites_syncing">Syncing…</string>
+    <string name="unified_favorites_sync_a11y">Sync site favorites</string>
+    <string name="picacg_login_required_title">PicACG requires sign-in</string>
+    <string name="picacg_login_required_message">PicACG does not provide lists or details without signing in; guest mode has no content.</string>
 </resources>

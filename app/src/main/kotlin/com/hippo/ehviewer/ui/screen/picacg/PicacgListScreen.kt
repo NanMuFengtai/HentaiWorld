@@ -264,18 +264,18 @@ private fun PicacgLoginGate(onLogin: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "哔咔需要登录",
+                text = stringResource(R.string.picacg_login_required_title),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "哔咔不登录拿不到列表和详情，游客模式没有内容",
+                text = stringResource(R.string.picacg_login_required_message),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "去登录",
+                text = stringResource(R.string.detail_go_sign_in),
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.primaryContainer)

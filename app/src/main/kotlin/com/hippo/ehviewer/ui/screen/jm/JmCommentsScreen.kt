@@ -32,9 +32,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -128,7 +130,11 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (total > 0) "評論（$total）" else "評論",
+                        text = if (total > 0) {
+                            stringResource(R.string.jm_comments_title_count, total.toString())
+                        } else {
+                            stringResource(R.string.jm_comments)
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -146,7 +152,10 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
                     Text(text = error!!, color = MaterialTheme.colorScheme.error)
                 }
                 comments.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = "还没有評論", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = stringResource(R.string.jm_comment_empty),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 else -> LazyColumn(
                     state = listState,
@@ -178,19 +187,19 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 hasMore -> Text(
-                                    text = "下拉载入更多",
+                                    text = stringResource(R.string.jm_comments_load_more),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = "没有更多評論了",
+                                        text = stringResource(R.string.jm_comments_no_more),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = "禁漫移動端接口只支持读評論，发評論要在网页端。",
+                                        text = stringResource(R.string.jm_comments_readonly_note),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -211,6 +220,8 @@ fun JmCommentCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val anonymousLabel = stringResource(R.string.jm_comment_anonymous)
+    val imageOnlyLabel = stringResource(R.string.jm_comment_image_only)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -221,7 +232,7 @@ fun JmCommentCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = comment.author.ifBlank { "匿名" },
+                text = comment.author.ifBlank { anonymousLabel },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -236,7 +247,7 @@ fun JmCommentCard(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = comment.plainText.ifBlank { "（图片評論）" },
+            text = comment.plainText.ifBlank { imageOnlyLabel },
             style = MaterialTheme.typography.bodyMedium,
         )
     }

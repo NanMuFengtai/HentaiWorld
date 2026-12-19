@@ -200,7 +200,12 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         IconButton(onClick = ::syncNow) {
-                            Icon(Icons.Default.Refresh, contentDescription = "同步站内收藏")
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = stringResource(
+                                    com.ehviewer.core.i18n.R.string.unified_favorites_sync_a11y,
+                                ),
+                            )
                         }
                     }
                 },
@@ -239,13 +244,21 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = "还没有收藏。新收藏会自动存一份在本机；以前的站内收藏点下面同步一次。",
+                            text = stringResource(
+                                com.ehviewer.core.i18n.R.string.unified_favorites_empty_hint,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(onClick = ::syncNow, enabled = !syncing) {
-                            Text(if (syncing) "同步中…" else "从各站同步收藏")
+                            Text(
+                                if (syncing) {
+                                    stringResource(com.ehviewer.core.i18n.R.string.unified_favorites_syncing)
+                                } else {
+                                    stringResource(com.ehviewer.core.i18n.R.string.unified_favorites_sync)
+                                },
+                            )
                         }
                         syncMessage?.let {
                             Spacer(modifier = Modifier.height(8.dp))

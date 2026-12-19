@@ -486,10 +486,13 @@ private fun JmDetailContent(
         // 评论区（照 E 站：详情页只放最新一条灰卡片，点进去看全部）
         item(key = "comments-title") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "評論", style = MaterialTheme.typography.titleSmall)
+                Text(text = stringResource(R.string.jm_comments), style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "共 ${album.comment_total.ifBlank { commentsTotal.toString() }} 條",
+                    text = stringResource(
+                        R.string.jm_comments_count,
+                        album.comment_total.ifBlank { commentsTotal.toString() },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -504,7 +507,7 @@ private fun JmDetailContent(
         } else if (comments.isEmpty()) {
             item(key = "comments-empty") {
                 Text(
-                    text = "还没有評論",
+                    text = stringResource(R.string.jm_comment_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -520,9 +523,12 @@ private fun JmDetailContent(
                 TextButton(onClick = onShowComments) {
                     Text(
                         text = if (comments.size > 1 || commentsTotal > 1) {
-                            "查看全部 ${album.comment_total.ifBlank { commentsTotal.toString() }} 條評論"
+                            stringResource(
+                                R.string.jm_comments_view_all,
+                                album.comment_total.ifBlank { commentsTotal.toString() },
+                            )
                         } else {
-                            "查看評論"
+                            stringResource(R.string.jm_view_comments)
                         },
                     )
                 }

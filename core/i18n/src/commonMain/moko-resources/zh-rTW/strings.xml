@@ -1104,4 +1104,19 @@
     <string name="quick_action_switch_source">換源</string>
     <string name="quick_action_detail">詳情</string>
     <string name="quick_action_page_actions">本頁操作</string>
+    <string name="jm_comments_count">共 %1$s 條</string>
+    <string name="jm_comments_view_all">查看全部 %1$s 條評論</string>
+    <string name="jm_view_comments">查看評論</string>
+    <string name="jm_comments_title_count">評論（%1$s）</string>
+    <string name="jm_comments_load_more">下拉載入更多</string>
+    <string name="jm_comments_no_more">沒有更多評論了</string>
+    <string name="jm_comments_readonly_note">禁漫移動端介面只支援讀評論，發評論要在網頁端。</string>
+    <string name="jm_comment_anonymous">匿名</string>
+    <string name="jm_comment_image_only">（圖片評論）</string>
+    <string name="unified_favorites_empty_hint">還沒有收藏。新收藏會自動存一份在本機；以前的站內收藏點下面同步一次。</string>
+    <string name="unified_favorites_sync">從各站同步收藏</string>
+    <string name="unified_favorites_syncing">同步中…</string>
+    <string name="unified_favorites_sync_a11y">同步站內收藏</string>
+    <string name="picacg_login_required_title">嗶咔需要登入</string>
+    <string name="picacg_login_required_message">嗶咔不登入拿不到列表和詳情，遊客模式沒有內容</string>
 </resources>
