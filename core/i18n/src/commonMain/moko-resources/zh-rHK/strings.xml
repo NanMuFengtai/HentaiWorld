@@ -781,4 +781,7 @@
     <string name="detail_stats_views">%1$s 觀看</string>
     <string name="detail_login_to_favorite">登入 %1$s 後可收藏</string>
     <string name="detail_go_sign_in">去登入</string>
+    <string name="nhentai_info_tags">標籤</string>
+    <string name="download_state_paused">已暫停</string>
+    <string name="download_state_archiving">正在準備 CBZ</string>
 </resources>

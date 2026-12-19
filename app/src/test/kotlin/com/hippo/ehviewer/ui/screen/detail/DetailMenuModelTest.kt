@@ -102,4 +102,10 @@ class DetailMenuModelTest {
         assertEquals("5f0a1c", abbreviateDetailId("5f0a1c"))
         assertEquals("123456789012", abbreviateDetailId("123456789012"))
     }
+
+    @Test
+    fun authorPrefixUsesLocaleAwareColon() {
+        assertEquals("作者：", detailAuthorLabel("作者", fullWidthColon = true))
+        assertEquals("Author: ", detailAuthorLabel("Author", fullWidthColon = false))
+    }
 }

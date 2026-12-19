@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
+import java.util.Locale
 
 /** 作者行里的一项；[onClick] 为 null 表示该源不支持按作者搜索，显示普通文字。 */
 data class DetailAuthor(val name: String, val onClick: (() -> Unit)? = null)
@@ -49,8 +50,9 @@ fun DetailAuthorRow(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.Center,
     ) {
+        val fullWidthColon = Locale.getDefault().language.let { it == "zh" || it == "ja" }
         Text(
-            text = "$label：",
+            text = detailAuthorLabel(label, fullWidthColon),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 8.dp),
@@ -80,6 +82,9 @@ fun DetailAuthorRow(
         }
     }
 }
+
+/** 作者/上传者前缀：中文、日文用全角冒号，其它语言用半角冒号加空格。 */
+internal fun detailAuthorLabel(label: String, fullWidthColon: Boolean): String = if (fullWidthColon) "$label：" else "$label: "
 
 /** 可点作者名：主色，触控至少 48dp。 */
 @Composable

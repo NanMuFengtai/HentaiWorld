@@ -90,6 +90,7 @@ fun DetailActionBar(
                 text = stringResource(download.labelRes),
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (favorite != null) {
@@ -108,6 +109,7 @@ fun DetailActionBar(
                     text = stringResource(if (favorite) R.string.detail_favorited else R.string.favourite),
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
