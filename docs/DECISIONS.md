@@ -154,3 +154,30 @@
 - 1.0.348 未验：TalkBack 实际朗读与动作标签朗读；200ms 淡入淡出观感；升级后首进当次瞬时截图；双击缩放/长按快捷条回归；其它阅读模式引导画面；360dp/2.0 大字体/横屏/极暗页面；旧「每次进入显示点按区域」组合；繁中/日文预览；`publish-release.ps1 -DryRun` 现场复跑、GitHub Actions 真实运行、自定义源更新下载真机。
 - 观察（非阻断）：OBS-348-01 禁漫条漫从第 1 话切第 2 话后左侧残留约 137px 灰带与竖排「上一话」、页码 1/52 叠在画面上，上滑一次恢复（未对照 1.0.342 是否固有，与引导无关，下批先查）；OBS-348-02 未绑定中间区保留极淡空框；OBS-348-03 英文读屏串略拗口；OBS-348-04 引导等首图 Ready 后才开始 6 秒计时（符合预期）。
 - 32 条清单剩余：E-Hentai 详情统一（待所有者定两处，推荐 1A+2A）、#16b 区块顺序与旧硬编码文案清理、#17/#23 多话章节、#22 阅读器长按快捷条、#29 收藏两轴、#31 简繁清理与 #32 无障碍（已有 `I18N-A11Y-AUDIT-1219.md`，从 P0 起分批）、#9 余源、圆角微调、本地/全站搜索历史 UI 开关、主题 Phase 1/2、错误提示少量页面、合集 reload 竞态等。
+
+## 2026-12-19 · 1.0.359（四语资源 P0、共享返回键读屏名称、三处硬编码修复；1.0.356 候选需修后取代）
+
+**背景**：1.0.348 发布后 18:00 三线并行：铁匠 `chore/i18n-p0`、码匠 `fix/a11y-p0-back`、皮匠盘点 `docs/design/I18N-A11Y-AUDIT-1219.md`（UI 硬编码 615 处/59 文件、错误 87 处；资源缺 key zh-CN 17/zh-TW 194/zh-HK 335；a11y 缺口 24 组/33 处；分 P0–P3）。1.0.356 候选被质检判**需修**（3 项硬编码），修复后 1.0.359 复验「可发布」，12-19 21:09 CST 发新仓 Latest（`58496ac`，sha256 `ea283666…3c40`）。
+
+**决定**
+
+1. 四语资源 P0（`28db46b`、`fe83b23`）：补齐缺 key 到四语同集（1057 → 后加修复共 1095）；zh-rCN 补 17（其中 12 个来源分类/站名原文按 base 原样 + `translatable="false"`，不设豁免）、修 `jm_comments`/`jm_comment_empty`；zh-rTW 补 193 并修 4 条升降序（`title_asc/desc`、`page_count_asc/desc`）、`閥值→閾值`、下载通知 `下載成功：%s`/`下載失敗：%s`；zh-rHK 补 334、统一 29 条术语（登入/設定/連結/檔案/資訊/載入/帳號/網絡）；base 6 处 Favourite→Favorite、`logs_hint`→`hentaiworld-*.log`/`crash-*.log`；删除 base/zh-rCN 重复 `nhentai_favorites` 的 `%1$d favorites` 死条目（无调用方，moko 原先生效的是保留的标题值）；`app_link_not_verified_message` 三语旧名 EhViewer→HentaiWorld。新增 `tools/check-i18n.ps1`（XML/重复/key 集/占位符多重集含 `%2$.2f`/12 项来源字面量，失败 exit 1）。
+2. 共享返回键读屏名称（`9e0bcdf`）：`NavigationIcon.kt`（36 页共用）与 `DetailChrome.kt`（五源详情）返回图标复用 `search_back`（Back/返回）作 `contentDescription`，不改资源、布局与点击；E 站旧详情经共享入口顺带受益。
+3. 1.0.356 三个必须修项（`8ff67b3`）：DEF-356-01 禁漫评论区（`JmDetailScreen`/`JmCommentsScreen` 全部接入资源，复用 `jm_comments`/`jm_comment_empty`）；DEF-356-02 收藏页空态与同步按钮（`UnifiedFavoritesScreen`）；DEF-356-03 哔咔登录墙（`PicacgListScreen`）。共 15 个新 key。为免复验同屏再遇简体，追加 `9802bf3`：`UnifiedFavoritesScreen` 其余消息/对话框/Snackbar 全接资源，`PicacgListScreen` 五种标题组合/搜索提示/周期名/收藏空态/无结果接资源，`PicacgShared.picacgPeriodLabel` 改 `@Composable`（+23 key）。两笔均只动目标文件 + 四语资源，其它硬编码（`PicacgAccountScreen`、`JmLoginScreen`、`JmFavoriteScreen`、`CategoryPageScreen` 等）留 P1。
+4. 发布沿用既有约定：1.0.356 候选未发布；1.0.359 质检复验可发布后回读 Latest/非草稿非预览/tag→`58496ac`/附件 13,621,224 字节/digest 与下载重算 `ea283666…3c40` 一致/正文三行齐/旧仓仍 `v1.0.236`；notes `out/release-notes-1.0.359.md`。
+
+**验证**
+
+- 集成：main `7a138e6`（返回键 CD）→ `35ae189`（四语 P0，count 356）→ `58496ac`（硬编码修复，count 359）；spotless 通过；app 132 suites / 843 tests、core:common 32 / 318、core:data 21 / 215，0 失败；`check-i18n.ps1` PASS（四语各 1095 key，占位符 3285 项 0 不一致）。
+- 巡检：`28db46b`、`fe83b23`、`9e0bcdf`、`8ff67b3`、`9802bf3` 均「可合并，无必须修」（含独立核对 `nhentai_favorites` 调用点、占位符、`picacgPeriodLabel` 调用点、译文抽样）。
+- 质检：1.0.356（`out/qa-1.0.356/REPORT.md`）需修 3 项，其余通过（身份/升级、13 页返回键 uiautomator `返回`/`Back`、四语资源大部分抽验、日志/关于/更新页）；1.0.359 复验（`out/qa-1.0.359/REPORT.md`）**可发布**——DEF-356-01 简中/英文实测、DEF-356-02 English/TW/HK 空态与同步结果实测、DEF-356-03 HK/English 登录墙实测通过；1.0.356→1.0.359 升级保数据（DB v27/ok、PROGRESS 20/HISTORY 22/GALLERIES 50/DOWNLOADS 0/DIRNAME 13，progress.json 1517B md5 `f7606322…`）、冷启动 2133ms、语言切换 6 次正常、logcat 14,982 行 FATAL/ANR/AndroidRuntime=0。
+- 发布回读：新仓 Latest=`v1.0.359`、非草稿非预览、tag→`58496ac`、附件 13,621,224 字节、digest 与下载重算 sha256 `ea283666…3c40` 一致、正文 `SHA256:`/`BUILD_TIME: 1797684406`/`COMMIT: 58496ac` 三行齐；旧仓 latest 仍 `v1.0.236`。
+
+**未验/遗留**
+
+- 1.0.359 未验：TalkBack 实读返回键/引导；1.0.356 未验项沿用（`Syncing…` 瞬态、取消收藏确认框、禁漫评论空态/匿名/图片评论、HK 评论区、哔咔未登录时列表标题/搜索提示不可见）。
+- 译文风格待母语审校：zh-rHK `分辨率/元數據/默認/下載延時/歸檔檔案` 等与 HK 其它处不一致；zh-rTW 新排序标签全角括号 vs 相邻时间项半角；HK `unified_favorites_remove_local_failed` 用「本地記錄」而同批空态用「本機」；英文 `%1$s comments`/`Synced %1$d items` 无单复数。
+- 旧名 `EhViewer` 残留：`download_service_label`、`settings_about_declaration_summary`、`settings_about_declaration`（`translatable="false"`，疑上游声明，待所有者定是否保留）、ja `app_link_not_verified_message`。
+- 仍硬编码中文留 P1/P2：#31/#32 审计 P1 共享骨架/主路径、P2 源内旧区块（`PicacgAccountScreen`、`JmLoginScreen`、`JmFavoriteScreen`、`CategoryPageScreen` 等）与错误消息、P3 WebDAV/更新/阅读器/导入导出。
+- OBS-348-01 复核结论：禁漫条漫切话后左侧约 137px 灰带与「上一话」是按设计的 52dp 全高 28% 黑底边缘提示（`ReaderScreen.kt`，1.0.342 已存在；上滑后 `canScrollBackward=true` 自然隐藏），不是缺陷；是否收窄/首屏自动消失属 UX 取舍，可交皮匠评估。
+- 32 条清单剩余：E-Hentai 详情统一（待所有者定两处，推荐 1A+2A）、#16b、#17/#23、#22、#29、#31 P1+、#32 P1+、#9 余源、圆角微调、本地/全站搜索历史开关、主题 Phase 1/2、错误提示少量页面、合集 reload 竞态等。

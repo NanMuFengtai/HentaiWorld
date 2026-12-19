@@ -3,10 +3,28 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-19 19:25（线上 **1.0.348** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.348 发布阅读器首次手势引导（#20）与发布链路收尾，详见下方 1.0.348 节）
+> 最后更新: 2026-12-19 21:15（线上 **1.0.359** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.359 为四语资源 P0、共享返回键读屏名称与三处硬编码修复，详见下方 1.0.359 节）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
-> 发行：**`v1.0.348`**（12-19 19:18 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.348-10348.apk`（13,596,224 字节，sha256 `e4587cee0804035c64d555cac7abd06c736833ca5fc248ac75631d11f7c0dc68`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797676489` / `COMMIT: b82d6b5`）。上一版 `v1.0.342`（12-19 16:30 CST，sha256 `abe9b793…c918`，`BUILD_TIME: 1797666266` / `COMMIT: 6823fe2`）；再前 `v1.0.324`（14:52 CST，sha256 `6a27843c…57557`，`COMMIT: 50965f7`）、`v1.0.316`（05:10 CST，sha256 `538f582b…b8a6`，`e6b05e6`）、`v1.0.310`（03:18 CST，sha256 `f0b1af7f…6abaf1`，`0ef317b`）、`v1.0.303`（01:42 CST，sha256 `22f553e9…3571`，`73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选（质检需修后由 1.0.316 取代）。
+> 发行：**`v1.0.359`**（12-19 21:09 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.359-10359.apk`（13,621,224 字节，sha256 `ea2836669d57889fb30548ac6018aaca009de124da7675812fe7b6d4bcd83c40`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797684406` / `COMMIT: 58496ac`）。上一版 `v1.0.348`（12-19 19:18 CST，sha256 `e4587cee…0dc68`，`BUILD_TIME: 1797676489` / `COMMIT: b82d6b5`）；再前 `v1.0.342`（16:30 CST，sha256 `abe9b793…c918`，`COMMIT: 6823fe2`）、`v1.0.324`（14:52 CST，sha256 `6a27843c…57557`，`50965f7`）、`v1.0.316`（05:10 CST，sha256 `538f582b…b8a6`，`e6b05e6`）、`v1.0.310`（03:18 CST，sha256 `f0b1af7f…6abaf1`，`0ef317b`）、`v1.0.303`（01:42 CST，sha256 `22f553e9…3571`，`73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。未发布候选：1.0.314（由 1.0.316 取代）、1.0.356（需修后由 1.0.359 取代）。
+
+## 1.0.359 验收与发布记录（12-19 深夜 · 四语资源 P0 + 共享返回键读屏名称 + 三处硬编码修复；1.0.356 候选需修后由本版取代）
+
+> 背景：1.0.348 发布后 18:00 三线并行：铁匠 `chore/i18n-p0`（`28db46b` 四语各 1057 key 补齐 + 校验脚本、`fe83b23` 繁中排序/阈值/下载通知/三语旧名/正则增强）；码匠 `fix/a11y-p0-back`（`9e0bcdf` 共享返回键 CD）；皮匠只读盘点（`bafa915`，`docs/design/I18N-A11Y-AUDIT-1219.md`，已并入 `498b261`）。巡检复核 `28db46b`/`fe83b23`/`9e0bcdf` 均「可合并，无必须修」。
+> 1.0.356 候选（`35ae189`，13,611,564 字节，sha256 `47ae431a…7199b`）质检 `out/qa-1.0.356/REPORT.md` **需修**（3 项 P2 硬编码：DEF-356-01 禁漫评论区固定繁体未走资源、DEF-356-02 英文/繁中收藏空态与同步按钮简体、DEF-356-03 HK 哔咔登录墙简体；其余身份/升级/返回键读屏/四语资源大部分通过）；未发布。
+> 修复：码匠 `fix/i18n-hardcoded-356`：`8ff67b3`（三处必修改四语资源 + 15 key）→ `9802bf3`（UnifiedFavorites 全屏剩余消息 + PicacgList 标题/周期/搜索提示/空态 + PicacgShared 周期改资源，+23 key）；巡检复核均「可合并，无必须修」。合并 main `58496ac`（count=359 → 1.0.359/10359）；四语各 1095 key；`check-i18n.ps1` PASS；集成 spotless + app 132/843 + core:common 32/318 + core:data 21/215 全过。
+> 复验：质检 1.0.359（`out/qa-1.0.359/REPORT.md`）**可发布**（DEF-356-01/02/03 实测通过，无新增必须修；1.0.356 已过项不重跑）。
+> 发布：`v1.0.359`（12-19 21:09 CST 新仓 Latest，非草稿非预览；唯一附件 `HentaiWorld-1.0.359-10359.apk` 13,621,224 字节，sha256 `ea2836669d57889fb30548ac6018aaca009de124da7675812fe7b6d4bcd83c40`，digest / 下载回读重算与本地一致；正文 `SHA256:` / `BUILD_TIME: 1797684406` / `COMMIT: 58496ac`；旧仓仍 v1.0.236；notes `out/release-notes-1.0.359.md`）。
+
+| 项 | 状态 | 实测/证据 |
+|---|---|---|
+| 四语资源 P0（铁匠 `chore/i18n-p0`） | ✅ 已发 | 四语 1095 key（P0 1057 + 修复 38），无缺/重复/占位符不一致；zh-CN 补 17（含 12 来源原文 `translatable=false`）修 2；zh-TW 补 193、修 4 条升降序 + 閥值→閾值 + 下载通知前缀；zh-HK 补 334、统一 29 条术语、修 2 条简体；base 6 处 Favorite、logs_hint→`hentaiworld-*.log`/`crash-*.log`、删重复 `nhentai_favorites`（无调用方死条目）；`tools/check-i18n.ps1` 实跑 PASS；质检 1.0.356/1.0.359 四语抽验通过（TW 存储/日志/禁漫/nhentai/排序方向、HK 設定/登入/儲存空間/日誌与用词区分、英文 Favorite、简中日志说明） |
+| 共享返回键读屏名称（码匠 `9e0bcdf`） | ✅ 已发 | `NavigationIcon.kt`（36 页共用）与 `DetailChrome.kt`（五源详情）返回图标复用 `search_back`；质检 1.0.356 uiautomator 13 页实测 `返回`（English `Back`），独立可点节点 `[43,116][106,179]`，未误改其它按钮；TalkBack 实读未验 |
+| DEF-356-01 禁漫评论区（码匠 `8ff67b3`） | ✅ 已发（复验通过） | 复验：简中 `评论 / 共 2 条 / 查看全部 2 条评论`；整页 `评论（2）/ 没有更多评论了 / 禁漫移动端接口只支持读评论，发评论要在网页端。`；English `Comments / 2 comments / View all 2 comments`、`Comments (2) / No more comments / The JM mobile API only supports reading comments; post comments on the website.`；未验：空态「还没有评论」/「匿名」/「（图片评论）」该作品未出现（静态确认）、HK 评论区未复看 |
+| DEF-356-02 收藏页（码匠 `8ff67b3`+`9802bf3`） | ✅ 已发（复验通过） | 复验：English `All favorites`、英文空态、`Sync favorites from sites`、desc `Back / Sync site favorites`、点同步 `No favorites to sync (not signed in or the site list is empty)`，全页无中文；TW/HK 空态/按钮/同步结果全繁中（`還沒有收藏…` / `從各站同步收藏` / `沒有可同步的收藏（未登入或站內為空）`）；同屏其余消息/对话框/Snackbar 均接资源（静态/巡检）；未验：`Syncing…` 瞬态、取消收藏确认框（无条目） |
+| DEF-356-03 哔咔登录墙（码匠 `8ff67b3`+`9802bf3`） | ✅ 已发（复验通过） | 复验：HK `嗶咔需要登入 / 嗶咔不登入拿不到列表和詳情，遊客模式沒有內容 / 去登入`，周边 `主頁/熱門/分類/搜尋/連結` 无简体；English `PicACG requires sign-in / … / Sign in`，Sign in→账号页→Back 正常；恢复简中正常；列表标题/搜索提示在未登录时不可见（资源静态核对正常）；`picacgPeriodLabel` 改 `@Composable` 所有调用点安全 |
+| 升级/回归 | ✅ | 1.0.356→1.0.359 覆盖升级成功、firstInstallTime 保留；升级前后数据一致（DB v27/ok、PROGRESS 20 / HISTORY 22 / GALLERIES 50 / DOWNLOADS 0 / DIRNAME 13，progress.json 1517B md5 `f7606322…`）；冷启动 2133ms；禁漫详情↔评论页、收藏同步、哔咔登录墙→账号页→返回、首页切源、E 详情↔阅读器、下载空态、统一历史、日志说明、关于/更新页检查更新正常；语言切换 6 次正常；logcat 14,982 行 FATAL 0/ANR 0/AndroidRuntime 0；测后 APK 哈希未变 |
+| 观察（非阻断） | 记入 KNOWN-ISSUES | English 下哔咔账号页（`PicacgAccountScreen`）仍硬编码简体（P1 范围外）；源标签「绅士漫画/哔咔/禁漫」为源专名保留中文（既有约定）；未登录时哔咔列表标题/搜索提示不可见（非缺陷）。未验：TalkBack 实读返回键；1.0.348 所列引导/阅读模式/大字体等未验沿用 |
 
 ## 1.0.348 验收与发布记录（12-19 晚 · 阅读器首次手势引导 #20 / 发布链路收尾）
 
