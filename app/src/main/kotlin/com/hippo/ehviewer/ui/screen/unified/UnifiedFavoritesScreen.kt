@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.GalleryEntity
@@ -64,6 +65,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     DrawerHandle(true)
+    val context = LocalContext.current
     var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var entries by remember { mutableStateOf<List<GalleryEntity>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -88,7 +90,9 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "读取收藏失败"
+            error = e.message ?: context.getString(
+                com.ehviewer.core.i18n.R.string.unified_favorites_load_failed,
+            )
         }
     }
 
@@ -102,14 +106,28 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                 try {
                     val r = FavoriteSync.syncAll()
                     syncMessage = if (r.imported == 0) {
-                        "没有可同步的收藏（未登录或站内为空）"
+                        context.getString(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_sync_none,
+                        )
+                    } else if (r.failedSources.isEmpty()) {
+                        context.getString(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_sync_success,
+                            r.imported,
+                        )
                     } else {
-                        "已同步 ${r.imported} 本" + if (r.failedSources.isEmpty()) "" else "（${r.failedSources.joinToString("/")} 失败）"
+                        context.getString(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_sync_partial,
+                            r.imported,
+                            r.failedSources.joinToString("/"),
+                        )
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    syncMessage = "同步失败：${e.message}"
+                    syncMessage = context.getString(
+                        com.ehviewer.core.i18n.R.string.unified_favorites_sync_failed,
+                        e.message,
+                    )
                 }
                 // 同步完重新读一遍本地镜像；失败时也重读，保留已有条目
                 refreshEntries()
@@ -130,9 +148,14 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                 val removed = com.hippo.ehviewer.favorites.LocalFavoriteToggle
                     .removeLocal(entity.site, entity.gid)
                 syncMessage = if (removed) {
-                    "已取消收藏：${entity.title ?: ""}"
+                    context.getString(
+                        com.ehviewer.core.i18n.R.string.unified_favorites_removed,
+                        entity.title ?: "",
+                    )
                 } else {
-                    "取消收藏失败：本地记录没删掉"
+                    context.getString(
+                        com.ehviewer.core.i18n.R.string.unified_favorites_remove_local_failed,
+                    )
                 }
                 if (removed) refreshEntries()
                 return@launch
@@ -140,15 +163,25 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
             val result = runCatching {
                 val extra = entity.gidText ?: entity.token.takeIf { it.isNotBlank() }
                 if (!favorites.remove(entity.gid, extra)) {
-                    throw IllegalStateException("站点没有把收藏取消掉")
+                    throw IllegalStateException(
+                        context.getString(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_site_not_removed,
+                        ),
+                    )
                 }
                 EhDB.unmirrorLocalFavorite(entity.site, entity.gid)
             }
             result.onSuccess {
-                syncMessage = "已取消收藏：${entity.title ?: ""}"
+                syncMessage = context.getString(
+                    com.ehviewer.core.i18n.R.string.unified_favorites_removed,
+                    entity.title ?: "",
+                )
                 refreshEntries()
             }.onFailure {
-                syncMessage = "取消收藏失败：${it.message}"
+                syncMessage = context.getString(
+                    com.ehviewer.core.i18n.R.string.unified_favorites_remove_failed,
+                    it.message,
+                )
                 com.hippo.ehviewer.util.AppLog.w("UnifiedFavorites", "remove failed site=$site", it)
             }
         }
@@ -168,7 +201,9 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "读取收藏失败"
+            error = e.message ?: context.getString(
+                com.ehviewer.core.i18n.R.string.unified_favorites_load_failed,
+            )
         }
         loading = false
     }
@@ -176,16 +211,34 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
     pendingRemove?.let { target ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pendingRemove = null },
-            title = { Text("取消收藏？") },
+            title = {
+                Text(
+                    stringResource(
+                        com.ehviewer.core.i18n.R.string.unified_favorites_remove_dialog_title,
+                    ),
+                )
+            },
             text = { Text(target.title ?: "") },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     pendingRemove = null
                     removeFavorite(target)
-                }) { Text("取消收藏") }
+                }) {
+                    Text(
+                        stringResource(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_remove_confirm,
+                        ),
+                    )
+                }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingRemove = null }) { Text("留着") }
+                androidx.compose.material3.TextButton(onClick = { pendingRemove = null }) {
+                    Text(
+                        stringResource(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_remove_keep,
+                        ),
+                    )
+                }
             },
         )
     }
@@ -200,7 +253,12 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         IconButton(onClick = ::syncNow) {
-                            Icon(Icons.Default.Refresh, contentDescription = "同步站内收藏")
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = stringResource(
+                                    com.ehviewer.core.i18n.R.string.unified_favorites_sync_a11y,
+                                ),
+                            )
                         }
                     }
                 },
@@ -239,13 +297,21 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = "还没有收藏。新收藏会自动存一份在本机；以前的站内收藏点下面同步一次。",
+                            text = stringResource(
+                                com.ehviewer.core.i18n.R.string.unified_favorites_empty_hint,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(onClick = ::syncNow, enabled = !syncing) {
-                            Text(if (syncing) "同步中…" else "从各站同步收藏")
+                            Text(
+                                if (syncing) {
+                                    stringResource(com.ehviewer.core.i18n.R.string.unified_favorites_syncing)
+                                } else {
+                                    stringResource(com.ehviewer.core.i18n.R.string.unified_favorites_sync)
+                                },
+                            )
                         }
                         syncMessage?.let {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -259,8 +325,11 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                             val chaptersUnit = stringResource(com.ehviewer.core.i18n.R.string.unit_chapters)
                             UnifiedRow(
                                 site = site,
-                                title = entity.title ?: "(无标题)",
-                                subtitle = pagesMetaText(entity.pages, null, pagesUnit, chaptersUnit) ?: "已收藏",
+                                title = entity.title ?: stringResource(
+                                    com.ehviewer.core.i18n.R.string.unified_favorites_untitled,
+                                ),
+                                subtitle = pagesMetaText(entity.pages, null, pagesUnit, chaptersUnit)
+                                    ?: stringResource(com.ehviewer.core.i18n.R.string.detail_favorited),
                                 coverUrl = when (Sites.indexOf(entity.site)) {
                                     Sites.NHENTAI -> entity.thumbKey?.takeIf { it.isNotBlank() }?.let(NhentaiCdn::thumb)
                                     Sites.EH -> entity.thumbKey?.takeIf { it.isNotBlank() }?.let(::keyToUrl)
@@ -277,7 +346,11 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
                                         )
                                     ) {
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("缺少访问令牌，请重新同步或进站内收藏")
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(
+                                                    com.ehviewer.core.i18n.R.string.unified_favorites_missing_token,
+                                                ),
+                                            )
                                         }
                                     }
                                 },
