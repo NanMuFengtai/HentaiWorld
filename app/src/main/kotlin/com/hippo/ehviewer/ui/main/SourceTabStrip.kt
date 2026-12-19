@@ -99,6 +99,17 @@ fun SourceTabStrip(
     }
 }
 
+/**
+ * 单源列表页的源标签条只在首页连页宿主里显示；直接压栈的列表页（LocalSourcePager 为 null）
+ * 没有可切的 pager，点标签只会改全局默认源，因此不传 topStrip。
+ */
+@Composable
+fun hostedSourceTabStrip(): (@Composable () -> Unit)? = if (LocalSourcePager.current != null) {
+    { SourceTabStrip() }
+} else {
+    null
+}
+
 @Composable
 private fun SourceTab(
     label: String,

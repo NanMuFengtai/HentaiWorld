@@ -72,7 +72,7 @@ import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
-import com.hippo.ehviewer.ui.main.SourceTabStrip
+import com.hippo.ehviewer.ui.main.hostedSourceTabStrip
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.hippo.ehviewer.ui.tools.rememberPullRefresh
@@ -147,7 +147,7 @@ fun AnimatedVisibilityScope.HitomiListScreen(
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
         collapseResetKey = headerReset.token,
-        topStrip = { SourceTabStrip() },
+        topStrip = hostedSourceTabStrip(),
         // 折叠态不留按钮；刷新和域名设置挪到展开态。
         trailingIcon = {},
         expandedTrailing = {

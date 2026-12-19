@@ -21,12 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -70,7 +66,6 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.JmCommentsScreenDestination
-import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
@@ -81,11 +76,10 @@ import com.hippo.ehviewer.ui.screen.detail.DetailAuthorRow
 import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
 import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
-import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
-import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.DetailTopBarMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
@@ -192,12 +186,11 @@ fun AnimatedVisibilityScope.JmDetailScreen(
                 onBack = { navigator.popBackStack() },
                 actions = {
                     if (album != null) {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.more),
-                            )
-                        }
+                        DetailTopBarMoreMenu(
+                            expanded = menuExpanded,
+                            onExpandedChange = { menuExpanded = it },
+                            items = menuItems,
+                        )
                     }
                 },
             )
@@ -222,14 +215,17 @@ fun AnimatedVisibilityScope.JmDetailScreen(
                             downloading = downloading,
                             downloadDone = downloadDone,
                             downloadTotal = downloadTotal,
-                            menuExpanded = menuExpanded,
-                            menuItems = menuItems,
-                            onDismissMenu = { menuExpanded = false },
                             onTitleLongClick = { menuExpanded = true },
                             onCopyId = { copyText(jmCode, copiedIdMessage) },
                             onCopyTag = { tag -> copyText(tag, copiedTagMessage) },
                             onSearch = { keyword ->
-                                navigator.navigate(JmListScreenDestination(query = keyword))
+                                navigator.navigate(
+                                    SourceResearchScreenDestination(
+                                        source = SiteKey.JM,
+                                        query = keyword,
+                                        displayQuery = keyword,
+                                    ),
+                                )
                             },
                             onToggleFavorite = {
                                 if (!favoriteBusy) {
@@ -324,9 +320,6 @@ private fun JmDetailContent(
     downloading: Boolean,
     downloadDone: Int,
     downloadTotal: Int,
-    menuExpanded: Boolean,
-    menuItems: List<DetailMenuItem>,
-    onDismissMenu: () -> Unit,
     onTitleLongClick: () -> Unit,
     onCopyId: () -> Unit,
     onCopyTag: (String) -> Unit,
@@ -391,13 +384,6 @@ private fun JmDetailContent(
                 copyId = jmCode,
                 onCopyId = onCopyId,
                 infoLine = infoLine,
-                titleMenu = {
-                    DetailMoreMenu(
-                        expanded = menuExpanded,
-                        onDismiss = onDismissMenu,
-                        items = menuItems,
-                    )
-                },
             )
         }
 
@@ -467,10 +453,7 @@ private fun JmDetailContent(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Spacer(Modifier.height(4.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                    FlowRow {
                         album.tags.forEach { tag ->
                             DetailTagChip(
                                 text = tag,

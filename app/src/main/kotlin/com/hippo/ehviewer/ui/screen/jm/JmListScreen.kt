@@ -63,7 +63,7 @@ import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
-import com.hippo.ehviewer.ui.main.SourceTabStrip
+import com.hippo.ehviewer.ui.main.hostedSourceTabStrip
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
 import com.hippo.ehviewer.ui.screen.jmListSearchPrefill
 import com.hippo.ehviewer.ui.tools.rememberPullRefresh
@@ -132,7 +132,7 @@ fun AnimatedVisibilityScope.JmListScreen(
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
         collapseResetKey = headerReset.token,
-        topStrip = { SourceTabStrip() },
+        topStrip = hostedSourceTabStrip(),
         onOpenSearchPage = {
             val prefill = jmListSearchPrefill(vm.query, vm.order)
             navigator.navigate(

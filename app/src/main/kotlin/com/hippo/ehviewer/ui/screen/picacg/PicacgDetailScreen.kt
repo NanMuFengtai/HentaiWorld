@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,13 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -75,10 +73,10 @@ import com.hippo.ehviewer.ui.screen.detail.DetailAuthor
 import com.hippo.ehviewer.ui.screen.detail.DetailAuthorRow
 import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
 import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
-import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
-import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
+import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.DetailTopBarMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.abbreviateDetailId
 import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.startDownload
@@ -180,12 +178,11 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                 onBack = { navigator.popBackStack() },
                 actions = {
                     if (vm.detail != null) {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.more),
-                            )
-                        }
+                        DetailTopBarMoreMenu(
+                            expanded = menuExpanded,
+                            onExpandedChange = { menuExpanded = it },
+                            items = menuItems,
+                        )
                     }
                 },
             )
@@ -211,17 +208,25 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                 }
                 detail != null -> {
                     val copiedIdMessage = stringResource(R.string.detail_copied_id, abbreviateDetailId(detail.gallery.id))
+                    val copiedTagMessage = stringResource(R.string.copied_to_clipboard)
                     PicacgDetailContent(
                         detail = detail,
                         related = vm.related,
                         progressOf = { chapter -> PicacgHistory.progressOf(detail.gallery.id, chapter) },
                         latestChapter = PicacgHistory.latestChapter(detail.gallery.id),
                         favorite = vm.localFavorited || vm.networkFavorited == true,
-                        menuExpanded = menuExpanded,
-                        menuItems = menuItems,
-                        onDismissMenu = { menuExpanded = false },
                         onTitleLongClick = { menuExpanded = true },
                         onCopyId = { copyText(detail.gallery.id, copiedIdMessage) },
+                        onCopyTag = { name -> copyText(name, copiedTagMessage) },
+                        onTagClick = { name ->
+                            navigator.navigate(
+                                SourceResearchScreenDestination(
+                                    source = SiteKey.PICACG,
+                                    query = name,
+                                    displayQuery = name,
+                                ),
+                            )
+                        },
                         onFavorite = { favMenuOpen = true },
                         onRead = { chapter, page ->
                             navigator.navigate(
@@ -342,6 +347,7 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PicacgDetailContent(
     detail: SourceGalleryDetail,
@@ -349,11 +355,10 @@ private fun PicacgDetailContent(
     progressOf: (String) -> Int,
     latestChapter: String?,
     favorite: Boolean,
-    menuExpanded: Boolean,
-    menuItems: List<DetailMenuItem>,
-    onDismissMenu: () -> Unit,
     onTitleLongClick: () -> Unit,
     onCopyId: () -> Unit,
+    onCopyTag: (String) -> Unit,
+    onTagClick: (String) -> Unit,
     onFavorite: () -> Unit,
     onRead: (chapter: String, page: Int) -> Unit,
     onOpenRelated: (String) -> Unit,
@@ -422,21 +427,16 @@ private fun PicacgDetailContent(
                 onCopyId = onCopyId,
                 extra = {
                     if (gallery.tags.isNotEmpty()) {
-                        Text(
-                            text = gallery.tags.joinToString("  ") { it.name },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        FlowRow {
+                            gallery.tags.forEach { tag ->
+                                DetailTagChip(
+                                    text = tag.name,
+                                    onClick = { onTagClick(tag.name) },
+                                    onCopy = { onCopyTag(tag.name) },
+                                )
+                            }
+                        }
                     }
-                },
-                titleMenu = {
-                    DetailMoreMenu(
-                        expanded = menuExpanded,
-                        onDismiss = onDismissMenu,
-                        items = menuItems,
-                    )
                 },
             )
         }
