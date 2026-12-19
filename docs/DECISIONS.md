@@ -86,3 +86,19 @@
 **验证**：1.0.314 候选 `f4aba1c`（app 124/806）质检 `out/qa-1.0.314/REPORT.md` 需修 BUG-314-01；`bd6bcb5` 修后合并 `e6b05e6`，集成 spotless + app 125/807 + core 32/316 全过；巡检两轮复核（`786c262` 可合并、`bd6bcb5` 可合并）；质检 `out/qa-1.0.316/REPORT.md` 可发布（BUG-314-01 原路径连续 6 次删除均即时刷新、升级 1.0.314→1.0.316 数据一致、冷启动 1536ms、logcat 24,280 行 FATAL/ANR=0）；发布回读 Latest=`v1.0.316`、tag→`e6b05e6`、附件 13,519,636 字节/digest 与下载重算 sha256 `538f582b…b8a6` 一致、正文三行齐、旧仓 latest 仍 v1.0.236。
 
 **未验/遗留**：#26/#27 未验子项（网格 ⋮、下载中/等待中 ⋮、导出 CBZ 实际执行、删除弹窗取消、确认后立即返回/旋屏、搜索 Enter、360dp/大字体、等待中数据、跨站同 gid）见 ACCEPTANCE 1.0.316 节；残余低风险（`label:` token、标题行 48dp 撑高、多话本重新下载 N 页、`tempDownloadDir` 按 gid、selection retain by size、`DownloadChaptersDialog` 硬编码中文、resetReadingProgress 中途失败、进程被杀半删）与观察（重新下载失败文案「CBZ 归档失败」、暂停后「未启动」vs 计数「已暂停」、搜索返回两次）记入 KNOWN-ISSUES；32 条清单其余项（#16–#19、#20、#22、#23、#29、设置重组 A 包、#31、#32、主题 Phase 1–2 等）留待后续。
+
+## 2026-12-19 · 1.0.324（录屏反馈：标签跨源、E-Hentai 翻页、搜索栏遮挡、TLS 提示）
+
+**背景**：用户 12-19 13:09 录屏反馈 E-Hentai 点标签后的单源/切源无效/搜索栏裁字与新搜索页翻页失败；另 12:56 检查更新报 `SSLHandshakeException: connection closed`（用户确认系其网络/VPN 拦截 `api.github.com`，非发布包问题）。
+
+**决定**
+
+1. E-Hentai 详情标签点击/长按「搜索该标签」从旧单源 `GalleryListScreen` 改为统一结果页 `SourceResearchScreen(source=EH, query=精确标签查询, displayQuery=干净标签, only=false)`；E-Hentai 段保留精确标签语法，其它源由 `QueryMapping` 清洗命名空间/引号/结尾 `$` 后按各源能力搜索（nhentai/绅士漫画/哔咔关键词+提示；hitomi 保留其支持的命名空间或降级关键词）；其它五源的标签点击跨源统一并入 #19。
+2. E-Hentai 搜索翻页：`ehNextPageUrl(baseUrl, nextToken)` 保留原查询与筛选参数并覆盖/追加 `next=`；`EhSearchHandler` 后续页用完整 URL、收到裸 token 兜底拼回；不再把数字 token 当 URL。
+3. 单源 `GalleryListScreen` 去掉多源 `SourceTabStrip`（该页无换源重搜能力）；非 pager `SearchBarScreen` 浮层统一应用状态栏 inset 并把 M3 `SearchBar` 内部 inset 置 0，避免双垫。
+4. 错误分类新增 `CONNECTION_INTERRUPTED`（cause 链含 SSLException 且消息为 connection closed/reset/broken pipe/EOF 等；证书类失败不误判、代理标记优先）；UPDATE 场景给出 GitHub/VPN/代理提示；UNKNOWN 不再叠加重复的「请稍后重试」。
+5. 发布沿用既有约定：质检可发布即发 Latest 并回读校验（digest/下载重算/正文三行/旧仓冻结）。
+
+**验证**：合并 main `9d715c2`→`f41f068`→`50965f7`；集成 spotless、app 126 suites/815 tests、core:common 32/318 全过；巡检对 `e001de7`、`f28c9b1`+`01c7dd1`、`55c27e8` 三笔复核均「可合并，无必须修」；质检 `out/qa-1.0.324/REPORT.md` **可发布**（录屏四核心问题实测通过、升级 1.0.316→1.0.324 保数据、冷启动 1962ms、logcat 13,434 行 FATAL/ANR=0）；发布回读 Latest=`v1.0.324`、tag→`50965f7`、附件 13,537,056 字节、digest 与下载重算 sha256 `6a27843c…57557` 一致、正文三行齐、旧仓 latest 仍 v1.0.236。
+
+**未验/遗留**：真实 TLS 握手中断提示路径、更新页「已是最新/发现新版本」、全部源 E-Hentai 段到 75 条后「继续加载」控件（质检未见，代码有该按钮，待复看）、禁漫 chip、360dp/大字体、编辑结果返回后标题露语法、长按菜单动作执行；无命名空间标签边界、hitomi 多词标签映射边界、`mapToHitomi` 混合命名空间提示文案；其它五源标签跨源、#16–#19 详情统一、#20/#22/#23/#29、设置 A 包、#31/#32、主题 Phase 1–2 等 32 条清单剩余项留待后续。详情统一第一/二阶段与设置 A 包已在独立分支推进（见后续记录）。

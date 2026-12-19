@@ -3,10 +3,27 @@
 > 唯一口径。一行一条功能，标「已验 / 代码有未验 / 没做 / 受账号限制」。
 > 「已验」必须写清：谁验的 · 哪台机 · 证据在哪。
 > 机型代号：5554=质检独占、5556=渔夫、5558=仓库、5560=书虫、iOS=果匠 macOS runner。
-> 最后更新: 2026-12-19 05:20（线上 **1.0.316** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.316 含 #27/#26、下载 P3 与 BUG-314-01 修复，详见下方 1.0.316 节）
+> 最后更新: 2026-12-19 15:05（线上 **1.0.324** 已发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest；旧仓冻结在 1.0.236；1.0.324 修复录屏反馈的 E-Hentai 标签跨源搜索、E-Hentai 翻页、搜索栏遮挡与 TLS 提示，详见下方 1.0.324 节）
 > 出包门禁：`bash tools/qa-smoke.sh -s <serial> --keep-going`（13 步）。判据随新 IA 改：S05 点标签切源、S06 左右滑切源、S11 标签跟随滚动、S12 跨源搜索。
 > CI：`650ac98` 的 CI **success**，Release workflow **success**；iOS compile check 同 SHA 有一次 success（另一次失败为 runner 抖动，iOS 12-10 起停工）。
-> 发行：**`v1.0.316`**（12-19 05:10 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.316-10316.apk`（13,519,636 字节，sha256 `538f582b7eaf5d0cfe1c95d440da1e52f2a3e35963678edfb398d0692c92b8a6`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797627161` / `COMMIT: e6b05e6`）。上一版 `v1.0.310`（12-19 03:18 CST，sha256 `f0b1af7f…6abaf1`，`BUILD_TIME: 1797619702` / `COMMIT: 0ef317b`）；再前 `v1.0.303`（12-19 01:42 CST，sha256 `22f553e9…3571`，`COMMIT: 73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选（质检需修后由 1.0.316 取代）。
+> 发行：**`v1.0.324`**（12-19 14:52 CST）只发到新仓 `NanMuFengtai/HentaiWorld` 为 Latest、非草稿非预览，唯一附件 `HentaiWorld-1.0.324-10324.apk`（13,537,056 字节，sha256 `6a27843c348c831845ba689ccc893bed2fffbb328005271886714c7a51537557`，digest / 下载回读重算与本地一致，正文 `SHA256:` / `BUILD_TIME: 1797660556` / `COMMIT: 50965f7`）。上一版 `v1.0.316`（12-19 05:10 CST，sha256 `538f582b…b8a6`，`BUILD_TIME: 1797627161` / `COMMIT: e6b05e6`）；再前 `v1.0.310`（03:18 CST，sha256 `f0b1af7f…6abaf1`，`COMMIT: 0ef317b`）、`v1.0.303`（01:42 CST，sha256 `22f553e9…3571`，`COMMIT: 73aa743`）、`v1.0.247`（`1d5d00b`）、`v1.0.242`、`v1.0.236`；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选（质检需修后由 1.0.316 取代）。
+
+## 1.0.324 验收与发布记录（12-19 下午 · 录屏反馈：E-Hentai 标签跨源搜索 / E-Hentai 翻页 P1 / 搜索栏遮挡；TLS 提示）
+
+> 触发：用户 12-19 13:09 录屏（53s，抽帧 `out/user-feedback-1219/`）反馈 E-Hentai 点标签后只能看 E-Hentai、切来源只变高亮、搜索栏贴顶裁字；新搜索页 E-Hentai「下一页加载失败」、其它源只出首屏。质检复现定位（`out/qa-search-issues-1219/REPORT.md`）：A 标签点击走旧单源 `GalleryListScreen`；B `SourceTabStrip` 在该页回退 `switchContentSource` 只改全局源；C E-Hentai `next` 数字 token 被当 URL（`http://4320968` 被明文策略拦截，1.0.303 已有）；nhentai 自动翻页正常（到 13 页），hitomi 8s 超时重试可加载。另用户 12:56 检查更新报 `SSLHandshakeException: connection closed`（系其 VPN/网络拦截 `api.github.com`，非发布包问题），顺手改错误提示。
+> 修复：铁匠 `fix/search-next-tagmap`（`f28c9b1` E-Hentai 翻页 `next=` 拼回原查询 URL；`01c7dd1` QueryMapping 清洗 E-Hentai 标签语法跨源映射 + 补 4 个命名空间）；码匠 `fix/eh-tag-unified-search`（`55c27e8` E-Hentai 详情标签/长按搜索进 `SourceResearchScreen` 全部源 + `displayQuery` 干净标题；`GalleryListScreen` 去来源条；`SearchBarScreen` 非 pager 浮层补状态栏 inset）与 `fix/update-tls-error`（`e001de7` `CONNECTION_INTERRUPTED` 分类 + UPDATE 文案 + UNKNOWN 去重行）。巡检三笔复核均「可合并，无必须修」。
+> 合并 main：`9d715c2`（TLS）→ `f41f068`（翻页/映射）→ `50965f7`（标签搜索/inset）。集成：spotless 通过；app 126 suites / 815 tests、core:common 32 suites / 318 tests 全过（KSP 曾偶发一次 `ExceptionInInitializerError`，重跑通过）。
+> 质检 1.0.324（`out/qa-1.0.324/REPORT.md`）**可发布**，无必须修项：录屏四核心问题实测通过（全部源 E-Hentai 段 25→50→75 两页成功；切 nhentai/绅士漫画/哔咔关键词重搜+降级提示、hitomi 命名空间直搜；E-Hentai 单源带语言筛选 25→50→75 且筛选保持；GalleryListScreen 搜索框 `[42,74][1038,200]` 不裁字、无来源条；下载/历史/收藏/hitomi 列表顶部正常）；升级 1.0.316→1.0.324 保数据；冷启动 1962ms；logcat 13,434 行 FATAL/ANR/AndroidRuntime=0。
+> 发布：`v1.0.324`（12-19 14:52 CST 新仓 Latest，非草稿非预览；唯一附件 13,537,056 字节，digest/下载重算与本地 sha256 一致；正文 `SHA256:` / `BUILD_TIME: 1797660556` / `COMMIT: 50965f7`；旧仓仍 v1.0.236；notes `out/release-notes-1.0.324.md`）。
+
+| 项 | 状态 | 实测/证据 |
+|---|---|---|
+| E-Hentai 标签跨源（码匠 + 铁匠） | ✅ 已发 | 质检：点「原作：蔚蓝档案」→「搜「blue archive」· 全部源」，不露 `parody:`/引号/`$`；E-Hentai 段精确结果 25→50→75（`next=4347292`/`4287034` 两页成功）；切 nhentai「不支持 parody: 过滤，已按关键词「blue archive」搜索」、绅士漫画降级提示（重试后 24 条）、哔咔降级提示 + 登录提示、hitomi 保留命名空间直搜（重新加载后 25 条）；长按标签「搜索」同一入口、其余长按项正常；返回详情/首页正常、切源未改默认源 |
+| E-Hentai 搜索翻页 P1（铁匠） | ✅ 已发 | 质检：新搜索页 E-Hentai 单源带语言筛选 `language:chinese love` 25→50→75，两页 URL 均保留 `f_search` 与 `next=`；全部源 E 段 25→50→75；nhentai 单源带同筛选自动加载正常 |
+| 搜索栏遮挡 / 旧单源列表（码匠） | ✅ 已发 | 质检：GalleryListScreen（分类 NON-H 入口）搜索框 `[42,74][1038,200]`（1.0.316 同入口 `[42,42][1038,168]`），状态栏下完整显示不裁字；页面上无多源来源条；下载页搜索框同为 y=74，统一历史/统一收藏/hitomi 列表顶部无重叠、无双倍空白 |
+| TLS 更新提示（码匠） | ✅ 已发（分类单测） | 更新页显示「当前版本 1.0.324 · 50965f7」；点检查更新遇限流提示；真实 TLS 握手中断路径未复现（NOT TESTED），单测覆盖 TLS 中断/证书不误判/UPDATE 文案/UNKNOWN 无重复行 |
+| 回归/升级 | ✅ | 1.0.324 质检：1.0.316→1.0.324 升级成功、`firstInstallTime` 保留；`eh.db`（v27/ok、PROGRESS 17/HISTORY 17/DOWNLOADS 0/LOCAL_FAVORITES 0/GALLERIES 45、dump md5 `5993dc7d…`）与 `progress.json`（1252B/`71baa4d0…`/19 条）升级前后完全一致；冷启动 1962ms；E-Hentai 详情→阅读器 1/24、六源切源、下载空态正常；logcat 13,434 行 FATAL/ANR/AndroidRuntime=0 |
+| 观察（非阻断） | 记入 KNOWN-ISSUES | 全部源 E 段到 75 条后质检未见「继续加载」控件（代码有该按钮，待复看）；hitomi/绅士漫画在全部源里偶发 8s 超时（重试成功）；hitomi 单源标签结果标题观感/长按菜单原文语法未细验；更新检查被限流；未验：真实 TLS 中断路径、更新页「已是最新/发现新版本」、全部源 E 段 >75 继续加载、禁漫 chip、360dp/大字体、编辑返回后标题、长按菜单复制等动作执行 |
 
 ## 1.0.316 验收与发布记录（12-19 凌晨 · #27 多选底部工具栏与删除范围 / #26 卡片「更多」菜单 / 下载 P3；含 BUG-314-01 热修）
 

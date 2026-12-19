@@ -2,13 +2,13 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-19 05:20 · 线上 **1.0.316** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
+## 0. 现状基线（12-19 15:05 · 线上 **1.0.324** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.316**（#27 多选底部工具栏与删除范围 + #26 下载卡片「更多」菜单 + 下载 P3 + BUG-314-01 刷新修复；含 1.0.314 全部内容）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.316`（12-19 05:10 CST 发布，附件 `HentaiWorld-1.0.316-10316.apk` 13,519,636 字节，sha256 `538f582b7eaf5d0cfe1c95d440da1e52f2a3e35963678edfb398d0692c92b8a6`，`BUILD_TIME: 1797627161`、`COMMIT: e6b05e6`；digest/下载重算一致，notes `out/release-notes-1.0.316.md`）。上一版 `v1.0.310`（sha256 `f0b1af7f…6abaf1`，`COMMIT: 0ef317b`）；`v1.0.303`（sha256 `22f553e9…3571`，`COMMIT: 73aa743`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选 |
-| 代码 | `main` = `e6b05e6`（已推新仓，origin/main 同步）；1.0.316 = `f4aba1c`（#27/#26/P3 `fix/ops-batch7-downloads-actions`：`786c262`+`35d3704`）+ `e6b05e6`（BUG-314-01 `fix/download-refresh-version`：`bd6bcb5`）；1.0.310 对应 `0ef317b`（`59e217d` #28 `86abb9a`+`3b3b10b` + #24/#9 `f346745`+`f898524`）；1.0.303 对应 `73aa743`；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
-| 测试 | app **125 suites / 807 tests**（含 `DownloadItemActionsTest` 6、`DownloadRefreshVersionTest` 1、`UnifiedHistoryPresentationTest` 7、`CardMetaTest` 7 等）0 失败、core:common 32 suites / 316 tests 0 失败、`spotlessCheck` 通过（1.0.316，12-19 04:54）；1.0.310 时 app 123 / 800 |
+| 线上版 | **1.0.324**（录屏反馈：E-Hentai 标签跨源搜索 + E-Hentai 翻页 P1 + 搜索栏遮挡 + TLS 提示）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.324`（12-19 14:52 CST 发布，附件 `HentaiWorld-1.0.324-10324.apk` 13,537,056 字节，sha256 `6a27843c348c831845ba689ccc893bed2fffbb328005271886714c7a51537557`，`BUILD_TIME: 1797660556`、`COMMIT: 50965f7`；digest/下载重算一致，notes `out/release-notes-1.0.324.md`）。上一版 `v1.0.316`（sha256 `538f582b…b8a6`，`COMMIT: e6b05e6`）；`v1.0.310`（`f0b1af7f…6abaf1`，`0ef317b`）；`v1.0.303`（`22f553e9…3571`，`73aa743`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选 |
+| 代码 | `main` = `50965f7`（已推新仓，origin/main 同步）；1.0.324 = `e001de7`（TLS 提示，merge `9d715c2`）+ `f28c9b1`/`01c7dd1`（E-Hentai 翻页/标签跨源映射，merge `f41f068`）+ `55c27e8`（E-Hentai 标签统一结果页/搜索栏 inset，merge `50965f7`）；1.0.316 对应 `e6b05e6`；1.0.310 对应 `0ef317b`；1.0.303 对应 `73aa743`；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
+| 测试 | app **126 suites / 815 tests**（含 `SourceSearchApiTest` 21、`QueryMappingTest` 25、`TagSearchQueryTest` 4、`ErrorMapperTest` 等）0 失败、core:common 32 suites / 318 tests 0 失败、`spotlessCheck` 通过（1.0.324，12-19 14:16）；1.0.316 时 app 125 / 807、core 32 / 316 |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
@@ -30,6 +30,14 @@
 - 巡检：`86abb9a` 可合并（低风险 8）；`f346745` 需修 1 个必须修（M1）→ `3b3b10b`/`f898524` 复核可接受；两支合并仅 4 份 strings 末尾 key 冲突（双方保留）。
 - 验收/发布：main `0ef317b`；app 123 suites / 800 tests、core:common 32/316、spotless 通过；质检 1.0.310（`out/qa-1.0.310/REPORT.md`）**可发布**（#28/#24/#9 优先项与回归实测通过；4 条 P3/P4 观察非阻断记入 KNOWN-ISSUES）；`v1.0.310` 12-19 03:18 CST 新仓 Latest（13,496,672 字节，sha256 `f0b1af7f…6abaf1`，`BUILD_TIME: 1797619702`，`COMMIT: 0ef317b`；digest/下载重算一致；旧仓仍 1.0.236）；notes `out/release-notes-1.0.310.md`。
 - 未验/后续：E 搜索·收藏·历史列表、E 网格角标、JM、搜索结果卡、nhentai 进度条、统一收藏行单位、大字体；#28 已读完重读/多话本章节/清空禁用等；#24 等待中·失败多数据/页内返回保留/顶栏收起跟随；#9 其余源进度与角标、圆角遮页数微调留后续。
+
+### 12-19 下午 · 录屏反馈：E-Hentai 标签跨源搜索 + E-Hentai 翻页 P1 + 搜索栏遮挡（1.0.324 已发布）
+
+- 背景：用户 13:09 录屏 53s（抽帧 `out/user-feedback-1219/`）：E-Hentai 点标签只显示 E-Hentai、切来源只变高亮、搜索栏贴顶裁字；新搜索页 E-Hentai「下一页加载失败」，其它源疑似只出首屏。质检复现报告 `out/qa-search-issues-1219/REPORT.md`：A 标签点击走旧单源 `GalleryListScreen`；B `SourceTabStrip` 在该页回退 `switchContentSource` 只改全局源；C E-Hentai `next` 数字 token 被当 URL 成 `http://4320968` 被明文策略拦（1.0.303 已有）；nhentai 自动翻页到 13 页正常、hitomi 8s 超时重试可加载。
+- 修复：铁匠 `fix/search-next-tagmap`：`f28c9b1`（`ehNextPageUrl` 覆盖/追加 `next=`、保留筛选参数；`EhSearchHandler` 不再把 token 当 URL）+ `01c7dd1`（`QueryMapping` 清洗 E-Hentai 标签语法跨源映射：nhentai/绅士漫画/哔咔→关键词+提示；hitomi 保留支持的命名空间并清洗值，不支持则降级；`SearchTermParser` 新增 cosplayer/location/mixed/other；`SourceSearchApiTest` 21、`QueryMappingTest` 25）。码匠 `fix/eh-tag-unified-search`：`55c27e8`（E-Hentai 详情标签点击/长按「搜索该标签」→ `SourceResearchScreenDestination(source=EH, query=精确标签查询, displayQuery=干净标签, only=false)` 全部源结果页；`displayQuery` 仅用于标题/空态；`GalleryListScreen` 删多源 `SourceTabStrip`；非 pager `SearchBarScreen` 浮层补状态栏 inset 并置 M3 内部 inset 为 0；`TagSearchQueryTest` 4）与 `fix/update-tls-error`：`e001de7`（`CONNECTION_INTERRUPTED` 分类、证书不误判、代理优先、UPDATE 文案、UNKNOWN 去重行、四语）。
+- 巡检：三笔均「可合并，无必须修」；低风险：无命名空间标签边界（可能前导冒号）、编辑结果返回后标题露原始语法、hitomi 多词标签只在单命名空间词时成立、`EhSearchHandler` 无直接单测、`mapToHitomi` 混合命名空间时提示文案不够精确。
+- 验收/发布：merge main `9d715c2`→`f41f068`→`50965f7`；集成 spotless、app 126/815、core:common 32/318 全过（KSP 偶发一次 `ExceptionInInitializerError`，重跑通过）；质检 1.0.324 `out/qa-1.0.324/REPORT.md` **可发布**（录屏四核心问题实测通过：全部源 E 段 25→50→75、切 nhentai/绅士漫画/哔咔关键词重搜+提示、hitomi 命名空间直搜、单源 E-Hentai 带语言筛选翻页 25→50→75、GalleryListScreen 搜索框 `[42,74][1038,200]` 不裁字且无来源条；升级 1.0.316→1.0.324 保数据；冷启动 1962ms；logcat 13,434 行 FATAL/ANR=0）；`v1.0.324` 12-19 14:52 CST 新仓 Latest（13,537,056 字节，sha256 `6a27843c…57557`，`BUILD_TIME: 1797660556`，`COMMIT: 50965f7`；digest/下载重算一致；旧仓 1.0.236）；notes `out/release-notes-1.0.324.md`。
+- 未验/后续：真实 TLS 握手中断提示路径、更新页「已是最新/发现新版本」、全部源 E 段 75 条后「继续加载」控件（质检快速滑过未见，代码有该按钮，待复看）、禁漫 chip、360dp/大字体、编辑返回后标题、长按菜单动作执行；其它五源标签点击的跨源统一并入 #19 详情统一批次。
 
 ### 12-19 凌晨 · #27 多选底部工具栏 + #26 下载卡片更多菜单 + 下载 P3（1.0.316 已发布）
 
