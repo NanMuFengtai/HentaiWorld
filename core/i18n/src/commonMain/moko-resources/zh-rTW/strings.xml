@@ -314,6 +314,8 @@
     <string name="settings_eh_show_jpn_title_summary">需同時在 EHentai 網站設定中啟用 Japanese Title</string>
     <string name="settings_eh_show_gallery_pages">顯示圖庫頁數</string>
     <string name="settings_eh_show_gallery_pages_summary">在圖庫列表中顯示頁數</string>
+    <string name="settings_eh_show_reading_progress">顯示閱讀進度</string>
+    <string name="settings_eh_show_reading_progress_summary">在圖庫列表中顯示閱讀進度</string>
     <string name="settings_eh_show_gallery_comments">顯示圖庫評論</string>
     <string name="settings_eh_show_gallery_comments_summary">在圖庫詳情頁中顯示評論</string>
     <string name="settings_eh_show_gallery_comment_threshold">評論分數閥值</string>

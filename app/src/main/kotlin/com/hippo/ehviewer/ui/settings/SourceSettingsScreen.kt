@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -58,10 +59,11 @@ fun AnimatedVisibilityScope.SourceSettingsScreen(navigator: DestinationsNavigato
                         navigator = navigator,
                     )
                 } else {
-                    Preference(
-                        title = stringResource(titleRes),
-                        summary = stringResource(R.string.settings_sources_no_settings),
-                        icon = Icons.Default.Public,
+                    me.zhanghai.compose.preference.Preference(
+                        title = { Text(text = stringResource(titleRes)) },
+                        summary = { Text(text = stringResource(R.string.settings_sources_no_settings)) },
+                        icon = { Icon(imageVector = Icons.Default.Public, contentDescription = null) },
+                        onClick = null,
                     )
                 }
             }

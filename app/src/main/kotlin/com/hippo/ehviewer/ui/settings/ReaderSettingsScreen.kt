@@ -46,7 +46,6 @@ fun AnimatedVisibilityScope.ReaderSettingsScreen(navigator: DestinationsNavigato
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(rememberScrollState()),
         ) {
-            SettingsGroupHeader(stringResource(R.string.pref_category_reading_mode))
             ReaderModeSetting(isWebtoon = false, scrollable = false, showBothViewers = true)
             SettingsGroupHeader(stringResource(R.string.pref_category_general))
             ReaderGeneralSetting(scrollable = false)
