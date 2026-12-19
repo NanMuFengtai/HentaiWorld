@@ -348,6 +348,9 @@ object Settings : DataStorePreferences(null) {
     val readerTapZoneLeft = intPref("reader_tap_zone_left", TapZoneAction.PREV.ordinal)
     val readerTapZoneCenter = intPref("reader_tap_zone_center", TapZoneAction.MENU.ordinal)
     val readerTapZoneRight = intPref("reader_tap_zone_right", TapZoneAction.NEXT.ordinal)
+
+    /** 上次展示过手势引导时的点按绑定配置签名；空串表示还没看过，配置变了会重新引导一次。 */
+    val readerGestureGuideSignature = stringPref("reader_gesture_guide_signature", "")
     val webtoonSidePadding = intPref("webtoon_side_padding", 0)
     val navigateToPan = boolPref("navigate_pan", true)
     val imageScaleType = intPref("pref_image_scale_type_key", 1)

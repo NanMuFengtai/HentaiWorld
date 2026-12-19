@@ -1101,4 +1101,14 @@
     <string name="settings_accounts_signed_in">Signed in: %1$d</string>
     <string name="settings_sources_count">%1$d sources</string>
     <string name="settings_sources_no_settings">No settings yet</string>
+    <string name="reader_gesture_prev">Previous page</string>
+    <string name="reader_gesture_menu">Menu</string>
+    <string name="reader_gesture_next">Next page</string>
+    <string name="reader_gesture_hints">Double-tap to zoom · Long-press for more</string>
+    <string name="reader_gesture_tap_anywhere">Tap anywhere to start</string>
+    <string name="reader_gesture_guide_title">Gesture guide</string>
+    <string name="reader_gesture_guide_summary">View reading gestures and tap zones</string>
+    <string name="reader_gesture_zone_left">Left</string>
+    <string name="reader_gesture_zone_center">Center</string>
+    <string name="reader_gesture_zone_right">Right</string>
 </resources>
