@@ -1,16 +1,13 @@
 package com.hippo.ehviewer.ui.screen.jm
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,17 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,15 +38,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +65,7 @@ import com.hippo.ehviewer.jm.JmFavorites
 import com.hippo.ehviewer.jm.JmHistory
 import com.hippo.ehviewer.jm.JmHistoryEntry
 import com.hippo.ehviewer.ui.DrawerHandle
+import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
@@ -77,13 +73,26 @@ import com.hippo.ehviewer.ui.destinations.JmCommentsScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
-import com.hippo.ehviewer.ui.main.NavigationIcon
+import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
+import com.hippo.ehviewer.ui.screen.detail.DetailActionBar
+import com.hippo.ehviewer.ui.screen.detail.DetailAuthor
+import com.hippo.ehviewer.ui.screen.detail.DetailAuthorRow
 import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
+import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
+import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
+import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
+import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
+import com.hippo.ehviewer.ui.screen.detail.DetailStyle
+import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
+import com.hippo.ehviewer.util.AppHelper
+import com.hippo.ehviewer.util.addTextToClipboard
+import com.hippo.ehviewer.util.findActivity
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -92,6 +101,27 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class JmDetailArgs(val albumId: Long)
+
+/**
+ * 禁漫会话内三态：下完（done >= total 且 total > 0）禁用显示已下载；
+ * 正在下禁用并转圈显示「下载中」；其余显示下载可点。
+ */
+internal fun jmDetailDownloadUi(
+    downloading: Boolean,
+    downloadDone: Int,
+    downloadTotal: Int,
+): DetailDownloadUi = when {
+    downloading -> DetailDownloadUi(
+        labelRes = R.string.download_state_downloading,
+        enabled = false,
+        loading = true,
+    )
+    downloadTotal > 0 && downloadDone >= downloadTotal -> DetailDownloadUi(
+        labelRes = R.string.download_state_downloaded,
+        enabled = false,
+    )
+    else -> DetailDownloadUi(labelRes = R.string.download, enabled = true)
+}
 
 @Destination<RootGraph>
 @Composable
@@ -106,6 +136,9 @@ fun AnimatedVisibilityScope.JmDetailScreen(
     val error = vm.error
     val history by JmHistory.entries.collectAsState()
     val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackBarHostState.current
+    val context = LocalContext.current
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
     var comments by remember { mutableStateOf<List<JmApi.JmComment>>(emptyList()) }
     var commentsLoading by remember { mutableStateOf(true) }
     var commentsTotal by remember { mutableStateOf(0) }
@@ -133,11 +166,40 @@ fun AnimatedVisibilityScope.JmDetailScreen(
         vm.refreshProgress(history.firstOrNull { it.albumId == args.albumId })
     }
 
+    fun copyText(text: String, message: String) {
+        with(context) { addTextToClipboard(text) }
+        scope.launch { snackbar.showSnackbar(message) }
+    }
+    val albumTitle = album?.let {
+        it.name.takeIf { name -> name.isNotBlank() } ?: "JM${it.albumId}"
+    }.orEmpty()
+    val menuItems = rememberStandardDetailMenuItems(
+        title = albumTitle,
+        copyId = album?.let { "JM${it.albumId}" },
+        // 禁漫网页站有 Cloudflare 挑战、作品链接未经验证：本轮不提供复制链接，分享只带标题。
+        link = null,
+        onCopy = { text, message -> copyText(text, message) },
+        onShare = { text -> with(context) { AppHelper.share(findActivity(), text) } },
+        onSearchByTitle = { query ->
+            navigator.navigate(SourceResearchScreenDestination(source = SiteKey.JM, query = query))
+        },
+    )
+
     Scaffold(
         topBar = {
             DetailTopBar(
-                title = album?.name ?: stringResource(R.string.jm_site),
+                title = stringResource(R.string.detail_title),
                 onBack = { navigator.popBackStack() },
+                actions = {
+                    if (album != null) {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.more),
+                            )
+                        }
+                    }
+                },
             )
         },
     ) { paddingValues ->
@@ -145,82 +207,93 @@ fun AnimatedVisibilityScope.JmDetailScreen(
             val current = album
             val failure = error
             when {
-                current != null -> with(navigator) {
-                    JmDetailContent(
-                        album = current,
-                        progress = vm.progress,
-                        favorite = JmFavorites.contains(current.albumId) || current.is_favorite,
-                        comments = comments,
-                        commentsLoading = commentsLoading,
-                        commentsTotal = commentsTotal,
-                        downloading = downloading,
-                        downloadDone = downloadDone,
-                        downloadTotal = downloadTotal,
-                        onSearch = { keyword ->
-                            navigator.navigate(JmListScreenDestination(query = keyword))
-                        },
-                        onToggleFavorite = {
-                            if (!favoriteBusy) {
-                                if (!JmAuth.loggedIn) {
-                                    navigator.navigate(JmLoginScreenDestination)
-                                } else {
-                                    favoriteBusy = true
-                                    scope.launch {
-                                        runCatching { JmApi.toggleFavorite(current.albumId) }
-                                            .onSuccess { favorited ->
-                                                JmFavorites.mark(current.albumId, favorited)
-                                                // 双写：站内成功后再写本机一份，失败只记日志
-                                                if (favorited) {
-                                                    FavoriteMirror.onFavorited(
-                                                        site = Sites.JM,
-                                                        gid = current.albumId,
-                                                        gidText = current.albumId.toString(),
-                                                        title = current.name,
-                                                        thumbKey = null,
-                                                    )
-                                                } else {
-                                                    FavoriteMirror.onUnfavorited(Sites.JM, current.albumId)
+                current != null -> {
+                    val jmCode = "JM${current.albumId}"
+                    val copiedIdMessage = stringResource(R.string.detail_copied_id, jmCode)
+                    val copiedTagMessage = stringResource(R.string.copied_to_clipboard)
+                    with(navigator) {
+                        JmDetailContent(
+                            album = current,
+                            progress = vm.progress,
+                            favorite = JmFavorites.contains(current.albumId) || current.is_favorite,
+                            comments = comments,
+                            commentsLoading = commentsLoading,
+                            commentsTotal = commentsTotal,
+                            downloading = downloading,
+                            downloadDone = downloadDone,
+                            downloadTotal = downloadTotal,
+                            menuExpanded = menuExpanded,
+                            menuItems = menuItems,
+                            onDismissMenu = { menuExpanded = false },
+                            onTitleLongClick = { menuExpanded = true },
+                            onCopyId = { copyText(jmCode, copiedIdMessage) },
+                            onCopyTag = { tag -> copyText(tag, copiedTagMessage) },
+                            onSearch = { keyword ->
+                                navigator.navigate(JmListScreenDestination(query = keyword))
+                            },
+                            onToggleFavorite = {
+                                if (!favoriteBusy) {
+                                    if (!JmAuth.loggedIn) {
+                                        navigator.navigate(JmLoginScreenDestination)
+                                    } else {
+                                        favoriteBusy = true
+                                        scope.launch {
+                                            runCatching { JmApi.toggleFavorite(current.albumId) }
+                                                .onSuccess { favorited ->
+                                                    JmFavorites.mark(current.albumId, favorited)
+                                                    // 双写：站内成功后再写本机一份，失败只记日志
+                                                    if (favorited) {
+                                                        FavoriteMirror.onFavorited(
+                                                            site = Sites.JM,
+                                                            gid = current.albumId,
+                                                            gidText = current.albumId.toString(),
+                                                            title = current.name,
+                                                            thumbKey = null,
+                                                        )
+                                                    } else {
+                                                        FavoriteMirror.onUnfavorited(Sites.JM, current.albumId)
+                                                    }
                                                 }
-                                            }
-                                        favoriteBusy = false
+                                            favoriteBusy = false
+                                        }
                                     }
                                 }
-                            }
-                        },
-                        onDownload = {
-                            if (!downloading) {
-                                val chapterId = current.series.firstOrNull { it.chapterId == (vm.progress?.chapterId ?: 0) }?.chapterId
-                                    ?: current.series.firstOrNull()?.chapterId
-                                    ?: current.albumId
-                                downloading = true
-                                downloadDone = 0
-                                downloadTotal = current.pageCount
-                                scope.launch {
-                                    JmDownloader.downloadChapter(current.albumId, chapterId) { done, total ->
-                                        downloadDone = done
-                                        downloadTotal = total
+                            },
+                            onDownload = {
+                                if (!downloading) {
+                                    val chapterId = current.series.firstOrNull { it.chapterId == (vm.progress?.chapterId ?: 0) }?.chapterId
+                                        ?: current.series.firstOrNull()?.chapterId
+                                        ?: current.albumId
+                                    downloading = true
+                                    downloadDone = 0
+                                    downloadTotal = current.pageCount
+                                    scope.launch {
+                                        JmDownloader.downloadChapter(current.albumId, chapterId) { done, total ->
+                                            downloadDone = done
+                                            downloadTotal = total
+                                        }
+                                        downloading = false
                                     }
-                                    downloading = false
                                 }
-                            }
-                        },
-                        onShowComments = {
+                            },
+                            onShowComments = {
+                                navigator.navigate(
+                                    JmCommentsScreenDestination(
+                                        JmCommentsArgs(albumId = current.albumId, title = current.name),
+                                    ),
+                                )
+                            },
+                        ) { chapterId, page ->
                             navigator.navigate(
-                                JmCommentsScreenDestination(
-                                    JmCommentsArgs(albumId = current.albumId, title = current.name),
+                                ReaderScreenDestination(
+                                    ReaderScreenArgs.Jm(
+                                        albumId = current.albumId,
+                                        chapterId = chapterId,
+                                        page = page,
+                                    ),
                                 ),
                             )
-                        },
-                    ) { chapterId, page ->
-                        navigator.navigate(
-                            ReaderScreenDestination(
-                                ReaderScreenArgs.Jm(
-                                    albumId = current.albumId,
-                                    chapterId = chapterId,
-                                    page = page,
-                                ),
-                            ),
-                        )
+                        }
                     }
                 }
                 failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -251,6 +324,12 @@ private fun JmDetailContent(
     downloading: Boolean,
     downloadDone: Int,
     downloadTotal: Int,
+    menuExpanded: Boolean,
+    menuItems: List<DetailMenuItem>,
+    onDismissMenu: () -> Unit,
+    onTitleLongClick: () -> Unit,
+    onCopyId: () -> Unit,
+    onCopyTag: (String) -> Unit,
     onSearch: (String) -> Unit,
     onToggleFavorite: () -> Unit,
     onDownload: () -> Unit,
@@ -266,102 +345,60 @@ private fun JmDetailContent(
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "header") {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier
-                        .width(116.dp)
-                        .aspectRatio(0.72f)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    AsyncImage(
-                        model = JmApi.coverCandidates(album.albumId).first(),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = album.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // 作者靠右，每个名字各自可点：点斜杠前搜前一个，点斜杠后搜后一个
-                    if (album.author.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            Text(
-                                text = "作者：",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            album.author.forEachIndexed { index, name ->
-                                if (index > 0) {
-                                    Text(
-                                        text = " / ",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .clip(MaterialTheme.shapes.small)
-                                        .clickable { onSearch(name) }
-                                        .padding(horizontal = 2.dp, vertical = 1.dp),
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    // 喜欢 / 观看 / JM 码 / 页数，四行靠右
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+            val jmCode = "JM${album.albumId}"
+            val title = album.name.ifBlank { jmCode }
+            val unitPages = stringResource(R.string.unit_pages)
+            val unitChapters = stringResource(R.string.unit_chapters)
+            val authorLabel = stringResource(R.string.detail_author)
+            val meta = buildList {
+                add(stringResource(R.string.jm_site))
+                if (album.pageCount > 0) add("${album.pageCount} $unitPages")
+                if (album.isSeries) add("${chapters.size} $unitChapters")
+            }.joinToString(" · ")
+            val infoLine = listOf(
+                stringResource(R.string.detail_stats_likes, formatCount(album.likes)),
+                stringResource(R.string.detail_stats_views, formatCount(album.total_views)),
+            ).joinToString(" · ")
+            DetailInfoHeader(
+                cover = {
+                    Box(
+                        modifier = Modifier
+                            .width(DetailStyle.coverWidth)
+                            .aspectRatio(0.72f)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                     ) {
-                        Text(
-                            text = "♥ ${formatCount(album.likes)} 喜歡",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "👁 ${formatCount(album.total_views)} 觀看",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val context = LocalContext.current
-                        val clipboard = LocalClipboardManager.current
-                        Text(
-                            text = "JM${album.albumId}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.combinedClickable(
-                                onClick = {},
-                                onLongClick = {
-                                    val code = "JM${album.albumId}"
-                                    clipboard.setText(AnnotatedString(code))
-                                    Toast.makeText(context, "已複製 $code", Toast.LENGTH_SHORT).show()
-                                },
-                            ),
-                        )
-                        Text(
-                            text = "${album.pageCount} 页" + if (album.isSeries) " · ${chapters.size} 话" else "",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        AsyncImage(
+                            model = JmApi.coverCandidates(album.albumId).first(),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
                         )
                     }
-                }
-            }
+                },
+                title = title,
+                onTitleLongClick = onTitleLongClick,
+                author = {
+                    DetailAuthorRow(
+                        label = authorLabel,
+                        authors = album.author.map { name ->
+                            DetailAuthor(name) { onSearch(name) }
+                        },
+                    )
+                },
+                meta = meta,
+                displayId = jmCode,
+                copyId = jmCode,
+                onCopyId = onCopyId,
+                infoLine = infoLine,
+                titleMenu = {
+                    DetailMoreMenu(
+                        expanded = menuExpanded,
+                        onDismiss = onDismissMenu,
+                        items = menuItems,
+                    )
+                },
+            )
         }
 
         // 下载 / 收藏 / 阅读，阅读是最右边的主按钮
@@ -379,62 +416,33 @@ private fun JmDetailContent(
                 (resumePage ?: 0).coerceAtLeast(0)
             }
             val unifiedLabel = if (unified != null) resumeLabel(unified.page, unified.total) else null
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilledTonalButton(
-                    onClick = onDownload,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = when {
-                            downloading -> "$downloadDone/$downloadTotal"
-                            downloadTotal > 0 && downloadDone >= downloadTotal -> "已下载"
-                            else -> "下载"
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            val readLabel = when {
+                unifiedLabel != null -> unifiedLabel
+                target != null -> {
+                    val chapter = chapters.firstOrNull { it.chapterId == target.chapterId }
+                    val sort = chapter?.sort ?: target.chapterSort
+                    if (album.isSeries) {
+                        stringResource(R.string.jm_continue_chapter, sort, target.lastPage + 1)
+                    } else {
+                        stringResource(R.string.read_from, target.lastPage + 1)
+                    }
                 }
-                FilledTonalButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = if (favorite) "已收藏" else "收藏",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Button(
-                    onClick = {
-                        if (resumeChapter != null) onRead(resumeChapter, resumeStartPage) else onRead(chapters.first().chapterId, 0)
-                    },
-                    modifier = Modifier.weight(1.2f),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = when {
-                            unifiedLabel != null -> unifiedLabel
-                            target != null -> {
-                                val chapter = chapters.firstOrNull { it.chapterId == target.chapterId }
-                                val sort = chapter?.sort ?: target.chapterSort
-                                if (album.isSeries) {
-                                    stringResource(R.string.jm_continue_chapter, sort, target.lastPage + 1)
-                                } else {
-                                    stringResource(R.string.read_from, target.lastPage + 1)
-                                }
-                            }
-                            else -> stringResource(R.string.jm_read)
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                else -> stringResource(R.string.jm_read)
             }
+            DetailActionBar(
+                download = jmDetailDownloadUi(downloading, downloadDone, downloadTotal),
+                favorite = favorite,
+                readLabel = readLabel,
+                onDownload = onDownload,
+                onFavorite = onToggleFavorite,
+                onRead = {
+                    if (resumeChapter != null) {
+                        onRead(resumeChapter, resumeStartPage)
+                    } else {
+                        onRead(chapters.first().chapterId, 0)
+                    }
+                },
+            )
         }
 
         if (album.description.isNotBlank()) {
@@ -455,14 +463,20 @@ private fun JmDetailContent(
             item(key = "tags") {
                 Column {
                     Text(
-                        text = "标签",
+                        text = stringResource(R.string.nhentai_info_tags),
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(Modifier.height(4.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         album.tags.forEach { tag ->
-                            AssistChip(onClick = { onSearch(tag) }, label = { Text(text = tag) })
+                            DetailTagChip(
+                                text = tag,
+                                onClick = { onSearch(tag) },
+                                onCopy = { onCopyTag(tag) },
+                            )
                         }
                     }
                 }

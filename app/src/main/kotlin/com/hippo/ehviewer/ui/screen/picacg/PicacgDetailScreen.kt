@@ -18,28 +18,31 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,14 +68,26 @@ import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
-import com.hippo.ehviewer.ui.main.NavigationIcon
+import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
+import com.hippo.ehviewer.ui.screen.detail.DetailActionBar
+import com.hippo.ehviewer.ui.screen.detail.DetailAuthor
+import com.hippo.ehviewer.ui.screen.detail.DetailAuthorRow
+import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
+import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
+import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
+import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.abbreviateDetailId
+import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.readerEntryPage
 import com.hippo.ehviewer.ui.tools.rememberProgressEntry
 import com.hippo.ehviewer.ui.tools.resumeLabel
+import com.hippo.ehviewer.util.AppHelper
+import com.hippo.ehviewer.util.addTextToClipboard
+import com.hippo.ehviewer.util.findActivity
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -96,10 +111,12 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     var tip by remember { mutableStateOf<String?>(null) }
     // 点「已下载 N 页」先确认，别一键就把图删了
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var favMenuOpen by remember { mutableStateOf(false) }
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(tip) {
         tip?.let {
@@ -135,16 +152,43 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
         }
     }
 
+    fun copyText(text: String, message: String) {
+        with(context) { addTextToClipboard(text) }
+        scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+    val menuDetail = vm.detail
+    val fullId = menuDetail?.gallery?.id.orEmpty()
+    val displayId = abbreviateDetailId(fullId)
+    val menuItems = rememberStandardDetailMenuItems(
+        title = menuDetail?.gallery?.title.orEmpty(),
+        copyId = fullId.takeIf { it.isNotBlank() },
+        // 哔咔只有 API 域名、没有可靠的作品网页模板：不提供复制链接，分享只带标题。
+        link = null,
+        displayId = displayId,
+        onCopy = { text, message -> copyText(text, message) },
+        onShare = { text -> with(context) { AppHelper.share(findActivity(), text) } },
+        onSearchByTitle = { query ->
+            navigator.navigate(SourceResearchScreenDestination(source = SiteKey.PICACG, query = query))
+        },
+    )
+
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            DetailTopBar(title = "哔咔", onBack = { navigator.popBackStack() }) {
-                TextButton(onClick = { favMenuOpen = true }) {
-                    Text(
-                        text = if (vm.localFavorited || vm.networkFavorited == true) "已收藏" else "收藏",
-                    )
-                }
-            }
+            DetailTopBar(
+                title = stringResource(R.string.detail_title),
+                onBack = { navigator.popBackStack() },
+                actions = {
+                    if (vm.detail != null) {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.more),
+                            )
+                        }
+                    }
+                },
+            )
         },
     ) { paddingValues ->
         val detail = vm.detail
@@ -165,50 +209,60 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                         modifier = Modifier.padding(24.dp),
                     )
                 }
-                detail != null -> PicacgDetailContent(
-                    detail = detail,
-                    related = vm.related,
-                    progressOf = { chapter -> PicacgHistory.progressOf(detail.gallery.id, chapter) },
-                    latestChapter = PicacgHistory.latestChapter(detail.gallery.id),
-                    onRead = { chapter, page ->
-                        navigator.navigate(
-                            ReaderScreenDestination(ReaderScreenArgs.Picacg(detail.gallery.id, chapter, page)),
-                        )
-                    },
-                    onOpenRelated = { relatedId ->
-                        navigator.navigate(PicacgDetailScreenDestination(relatedId))
-                    },
-                    onDownload = {
-                        // 整本下载要把之前的「只下某一话」撤掉，否则会接着上一话
-                        PicacgChapterRequest.clear(detail.gallery.id)
-                        val entity = runCatching { picacgGalleryEntity(detail) }
-                        entity.fold(
-                            onSuccess = {
-                                launchUI {
-                                    startDownload(false, it)
-                                    watchChapterDownloads()
-                                }
-                            },
-                            onFailure = { tip = it.message ?: "这本暂时不能下载" },
-                        )
-                    },
-                    chapterDownloads = vm.chapterDownloads,
-                    onDownloadChapter = { chapter ->
-                        // runner 不收章节参数，取页器在 plan() 里读这个一次性选择
-                        PicacgChapterRequest.set(detail.gallery.id, chapter)
-                        val entity = runCatching { picacgGalleryEntity(detail) }
-                        entity.fold(
-                            onSuccess = {
-                                launchUI {
-                                    startDownload(false, it)
-                                    watchChapterDownloads()
-                                }
-                            },
-                            onFailure = { tip = it.message ?: "这本暂时不能下载" },
-                        )
-                    },
-                    onDeleteChapter = { chapter -> deleteTarget = chapter },
-                )
+                detail != null -> {
+                    val copiedIdMessage = stringResource(R.string.detail_copied_id, abbreviateDetailId(detail.gallery.id))
+                    PicacgDetailContent(
+                        detail = detail,
+                        related = vm.related,
+                        progressOf = { chapter -> PicacgHistory.progressOf(detail.gallery.id, chapter) },
+                        latestChapter = PicacgHistory.latestChapter(detail.gallery.id),
+                        favorite = vm.localFavorited || vm.networkFavorited == true,
+                        menuExpanded = menuExpanded,
+                        menuItems = menuItems,
+                        onDismissMenu = { menuExpanded = false },
+                        onTitleLongClick = { menuExpanded = true },
+                        onCopyId = { copyText(detail.gallery.id, copiedIdMessage) },
+                        onFavorite = { favMenuOpen = true },
+                        onRead = { chapter, page ->
+                            navigator.navigate(
+                                ReaderScreenDestination(ReaderScreenArgs.Picacg(detail.gallery.id, chapter, page)),
+                            )
+                        },
+                        onOpenRelated = { relatedId ->
+                            navigator.navigate(PicacgDetailScreenDestination(relatedId))
+                        },
+                        onDownload = {
+                            // 整本下载要把之前的「只下某一话」撤掉，否则会接着上一话
+                            PicacgChapterRequest.clear(detail.gallery.id)
+                            val entity = runCatching { picacgGalleryEntity(detail) }
+                            entity.fold(
+                                onSuccess = {
+                                    launchUI {
+                                        startDownload(false, it)
+                                        watchChapterDownloads()
+                                    }
+                                },
+                                onFailure = { tip = it.message ?: "这本暂时不能下载" },
+                            )
+                        },
+                        chapterDownloads = vm.chapterDownloads,
+                        onDownloadChapter = { chapter ->
+                            // runner 不收章节参数，取页器在 plan() 里读这个一次性选择
+                            PicacgChapterRequest.set(detail.gallery.id, chapter)
+                            val entity = runCatching { picacgGalleryEntity(detail) }
+                            entity.fold(
+                                onSuccess = {
+                                    launchUI {
+                                        startDownload(false, it)
+                                        watchChapterDownloads()
+                                    }
+                                },
+                                onFailure = { tip = it.message ?: "这本暂时不能下载" },
+                            )
+                        },
+                        onDeleteChapter = { chapter -> deleteTarget = chapter },
+                    )
+                }
             }
             // 收藏菜单：本地 / 网络两条轴，和 E 站一致；哔咔没有夹子，网络侧就是一个开关
             if (favMenuOpen) {
@@ -294,6 +348,13 @@ private fun PicacgDetailContent(
     related: List<SourceGallery>,
     progressOf: (String) -> Int,
     latestChapter: String?,
+    favorite: Boolean,
+    menuExpanded: Boolean,
+    menuItems: List<DetailMenuItem>,
+    onDismissMenu: () -> Unit,
+    onTitleLongClick: () -> Unit,
+    onCopyId: () -> Unit,
+    onFavorite: () -> Unit,
     onRead: (chapter: String, page: Int) -> Unit,
     onOpenRelated: (String) -> Unit,
     onDownload: () -> Unit,
@@ -304,96 +365,102 @@ private fun PicacgDetailContent(
     val gallery = detail.gallery
     val chapters = detail.chapters
     val firstChapter = chapters.firstOrNull()
+    // 主按钮按「最近读过的那一话」续读，不再固定回第一话
+    val resume = continuePoint(
+        chapterIds = chapters.map { it.id },
+        latestChapter = latestChapter,
+        progressOf = progressOf,
+    )
+    // 统一进度表优先（多话本：chapter 决定回哪一话）；读不到退回哔咔自己的 history
+    val unified = rememberProgressEntry(SiteKey.PICACG, gallery.id)
+    val unifiedChapter = unified?.chapter?.takeIf { c ->
+        c.isNotBlank() && chapters.any { it.id == c }
+    }
+    val unifiedPage = unified?.page
+    val unifiedLabel = if (unified != null) resumeLabel(unified.page, unified.total) else null
+    val readLabel = unifiedLabel ?: when {
+        resume == null -> stringResource(R.string.progress_start)
+        resume.resumable -> "续读 第 ${resume.chapterNumber} 话 · 第 ${resume.page + 1} 页"
+        else -> stringResource(R.string.progress_start)
+    }
+    val unitPages = stringResource(R.string.unit_pages)
+    val unitChapters = stringResource(R.string.unit_chapters)
+    val authorLabel = stringResource(R.string.detail_author)
+    val meta = buildList {
+        add(stringResource(R.string.search_source_picacg))
+        if (gallery.pageCount > 0) add("${gallery.pageCount} $unitPages")
+        if (chapters.isNotEmpty()) add("${chapters.size} $unitChapters")
+    }.joinToString(" · ")
+    val authors = detail.artists.filter { it.isNotBlank() }.ifEmpty {
+        listOfNotNull(gallery.subtitle?.takeIf { it.isNotBlank() })
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = DetailStyle.horizontal, vertical = DetailStyle.top)) {
-                PicacgImage(
-                    image = gallery.cover,
-                    modifier = Modifier
-                        .width(DetailStyle.coverWidth)
-                        .aspectRatio(0.72f)
-                        .clip(MaterialTheme.shapes.medium),
-                )
-                Spacer(Modifier.width(DetailStyle.coverGap))
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(text = gallery.title, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = gallery.subtitle.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            DetailInfoHeader(
+                modifier = Modifier.padding(horizontal = DetailStyle.horizontal, vertical = DetailStyle.top),
+                cover = {
+                    PicacgImage(
+                        image = gallery.cover,
+                        modifier = Modifier
+                            .width(DetailStyle.coverWidth)
+                            .aspectRatio(0.72f)
+                            .clip(MaterialTheme.shapes.medium),
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = buildString {
-                            append(gallery.pageCount)
-                            append(" 页")
-                            if (chapters.isNotEmpty()) {
-                                append(" · ")
-                                append(chapters.size)
-                                append(" 话")
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                },
+                title = gallery.title,
+                onTitleLongClick = onTitleLongClick,
+                author = {
+                    DetailAuthorRow(
+                        label = authorLabel,
+                        authors = authors.map { DetailAuthor(it) },
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = gallery.tags.joinToString("  ") { it.name },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                },
+                meta = meta,
+                displayId = abbreviateDetailId(gallery.id),
+                copyId = gallery.id,
+                onCopyId = onCopyId,
+                extra = {
+                    if (gallery.tags.isNotEmpty()) {
+                        Text(
+                            text = gallery.tags.joinToString("  ") { it.name },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                titleMenu = {
+                    DetailMoreMenu(
+                        expanded = menuExpanded,
+                        onDismiss = onDismissMenu,
+                        items = menuItems,
                     )
-                }
-            }
+                },
+            )
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // 主按钮按「最近读过的那一话」续读，不再固定回第一话
-                val resume = continuePoint(
-                    chapterIds = chapters.map { it.id },
-                    latestChapter = latestChapter,
-                    progressOf = progressOf,
-                )
-                // 统一进度表优先（多话本：chapter 决定回哪一话）；读不到退回哔咔自己的 history
-                val unified = rememberProgressEntry(SiteKey.PICACG, gallery.id)
-                val unifiedChapter = unified?.chapter?.takeIf { c ->
-                    c.isNotBlank() && chapters.any { it.id == c }
-                }
-                val unifiedPage = unified?.page
-                val unifiedLabel = if (unified != null) resumeLabel(unified.page, unified.total) else null
-                // 一本一任务：整本（所有话）交给下载器，每话落一个子目录
-                OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f)) {
-                    Text(text = "下载本子")
-                }
-                Button(
-                    onClick = {
-                        when {
-                            unified != null && unifiedChapter != null -> onRead(unifiedChapter, readerEntryPage(unifiedPage, unified.total))
-                            resume != null -> onRead(resume.chapterId, resume.page)
-                            else -> {
-                                val chapter = firstChapter?.id ?: "1"
-                                onRead(chapter, 0)
-                            }
+            // 整本无下载状态：主按钮固定「下载」可点；收藏进操作行（点开本地/网络两轴弹窗）
+            DetailActionBar(
+                download = DetailDownloadUi(R.string.download, enabled = true),
+                favorite = favorite,
+                readLabel = readLabel,
+                onDownload = onDownload,
+                onFavorite = onFavorite,
+                onRead = {
+                    when {
+                        unified != null && unifiedChapter != null -> onRead(unifiedChapter, readerEntryPage(unifiedPage, unified.total))
+                        resume != null -> onRead(resume.chapterId, resume.page)
+                        else -> {
+                            val chapter = firstChapter?.id ?: "1"
+                            onRead(chapter, 0)
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = unifiedLabel ?: when {
-                            resume == null -> stringResource(R.string.progress_start)
-                            resume.resumable -> "续读 第 ${resume.chapterNumber} 话 · 第 ${resume.page + 1} 页"
-                            else -> stringResource(R.string.progress_start)
-                        },
-                    )
-                }
-            }
+                    }
+                },
+                modifier = Modifier.padding(horizontal = DetailStyle.horizontal),
+            )
             Spacer(Modifier.height(12.dp))
         }
 
