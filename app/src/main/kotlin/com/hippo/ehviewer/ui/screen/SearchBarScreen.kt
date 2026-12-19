@@ -466,8 +466,12 @@ fun SearchBarScreen(
                         translationY = -collapse * searchSlotPx
                     }
                 }
+                    // 与上面的 onOpenSearchPage 分支同理：状态栏 inset 必须在 height 之前，
+                    // 否则浮层贴着屏幕顶端、搜索框被状态栏压住。M3 SearchBar 自带 inset 关掉，统一由这里处理。
+                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                     .thenIf(!expanded) { height(SearchBarFieldHeight) }
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 inputField = {
                     InputField(
                         state = searchFieldState,

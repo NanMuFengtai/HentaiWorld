@@ -126,6 +126,8 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
     navigator: DestinationsNavigator,
     source: String = SiteKey.HITOMI,
     query: String = "",
+    /** 只用于标题/空态的干净展示文字（例如 E-Hentai 标签去掉语法）；为空沿用 [query]。 */
+    displayQuery: String = "",
     /** 只搜这一家（搜索页选单源时用），不进「全部源」聚合视图。 */
     only: Boolean = false,
     /** 编辑「只看禁漫」结果时保持该视图。 */
@@ -160,6 +162,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
 ) = Screen(navigator) {
     val current = vm.current
     val state = vm.stateOf(current)
+    val shownQuery = displayQuery.ifBlank { query }
 
     DrawerHandle(true)
 
@@ -212,7 +215,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                                 else -> current.displayName
                             }
                             Text(
-                                text = "搜「$query」· $currentName",
+                                text = "搜「$shownQuery」· $currentName",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.titleMedium,
@@ -258,6 +261,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
             if (vm.showAll) {
                 AllSourcesGrid(
                     vm = vm,
+                    queryText = shownQuery,
                     onOpen = { open(navigator, it) },
                     onOpenJm = { id -> navigator.navigate(JmDetailScreenDestination(JmDetailArgs(id))) },
                     onEditQuery = ::openEditSearch,
@@ -267,6 +271,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
             if (vm.showJmOnly) {
                 JmOnlyGrid(
                     vm = vm,
+                    queryText = shownQuery,
                     onOpenJm = { id -> navigator.navigate(JmDetailScreenDestination(JmDetailArgs(id))) },
                     onEditQuery = ::openEditSearch,
                 )
@@ -338,7 +343,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                 state.items.isEmpty() && state.loaded -> Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = stringResource(R.string.search_source_no_result, current.displayName, query),
+                            text = stringResource(R.string.search_source_no_result, current.displayName, shownQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -422,6 +427,7 @@ private fun SourceResearchChips(
 @Composable
 private fun JmOnlyGrid(
     vm: SourceResearchViewModel,
+    queryText: String,
     onOpenJm: (Long) -> Unit,
     onEditQuery: () -> Unit,
 ) {
@@ -460,7 +466,7 @@ private fun JmOnlyGrid(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = stringResource(R.string.search_source_no_result, "禁漫", vm.query),
+                    text = stringResource(R.string.search_source_no_result, "禁漫", queryText),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -521,6 +527,7 @@ private fun JmOnlyGrid(
 @Composable
 private fun AllSourcesGrid(
     vm: SourceResearchViewModel,
+    queryText: String,
     onOpen: (ResearchItem) -> Unit,
     onOpenJm: (Long) -> Unit,
     onEditQuery: () -> Unit,
@@ -585,7 +592,7 @@ private fun AllSourcesGrid(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = stringResource(R.string.search_no_results_title, vm.query),
+                    text = stringResource(R.string.search_no_results_title, queryText),
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
