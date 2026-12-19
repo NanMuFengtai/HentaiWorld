@@ -258,7 +258,7 @@ private fun Centered(content: @Composable () -> Unit) {
 
 @Composable
 private fun JmCard(item: JmApi.AlbumItem, onClick: () -> Unit) {
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()

@@ -193,7 +193,7 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
 
 @Composable
 private fun FavoriteCard(item: JmApi.AlbumItem, onClick: () -> Unit) {
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()

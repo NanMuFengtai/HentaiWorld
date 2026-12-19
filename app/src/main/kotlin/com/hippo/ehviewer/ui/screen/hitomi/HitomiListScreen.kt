@@ -243,7 +243,7 @@ private fun HitomiCard(item: SourceGallery, onClick: () -> Unit) {
         pagesMetaText(item.pageCount, item.chapterCount, pagesUnit, chaptersUnit),
         item.language,
     )
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         HitomiCover(
             image = item.cover,
             modifier = Modifier

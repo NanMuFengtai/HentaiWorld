@@ -395,7 +395,7 @@ private fun NhentaiCard(item: NhentaiApi.GalleryItem, progress: Int = 0, onClick
     val thumbUrl = remember(item.thumbnail) { NhentaiCdn.thumb(item.thumbnail) }
     val readState = cardReadProgress(progress, item.num_pages)
     val pagesText = pagesMetaText(item.num_pages, null, pagesUnit, chaptersUnit)
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         Box {
             SharedElementBox(key = nhentaiCoverKey(item.id), shape = ShapeDefaults.Medium) {
                 Box(

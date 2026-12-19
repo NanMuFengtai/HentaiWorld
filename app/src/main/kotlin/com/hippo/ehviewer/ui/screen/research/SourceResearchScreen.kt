@@ -1034,7 +1034,7 @@ private fun JmResearchCard(
     mark: LocalMirrorState,
     onClick: () -> Unit,
 ) {
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1168,7 +1168,7 @@ private fun open(navigator: DestinationsNavigator, item: ResearchItem) {
 
 @Composable
 private fun ResearchCard(item: ResearchItem, mark: LocalMirrorState, onClick: () -> Unit) {
-    Column(modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
