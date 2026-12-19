@@ -63,6 +63,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -72,6 +73,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -203,6 +205,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.sample
@@ -356,6 +359,7 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
         }
     }
     var initRetryToken by remember { mutableStateOf(0) }
+    val guideEntryState = remember { ReaderGestureGuideEntryState() }
     // 画布或转屏变化时更新本所有者期望外观；非栈顶阅读器只存值，不抢当前外观。
     DisposableEffect(barsOwner, window, rootView, barsAppearance, configuration) {
         val controller = WindowCompat.getInsetsController(window, rootView)
@@ -464,6 +468,7 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
                             openSourceResearch,
                             barsOwner = barsOwner,
                             appbarVisibleState = appbarVisibleState,
+                            guideEntryState = guideEntryState,
                         )
                     }
                 }
@@ -487,6 +492,8 @@ fun ReaderScreen(
     barsOwner: Any? = null,
     /** 外层路由共享的顶栏可见性：系统栏外观注册与阅读器内层图标共用同一状态。 */
     appbarVisibleState: MutableState<Boolean>? = null,
+    /** 一次进入阅读器目的地的引导检查状态：同一次阅读里换章重建 reader 时不重复检查。 */
+    guideEntryState: ReaderGestureGuideEntryState? = null,
 ) {
     LaunchedEffect(Unit) {
         val orientation = activity.requestedOrientation
@@ -558,6 +565,27 @@ fun ReaderScreen(
     // 用 State 包一层，读的时候才取最新的（2026-12-07：就是这里让快照一直报旧模式，
     // 被误判成「改设置不生效」）
     val effectiveReadingModeNow = rememberUpdatedState(effectiveReadingMode)
+    val guideBinding = rememberReaderGestureGuideBinding(effectiveReadingMode)
+    val guideSignature = remember(guideBinding) { readerGestureGuideSignature(guideBinding) }
+    val guideZones = remember(guideBinding) { readerGestureGuideZones(guideBinding) }
+    val fallbackGuideEntry = remember { ReaderGestureGuideEntryState() }
+    val gestureGuideEntry = guideEntryState ?: fallbackGuideEntry
+    val guideFirstPage = remember(pageLoader) {
+        pageLoader.pages.getOrNull(pageLoader.startPage.coerceIn(0, (pageLoader.size - 1).coerceAtLeast(0)))
+    }
+    val guidePlaceholderStatus = remember { MutableStateFlow<PageStatus>(PageStatus.Queued) }
+    val guideFirstPageStatus by (guideFirstPage?.statusFlow ?: guidePlaceholderStatus).collectAsState()
+    var showGestureGuide by remember { mutableStateOf(false) }
+    LaunchedEffect(guideSignature, guideFirstPageStatus) {
+        if (gestureGuideEntry.checked || guideFirstPageStatus !is PageStatus.Ready) return@LaunchedEffect
+        // 等一帧，确保首帧图已经真正画到屏幕上，再盖半透明引导层。
+        withFrameNanos { }
+        gestureGuideEntry.checked = true
+        if (shouldShowReaderGestureGuide(Settings.readerGestureGuideSignature.value, guideSignature)) {
+            Settings.readerGestureGuideSignature.value = guideSignature
+            showGestureGuide = true
+        }
+    }
 
     LaunchedEffect(webtoon, isTwoPageSelected) {
         if (webtoon && isTwoPageSelected) {
@@ -914,7 +942,9 @@ fun ReaderScreen(
             }
         }
         var showNavigationOverlay by remember {
-            val showOnStart = Settings.showNavigationOverlayNewUser.value || Settings.showNavigationOverlayOnStart.value
+            // #20 首次手势引导取代旧的「新用户点按区域」叠加层，避免首进同时出现两层引导；
+            // 用户手动开启的「每次进入显示点按区域」仍保留。
+            val showOnStart = Settings.showNavigationOverlayOnStart.value
             Settings.showNavigationOverlayNewUser.value = false
             mutableStateOf(showOnStart)
         }
@@ -1000,7 +1030,7 @@ fun ReaderScreen(
                     pagerState = pagerState,
                     lazyListState = lazyListState,
                     pageLoader = pageLoader,
-                    showNavigationOverlay = showNavigationOverlay,
+                    showNavigationOverlay = showNavigationOverlay && !showGestureGuide,
                     onNavigationModeChange = { showNavigationOverlay = true },
                     onSelectPage = onSelectPage,
                     onMenuRegionClick = { appbarVisible = !appbarVisible },
@@ -1404,6 +1434,13 @@ fun ReaderScreen(
             }
             // 返回键先收条，别一脚退回列表
             BackHandler(enabled = quickBarVisible) { quickBarVisible = false }
+            BackHandler(enabled = showGestureGuide) { showGestureGuide = false }
+            ReaderGestureGuide(
+                visible = showGestureGuide,
+                zones = guideZones,
+                onDismiss = { showGestureGuide = false },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

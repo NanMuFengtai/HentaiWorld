@@ -809,4 +809,11 @@
     <string name="settings_accounts_signed_in">已登入 %1$d 個</string>
     <string name="settings_sources_count">%1$d 個來源</string>
     <string name="settings_sources_no_settings">暫無設定</string>
+    <string name="reader_gesture_prev">上一頁</string>
+    <string name="reader_gesture_menu">選單</string>
+    <string name="reader_gesture_next">下一頁</string>
+    <string name="reader_gesture_hints">雙擊縮放 · 長按更多操作</string>
+    <string name="reader_gesture_tap_anywhere">輕點任意處開始</string>
+    <string name="reader_gesture_guide_title">手勢說明</string>
+    <string name="reader_gesture_guide_summary">查看閱讀手勢與點按區域</string>
 </resources>
