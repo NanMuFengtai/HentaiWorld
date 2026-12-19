@@ -1043,4 +1043,25 @@
     <string name="download_redownload_message">将清除已下载页面并重新下载。</string>
     <string name="download_redownload_message_pages">将清除已下载页面并重新下载 %1$d 页。</string>
     <string name="download_redownload_message_pages_size">将清除已下载页面并重新下载 %1$d 页（约 %2$s）。</string>
+    <string name="detail_title">作品详情</string>
+    <string name="detail_label_id">编号 %1$s</string>
+    <string name="detail_copy_title">复制标题</string>
+    <string name="detail_copy_id">复制编号</string>
+    <string name="detail_copy_link">复制作品链接</string>
+    <string name="detail_share_work">分享作品</string>
+    <string name="detail_search_by_title">使用标题跨源搜索</string>
+    <string name="detail_copied_title">已复制标题</string>
+    <string name="detail_copied_id">已复制编号 %1$s</string>
+    <string name="detail_copied_link">已复制链接</string>
+    <string name="detail_no_link">没有可复制的链接</string>
+    <string name="detail_favorited">已收藏</string>
+    <string name="detail_search_tag">在当前来源搜索</string>
+    <string name="detail_copy_tag">复制标签</string>
+    <string name="detail_author">作者</string>
+    <string name="detail_uploader">上传者</string>
+    <string name="detail_stats_favorites">%1$s 收藏</string>
+    <string name="detail_stats_likes">%1$s 喜欢</string>
+    <string name="detail_stats_views">%1$s 观看</string>
+    <string name="detail_login_to_favorite">登录 %1$s 后可收藏</string>
+    <string name="detail_go_sign_in">去登录</string>
 </resources>

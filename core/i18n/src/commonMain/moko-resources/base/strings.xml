@@ -1061,4 +1061,25 @@
     <string name="download_redownload_message">Clears downloaded pages and downloads again.</string>
     <string name="download_redownload_message_pages">Clears downloaded pages and redownloads %1$d pages.</string>
     <string name="download_redownload_message_pages_size">Clears downloaded pages and redownloads %1$d pages (about %2$s).</string>
+    <string name="detail_title">Work details</string>
+    <string name="detail_label_id">ID %1$s</string>
+    <string name="detail_copy_title">Copy title</string>
+    <string name="detail_copy_id">Copy ID</string>
+    <string name="detail_copy_link">Copy link</string>
+    <string name="detail_share_work">Share work</string>
+    <string name="detail_search_by_title">Search title in all sources</string>
+    <string name="detail_copied_title">Title copied</string>
+    <string name="detail_copied_id">Copied ID %1$s</string>
+    <string name="detail_copied_link">Link copied</string>
+    <string name="detail_no_link">No link to copy</string>
+    <string name="detail_favorited">Favorited</string>
+    <string name="detail_search_tag">Search this tag here</string>
+    <string name="detail_copy_tag">Copy tag</string>
+    <string name="detail_author">Author</string>
+    <string name="detail_uploader">Uploader</string>
+    <string name="detail_stats_favorites">%1$s favourites</string>
+    <string name="detail_stats_likes">%1$s likes</string>
+    <string name="detail_stats_views">%1$s views</string>
+    <string name="detail_login_to_favorite">Sign in to %1$s to add to favourites</string>
+    <string name="detail_go_sign_in">Sign in</string>
 </resources>
