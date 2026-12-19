@@ -2,18 +2,28 @@
 
 > 这份是唯一的总表。每晚开工先看这里，做完一项勾一项；数字与结论以本表 + `docs/ACCEPTANCE.md` 为准。
 
-## 0. 现状基线（12-19 15:05 · 线上 **1.0.324** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
+## 0. 现状基线（12-19 16:40 · 线上 **1.0.342** 已发新仓为 Latest；旧仓冻结在 1.0.236；用户指示「以后做好就发」）
 
 | 项 | 值 |
 |---|---|
-| 线上版 | **1.0.324**（录屏反馈：E-Hentai 标签跨源搜索 + E-Hentai 翻页 P1 + 搜索栏遮挡 + TLS 提示）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.324`（12-19 14:52 CST 发布，附件 `HentaiWorld-1.0.324-10324.apk` 13,537,056 字节，sha256 `6a27843c348c831845ba689ccc893bed2fffbb328005271886714c7a51537557`，`BUILD_TIME: 1797660556`、`COMMIT: 50965f7`；digest/下载重算一致，notes `out/release-notes-1.0.324.md`）。上一版 `v1.0.316`（sha256 `538f582b…b8a6`，`COMMIT: e6b05e6`）；`v1.0.310`（`f0b1af7f…6abaf1`，`0ef317b`）；`v1.0.303`（`22f553e9…3571`，`73aa743`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选 |
-| 代码 | `main` = `50965f7`（已推新仓，origin/main 同步）；1.0.324 = `e001de7`（TLS 提示，merge `9d715c2`）+ `f28c9b1`/`01c7dd1`（E-Hentai 翻页/标签跨源映射，merge `f41f068`）+ `55c27e8`（E-Hentai 标签统一结果页/搜索栏 inset，merge `50965f7`）；1.0.316 对应 `e6b05e6`；1.0.310 对应 `0ef317b`；1.0.303 对应 `73aa743`；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
-| 测试 | app **126 suites / 815 tests**（含 `SourceSearchApiTest` 21、`QueryMappingTest` 25、`TagSearchQueryTest` 4、`ErrorMapperTest` 等）0 失败、core:common 32 suites / 318 tests 0 失败、`spotlessCheck` 通过（1.0.324，12-19 14:16）；1.0.316 时 app 125 / 807、core 32 / 316 |
+| 线上版 | **1.0.342**（详情页统一第一批（绅士漫画/hitomi/nhentai/禁漫/哔咔）+ 设置页重组 A 包 + 下载失败/暂停状态修复）：新仓 `NanMuFengtai/HentaiWorld` Latest `v1.0.342`（12-19 16:30 CST 发布，附件 `HentaiWorld-1.0.342-10342.apk` 13,577,800 字节，sha256 `abe9b7937a02256c3dd7acf5f28e613d9af50568d3dc62da1275f5647090c918`，`BUILD_TIME: 1797666266`、`COMMIT: 6823fe2`；digest/下载重算一致，notes `out/release-notes-1.0.342.md`）。上一版 `v1.0.324`（sha256 `6a27843c…57557`，`COMMIT: 50965f7`）；`v1.0.316`（`538f582b…b8a6`，`e6b05e6`）；`v1.0.310`（`f0b1af7f…6abaf1`，`0ef317b`）；`v1.0.303`（`22f553e9…3571`，`73aa743`）；旧仓 `NanMuFengtai/ehviewer-pro-apk` 冻结在 `v1.0.236`。1.0.314 为未发布候选 |
+| 代码 | `main` = `6823fe2`（已推新仓，origin/main 同步）；1.0.342 = `bf9cb80`（详情统一第一批：公共组件 + 五源接入）+ `1a26a47`（设置重组 A 包）+ `6823fe2`（下载状态修复）；1.0.324 对应 `50965f7`；1.0.316 对应 `e6b05e6`；1.0.310 对应 `0ef317b`；1.0.303 对应 `73aa743`；1.0.247 对应 `1d5d00b`；1.0.242 对应 `c885581`；1.0.236 对应 `8499b8f` |
+| 测试 | app **130 suites / 833 tests** 0 失败、core:common 32 suites / 318 tests 0 失败、core:data 21 suites / 215 tests 0 失败、`spotlessCheck` 通过（1.0.342，12-19 15:44）；1.0.324 时 app 126 / 815、core:common 32 / 318 |
 | 1.0.228 验收（质检 5554 + 书虫 5560） | 全覆盖：菜单 9 项（1080 单列 9；720 三列×3 行 9 项均点得到）、分类页六源真实数据、点标签进结果+返回保位（E/nh/禁漫/绅士/哔咔登录门）、原 8 项、随机/末页/跳页 25s 各 1 条无 OOM、左缘无抽屉、T1、S19、qa-subtabs T1–T7 绿；书虫弱网预加载 1.0.219 复验数据也已入 ACCEPTANCE |
 | 12-16 18:00 任务 | 用户 10:11「分类页」需求：右下菜单第 9 项「分类」+独立分类页（默认当前源、顶部分源、FlowRow 换行、点标签进结果、返回保位、小屏不裁切）**已完成并发布 v1.0.228**；排行/推荐未接（源无可用页面，见 `docs/CATEGORY-SOURCES.md` §3） |
 | 1.0.232（12-17 凌晨验、09:11 CST 已发布） | 用户 12-16 23:39 反馈「标签页不能左右滑动切换」→ `6552d66` 分类页内容区改 `HorizontalPager` 左右滑切相邻源（首页六源顺序），顶栏固定不跟屏滑、选中 tab 同步可见、各源保位不重请求、不改首页源/不压返回栈；质检 5554 先复现 1.0.228 失败对照（`out/qa228fail/`），再验 `out/HentaiWorld-1.0.232-10232.apk`（13,197,704 字节，sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`）B–F 全通过、质检结论可发：`out/qa232/SUMMARY-232.md`；app 单测 572 条 0 失败。**用户 09:07 指示「发布，以后做好就发」→ 09:11 已发为 GitHub Latest**（回读 digest/下载哈希一致，非草稿非预览） |
 | 08:00 收口（12-17） | 全量单测 app 572 + core:common 303 + core:data 215 = **1090 条 0 失败**、`spotlessCheck` 绿；1.0.232 正式签名候选在 `out\`（通用包 13,197,704 字节 sha256 `e8cf9ced…fa0e`，arm64 `b8e3abe5…292a`），发布前未动；5554/5560 模拟器已关、Gradle/Kotlin daemon 已停；今晚分支 `feat/category-page`、`feat/category-data` 已合 main `8d564e1`；远端未合仅历史旧支 chore/doc-source-subtabs、docs/ios-gap-20261215、feat/hitomi-source、feat/reader-pager-check、feat/search-all-sources。**09:11 用户指示「发布，以后做好就发」后已发布为 v1.0.232 Latest**（见上）；**新约定：验证通过即发布，不再逐次等确认** |
 | 作废 | `1.0.179`（1fe4c51f）作废：AppUpdater 找不到通用包命名；`1.0.181`（75fc8b83）作废：质检补验发现 E 站随机/末页 OOM 崩溃 |
+
+### 12-19 下午–傍晚 · 详情统一第一批 + 设置重组 A 包 + 下载状态修复（1.0.342 已发布）
+
+- **背景**：32 条清单中的 #16a/#18/#19 详情统一（E-Hentai 留待下一批）、设置页重组 A 包（UX-REVIEW-1218 §8）与 1.0.314/316 两条下载观察（普通失败误报「CBZ 归档失败」、暂停后显示「未启动」/分母取单话页数）并行推进；三条独立分支，巡检多轮复核。
+- **详情统一第一批**（码匠 `feat/detail-unify-1`，9 提交）：`dec000a` 公共组件 `DetailInfoHeader`/`DetailActionBar`/`DetailMenu`/`DetailTags`/`DetailLinks` + `DetailMenuModelTest` 4 条 + 21 个 i18n key×4 语；`61eb680` 绅士漫画、`055526a` hitomi、`0e99ff8` nhentai（含 4 条下载 UI 测试）、`d312179` 禁漫（3 条测试）、`c5936d4` 哔咔（`abbreviateDetailId` + 1 条测试）；`1ddec6e`/`54c885d`/`a1702e5` 收尾（繁中/香港旧 key、下载·收藏按钮省略、`DetailIdRow` `Role.Button` + 点击/长按标签、作者前缀冒号跟应用内语言 + 4 条测试）。范围：五源顶栏「作品详情」+ ⋮、信息头、下载/收藏/阅读 1:1:2 操作行、编号短按/长按复制、更多菜单（复制标题/编号/链接、分享、用标题跨源搜索）、标签/作者按真实能力可点；禁漫/哔咔无链接项；E-Hentai 详情未动（待所有者定「已下载」按钮与收藏夹名两处，推荐 1A+2A）。
+- **设置页 A 包**（铁匠 `feat/settings-restructure-a`，3 提交）：`d1e9efe` 首页 5 组 12 条 + 内容来源/阅读器/搜索与浏览/同步与备份四页 + 19 个 i18n key×4 语；`62a79a7` 入口迁移（Advanced 去 WebDAV、加 CI 快照开关；DownloadScreen 去导出历史；AboutScreen 只留版本/自动检查/检查更新直达更新页；删首页一级检查更新）；`8cc7b85` 去重复「阅读模式」标题、独立阅读器页裁剪白边只留一份、zh-rTW/rHK 补 key、五源静态行真不可点。不改 Settings key/DB/同步逻辑。
+- **下载状态修复**（铁匠 `fix/download-state-labels`，2 提交）：`115aa8f` 归档失败标志改内存 `archiveStepFailed` + `downloadArchiveFailed(state, flag)`（`SourceDownloadRunner`/`SpiderQueen` 归档失败显式上报）、暂停收尾按 runner/页面计数回填 `finished`、新增 `DownloadProgress.kt` + 4 条测试；`c829b96` 暂停分母用 `SourceDownloaders.pageTotalOf` + `pausedPageTotal` 对齐整本并 `updateGalleryPageCount` 持久化、`SpiderQueen.finishedPages` 仅 `downloadMode` 时读 `mFinishedPages`、补 3 条断言。
+- **巡检**：详情四轮复核、设置主审 + `8cc7b85`、下载 `115aa8f` + `c829b96` 均「可合并，无必须修」；低风险项（`onClickLabel`/`onLongClickLabel` 同文案、静态来源行无点击测试、`JmAuth.load()` 主线程、5 组 12 条未抽数据单测等）已记。
+- **验收/发布**：合并 main `bf9cb80`→`1a26a47`→`6823fe2`；集成 spotless、app 130/833、core:common 32/318、core:data 21/215 全过；质检 `out/qa-1.0.342/REPORT.md` **可发布**（无必须修；四源详情实测 + 哔咔 BLOCKED、设置 A 包抽查、下载失败/暂停实测、E 站标签跨源回归、升级 1.0.324→1.0.342 数据一致、冷启动 2135ms、logcat 34,381 行 FATAL/ANR/AndroidRuntime=0）；`v1.0.342` 12-19 16:30 CST 新仓 Latest（13,577,800 字节，sha256 `abe9b793…c918`，`BUILD_TIME: 1797666266`，`COMMIT: 6823fe2`；tag→`6823fe2`、digest/下载重算一致；旧仓仍 1.0.236）；notes `out/release-notes-1.0.342.md`。
+- **未验/后续**：哔咔详情与哔咔多话本暂停（需登录）、详情页按钮自身禁用/进度圈/失败态与收藏态点验、分享面板、剪贴板读回、编号长按、绅士漫画标签、禁漫作者、nhentai 链接真机打开、360dp/大字体、阅读器设置即时联动、搜索与浏览开关生效、CBZ 归档真实失败路径；观察（失败文字点一次不重试、x=0 暂停显示「未启动」、断网下载重试久、长按标签菜单原文语法、英文下源名「绅士漫画」保留中文、nhentai 时间行并入收藏数）记入 KNOWN-ISSUES。32 条清单其余项（E-Hentai 详情统一、#16b 区块顺序与旧文案、#17/#23、#20、#22、#29、#31、#32、圆角微调、主题 Phase 1/2 等）留待后续。
 
 ### 12-17 深夜–12-18 凌晨 · UI 展示层 #18–#21（1.0.247 已发布）
 

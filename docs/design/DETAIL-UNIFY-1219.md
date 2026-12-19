@@ -85,7 +85,7 @@ fun DetailInfoHeader(
 ### 2.3 `DetailActionBar`
 
 ```kotlin
-data class DetailDownloadUi(val label: String, val enabled: Boolean, val loading: Boolean = false)
+data class DetailDownloadUi(@StringRes val labelRes: Int, val enabled: Boolean, val loading: Boolean = false)
 @Composable
 fun DetailActionBar(
     download: DetailDownloadUi,
@@ -100,7 +100,7 @@ fun DetailActionBar(
 
 - 一行三按钮，`Arrangement.spacedBy(8.dp)`，高度 `heightIn(min = 48.dp)`，内边距 `PaddingValues(horizontal = 8.dp, vertical = 10.dp)`；权重 **下载 1 : 收藏 1 : 阅读 2**；阅读 `Button`（primary 实心），下载/收藏 `OutlinedButton`。`favorite == null` 时收藏不渲染、下载仍 1、阅读仍 2。
 - 收藏：`Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, 18.dp)` + 4dp + `Text(if (favorite) detail_favorited else favourite)`；收藏中/未登录**不禁用按钮**，点击后由各自逻辑决定弹窗或 Snackbar。
-- 下载图标：`loading` 时在文字前放 16dp `CircularProgressIndicator`（2dp 线宽）；`enabled=false` 时按钮禁用。文字单行；仅阅读允许省略号，数字不截断。
+- 下载图标：`loading` 时在文字前放 16dp `CircularProgressIndicator`（2dp 线宽）；`enabled=false` 时按钮禁用。文字单行；按钮文字过长时允许省略（优先保证数字不截断；360dp/英文/大字体实测补）。
 - 文案：未下载 `download`；进行中 `download_state_downloading`（中文「下载中」，配进度圈，不加省略号，复用现有 12 语种翻译）；完成 `download_state_downloaded`；失败 `action_retry`；暂停 `download_state_paused`（可点继续）。
 
 **下载状态映射（纯函数，放 `DetailActionBar.kt`，单测锁）**
@@ -159,7 +159,7 @@ fun buildDetailMenuKeys(hasCopyId: Boolean, hasLink: Boolean, hasTitle: Boolean)
 
 ### 2.5 `DetailTags`（#19）
 
-- `DetailTagChip(text, onClick, onLongClick)`：视觉沿用现有胶囊（`secondaryContainer`/`tertiaryContainer` 现有分组色不动，圆角 999，`labelMedium`，`padding(h=12,v=4)`，视觉高约 28–32dp）；外层 `Modifier.minimumInteractiveComponentSize().combinedClickable(onClick, onLongClick)` 保证触控 ≥48dp，`FlowRow` 行距用 4–6dp 防相邻误触。
+- `DetailTagChip(text, onClick, onCopy)`（实现签名；长按菜单在组件内弹「在当前来源搜索 / 复制标签」）：视觉统一胶囊（`tertiaryContainer`、圆角 999、`labelMedium`、`padding(h=12,v=4)`，视觉高约 28–32dp；绅士漫画原 `secondaryContainer` 一并统一到 `tertiaryContainer`）；外层 `Modifier.minimumInteractiveComponentSize().combinedClickable` 保证触控 ≥48dp，`FlowRow` 行距用 4–6dp 防相邻误触。
 - `DetailPlainTag(text)`：`Text(labelMedium, onSurfaceVariant)`，无底色、无圆角、无点击——**不可搜的标签一律这条**（#19：看起来像按钮就必须能点）。
 - `DetailAuthorLink(text, onClick)`：`primary` 色 `labelLarge`，`padding(h=4,v=8)` 或 `minimumInteractiveComponentSize()` 达到 ≥48dp 触控；不可搜的作者用 `Text(labelLarge, onSurfaceVariant)`、`DetailUploaderText` 同。
 - 长按可搜标签弹小菜单两项：`detail_search_tag`（执行同一搜索）/ `detail_copy_tag`（`addTextToClipboard(tag)` + `copied_to_clipboard`）。a11y：可搜标签 `contentDescription` 用 `detail_search_tag` + 标签名（或 `onClickLabel`）。
