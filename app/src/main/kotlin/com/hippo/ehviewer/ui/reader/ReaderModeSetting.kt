@@ -24,7 +24,14 @@ import eu.kanade.tachiyomi.ui.reader.setting.OrientationType
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingModeType
 
 @Composable
-fun ReaderModeSetting(isWebtoon: Boolean) = Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+fun ReaderModeSetting(
+    isWebtoon: Boolean,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+    showBothViewers: Boolean = false,
+) = Column(
+    modifier = if (scrollable) modifier.verticalScroll(rememberScrollState()).navigationBarsPadding() else modifier,
+) {
     val readingMode = Settings.readingMode.asMutableState()
     SpinnerChoice(
         title = stringResource(id = R.string.pref_category_reading_mode),
@@ -47,11 +54,18 @@ fun ReaderModeSetting(isWebtoon: Boolean) = Column(modifier = Modifier.verticalS
         field = Settings.orientationMode.asMutableState(),
     )
     Spacer(modifier = Modifier.size(16.dp))
-    Crossfade(targetState = isWebtoon, label = "Setting") { webtoon ->
-        if (webtoon) {
-            WebtoonSetting()
-        } else {
-            PagerSetting()
+    if (showBothViewers) {
+        // 独立设置页看不到当前书本类型：把翻页和条漫两套专属项都摆出来，避免只有一半可调。
+        PagerSetting()
+        Spacer(modifier = Modifier.size(16.dp))
+        WebtoonSetting()
+    } else {
+        Crossfade(targetState = isWebtoon, label = "Setting") { webtoon ->
+            if (webtoon) {
+                WebtoonSetting()
+            } else {
+                PagerSetting()
+            }
         }
     }
 }

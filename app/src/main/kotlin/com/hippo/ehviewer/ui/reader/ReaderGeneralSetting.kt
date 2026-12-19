@@ -20,7 +20,9 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
 
 @Composable
-fun ReaderGeneralSetting() = Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+fun ReaderGeneralSetting(modifier: Modifier = Modifier, scrollable: Boolean = true) = Column(
+    modifier = if (scrollable) modifier.verticalScroll(rememberScrollState()).navigationBarsPadding() else modifier,
+) {
     SpinnerChoice(
         title = stringResource(id = R.string.pref_reader_theme),
         entries = stringArrayResource(id = com.hippo.ehviewer.R.array.reader_themes),

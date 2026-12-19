@@ -852,4 +852,23 @@
     <string name="download_redownload_message">將清除已下載頁面並重新下載。</string>
     <string name="download_redownload_message_pages">將清除已下載頁面並重新下載 %1$d 頁。</string>
     <string name="download_redownload_message_pages_size">將清除已下載頁面並重新下載 %1$d 頁（約 %2$s）。</string>
+    <string name="settings_group_accounts_sources">帳號與來源</string>
+    <string name="settings_group_browse_reading">瀏覽與閱讀</string>
+    <string name="settings_group_download_storage">下載與儲存</string>
+    <string name="settings_group_data_privacy">資料與隱私</string>
+    <string name="settings_group_other">其他</string>
+    <string name="settings_item_accounts">帳號管理</string>
+    <string name="settings_item_sources">內容來源</string>
+    <string name="settings_item_reader">閱讀器</string>
+    <string name="settings_item_search_browse">搜尋與瀏覽</string>
+    <string name="settings_item_downloads">下載管理</string>
+    <string name="settings_item_storage">儲存空間</string>
+    <string name="settings_item_sync_backup">同步與備份</string>
+    <string name="settings_item_privacy_security">隱私與安全</string>
+    <string name="settings_item_advanced">進階設定</string>
+    <string name="settings_item_logs">日誌與診斷</string>
+    <string name="settings_item_about">關於 HentaiWorld</string>
+    <string name="settings_accounts_signed_in">已登入 %1$d 個</string>
+    <string name="settings_sources_count">%1$d 個來源</string>
+    <string name="settings_sources_no_settings">尚無設定</string>
 </resources>

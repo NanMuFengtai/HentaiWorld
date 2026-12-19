@@ -1061,4 +1061,23 @@
     <string name="download_redownload_message">Clears downloaded pages and downloads again.</string>
     <string name="download_redownload_message_pages">Clears downloaded pages and redownloads %1$d pages.</string>
     <string name="download_redownload_message_pages_size">Clears downloaded pages and redownloads %1$d pages (about %2$s).</string>
+    <string name="settings_group_accounts_sources">Accounts &amp; sources</string>
+    <string name="settings_group_browse_reading">Browse &amp; reading</string>
+    <string name="settings_group_download_storage">Downloads &amp; storage</string>
+    <string name="settings_group_data_privacy">Data &amp; privacy</string>
+    <string name="settings_group_other">Other</string>
+    <string name="settings_item_accounts">Account management</string>
+    <string name="settings_item_sources">Content sources</string>
+    <string name="settings_item_reader">Reader</string>
+    <string name="settings_item_search_browse">Search &amp; browsing</string>
+    <string name="settings_item_downloads">Download management</string>
+    <string name="settings_item_storage">Storage</string>
+    <string name="settings_item_sync_backup">Sync &amp; backup</string>
+    <string name="settings_item_privacy_security">Privacy &amp; security</string>
+    <string name="settings_item_advanced">Advanced settings</string>
+    <string name="settings_item_logs">Logs &amp; diagnostics</string>
+    <string name="settings_item_about">About HentaiWorld</string>
+    <string name="settings_accounts_signed_in">Signed in: %1$d</string>
+    <string name="settings_sources_count">%1$d sources</string>
+    <string name="settings_sources_no_settings">No settings yet</string>
 </resources>

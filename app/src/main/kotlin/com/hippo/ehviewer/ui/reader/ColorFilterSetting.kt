@@ -30,7 +30,9 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
 
 @Composable
-fun ColorFilterSetting() = Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+fun ColorFilterSetting(modifier: Modifier = Modifier, scrollable: Boolean = true) = Column(
+    modifier = if (scrollable) modifier.verticalScroll(rememberScrollState()).navigationBarsPadding() else modifier,
+) {
     val customBrightness = Settings.readerCustomBrightness.asMutableState()
     SwitchChoice(
         title = stringResource(id = R.string.pref_custom_brightness),
