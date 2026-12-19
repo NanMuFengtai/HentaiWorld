@@ -236,6 +236,7 @@
 - 巡检：`a28e942` 需修 3 项（nhentai category/language 裸词、JM 来源回落 EH、折叠胶囊不显示已生效搜索词）；铁匠 `f6306b0` 可合并；`e63c41e` 修正后与 `f6306b0` 一起复核可合并（nhentai 七类命名空间保留、JM origin=null 不判编号、折叠胶囊词→title→hint、Favorites 死源条）。
 - 质检候选（`out/qa-1.0.378/REPORT.md`）**可发布**：身份/升级（1.0.370→1.0.378 保数据、冷启动 2683ms、APK 哈希不变）；四源标签比例/长按菜单、四源 ⋮ 菜单锚点与长按标题、分享面板、使用标题跨源搜索；Downloads 折叠胶囊/展开聚焦/关键词显示/清除回落/am kill 恢复；Hitomi `female:nakadashi` 统一结果页并切 hitomi/nhentai/绅士漫画/哔咔/禁漫 均真实换源（E 段因限流报原文）；nhentai `language:english` 保留无“不支持”、`category:doujinshi` 降级提示、`big breasts` 多词 50 条、`tag:big breasts` 换 hitomi 有结果；绅士漫画 `催眠`、禁漫 `青年漫` 47 条无 GALLERY_ID、作者 `米蔵` 均通过；收藏/禁漫压栈无源标签条、首页源条正常；logcat 35,963 行 FATAL 0/ANR 0/AndroidRuntime 0；最终 PROGRESS 21/HISTORY 23/GALLERIES 51（+1 冒烟阅读）、progress.json 1649B md5 `b294972e…`。
 - 发布回读：新仓 Latest=`v1.0.378`、非草稿非预览、main 与 tag 均 `a0d9462`；附件 13,740,964 字节、digest 与下载重算 `ebe43152…e1246` 一致；正文三行 `SHA256`/`BUILD_TIME: 1797698316`/`COMMIT: a0d9462` 齐、无行首 `>`/Markdown 链接；旧仓 latest 仍 `v1.0.236`。
+- 发布后活验证（PASS，`out/qa-1.0.378/REPORT.md` 追加节）：1.0.370→真实 v1.0.378 启动更新弹窗与更新页对 5816 字符正文渲染干净（首段普通段落无 `>`、`](`/`**`/`###` 原文泄漏 0、行内代码/列表/粗体/三行机器字段正常）；直连下载一次 Connection reset（环境），切 7897 重试成功，update.apk 13,740,964B / sha256 与线上一致，系统安装升级 1.0.378，数据与测前一致（DB v27/ok、0/11/21/23/51、progress 1649B `b294972e…`）；关于/更新页显示正常，logcat 18,802 行 FATAL 0/ANR 0/AndroidRuntime 0。
 
 **未验/遗留**
 
