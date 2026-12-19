@@ -448,7 +448,6 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) = S
                     }
                 }
             }
-            WebDavSyncSection()
             val hasSignedIn by Settings.hasSignedIn.collectAsState()
             if (hasSignedIn) {
                 val backupNothing = stringResource(id = R.string.settings_advanced_backup_favorite_nothing)
@@ -490,6 +489,10 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) = S
                     }
                 }
             }
+            SwitchPreference(
+                title = stringResource(id = R.string.use_ci_update_channel),
+                state = Settings.useCIUpdateChannel.asMutableState(),
+            )
             Preference(title = stringResource(id = R.string.open_by_default)) {
                 openByDefaultSettings()
             }
