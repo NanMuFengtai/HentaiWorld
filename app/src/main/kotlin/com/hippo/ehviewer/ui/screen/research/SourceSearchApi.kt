@@ -17,6 +17,7 @@ import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
 import com.hippo.ehviewer.ui.main.AdvanceTable
 import com.hippo.ehviewer.util.AppLog
+import io.ktor.http.URLBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -246,6 +247,21 @@ internal fun ehSearchUrlBuilder(text: String, filter: SearchFilter?): ListUrlBui
 internal fun ehSearchUrl(text: String, filter: SearchFilter?): String = ehSearchUrlBuilder(text, filter).build()
 
 /**
+ * E 站翻页 URL：在原始搜索 URL（保留筛选、语言、高级搜索参数）上追加 `next=<token>`。
+ *
+ * 解析器给的 `result.next` 只是数字分页 token（如 `4320968`），不是可直接请求的 URL；
+ * 直接交给 [EhEngine.getGalleryList] 会被当成 `http://4320968`，被 Android 明文策略拦掉。
+ */
+internal fun ehNextPageUrl(baseUrl: String, nextToken: String): String {
+    val token = nextToken.trim()
+    if (token.isEmpty()) return baseUrl
+    return URLBuilder(baseUrl).apply {
+        parameters.remove("next")
+        parameters.append("next", token)
+    }.buildString()
+}
+
+/**
  * nhentai 搜索查询：语言是查询语法里的 `language:<tag>` 前缀，不是独立参数。
  *
  * 选中文就发 `language:chinese love`。只拼 [SearchFilterOptions.LANGUAGE_TAGS] 里的值；
@@ -273,11 +289,17 @@ private object EhSearchHandler : SourceSearchHandler {
         nextUrl: String?,
         filter: SearchFilter?,
     ): SourceSearchPage {
-        // 翻页时直接用上一页给的 URL（E 站的分页状态在 URL 里，重建会丢 seek/prev/next）
-        val url = nextUrl ?: ehSearchUrl(mapping.text, filter).also {
-            // 一行日志把真正发出去的 URL 打出来：以后问「筛选传没传」不用再翻代码
-            AppLog.i("SourceSearch", "EH url=$it")
+        // 第一页按原查询 + 筛选构造；后续页用上一页给出的完整 URL（里面带 next token）。
+        // 页面结果里的 next 是数字 token，必须回到原查询 URL 上追加 next=，不能当 URL 直接请求。
+        val baseUrl = ehSearchUrl(mapping.text, filter)
+        val url = when {
+            nextUrl.isNullOrBlank() -> baseUrl
+            nextUrl.startsWith("http://") || nextUrl.startsWith("https://") -> nextUrl
+            // 兜底：调用方若把裸 token 当 nextUrl 传进来，也按原查询 URL 补成合法地址。
+            else -> ehNextPageUrl(baseUrl, nextUrl)
         }
+        // 一行日志把真正发出去的 URL 打出来：以后问「筛选传没传/翻页对不对」不用再翻代码
+        AppLog.i("SourceSearch", "EH url=$url")
         val result = EhEngine.getGalleryList(url)
         val items = result.galleryInfoList.map { info ->
             ResearchItem(
@@ -289,11 +311,12 @@ private object EhSearchHandler : SourceSearchHandler {
                 payload = info,
             )
         }
+        val nextToken = result.next?.trim()?.takeIf { it.isNotEmpty() }
         return SourceSearchPage(
             source = ResearchSource.EH,
             items = items,
-            hasMore = result.next != null,
-            nextUrl = result.next,
+            hasMore = nextToken != null,
+            nextUrl = nextToken?.let { ehNextPageUrl(baseUrl, it) },
             page = page,
         )
     }

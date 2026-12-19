@@ -1,4 +1,4 @@
-﻿package com.hippo.ehviewer.ui.screen.research
+package com.hippo.ehviewer.ui.screen.research
 
 import com.ehviewer.core.model.GalleryInfo
 import com.ehviewer.core.model.SiteKey
@@ -280,6 +280,23 @@ class SourceSearchApiTest {
         assertEquals(expected, SearchFilterOptions.ehLanguageIndex("chinese"))
         assertEquals(-1, SearchFilterOptions.ehLanguageIndex(null))
         assertEquals(-1, SearchFilterOptions.ehLanguageIndex("klingon"))
+    }
+
+    @Test
+    fun ehNextPageUrlAppendsNumericTokenToOriginalQuery() {
+        val base = "https://e-hentai.org/?f_search=parody%3A%22blue+archive%24%22&f_cats=1&f_srdd=4&advsearch=1&f_spf=10&f_spt=50"
+        val url = ehNextPageUrl(base, "4320968")
+
+        assertTrue(url, url.startsWith("https://e-hentai.org/"))
+        assertTrue(url, url.contains("next=4320968"))
+        assertTrue(url, url.contains("f_search=parody%3A%22blue+archive%24%22"))
+        assertTrue(url, url.contains("f_cats=1"))
+        assertTrue(url, url.contains("f_srdd=4"))
+        assertTrue(url, url.contains("advsearch=1"))
+        assertTrue(url, url.contains("f_spf=10") && url.contains("f_spt=50"))
+        assertTrue("next token 不能当裸 URL 请求", url != "4320968")
+        assertEquals(url, 1, Regex("(?:[?&])next=").findAll(url).count())
+        assertEquals(base, ehNextPageUrl(base, "  "))
     }
 
     @Test
