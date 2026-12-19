@@ -13,6 +13,7 @@ import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
+import com.hippo.ehviewer.ui.screen.mergeSourceGalleryPage
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -186,7 +187,7 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
                 } else {
                     PicacgRepository.source().list(buildQuery(next))
                 }
-                items = if (next == 0) result.galleries else items + result.galleries
+                items = mergeSourceGalleryPage(items, result.galleries, reset = next == 0)
                 page = next
                 hasMore = result.hasMore
                 error = null

@@ -118,4 +118,13 @@ class ResearchStateTest {
         assertFalse(shouldLoadOnSwitch(mappingExists = true, loading = false))
         assertFalse(shouldLoadOnSwitch(mappingExists = false, loading = true))
     }
+
+    @Test
+    fun `专辑查询异常失败后全部源顶栏重试要重拉禁漫`() {
+        assertTrue(shouldRetryJmOnAllRetry(firstError = null, attempted = true, albumLookupFailed = true))
+        assertTrue(shouldRetryJmOnAllRetry(firstError = "boom", attempted = true, albumLookupFailed = false))
+        assertTrue(shouldRetryJmOnAllRetry(firstError = null, attempted = false, albumLookupFailed = false))
+        // 正常关键词搜索空结果（已请求成功、非专辑异常）不自动重拉
+        assertFalse(shouldRetryJmOnAllRetry(firstError = null, attempted = true, albumLookupFailed = false))
+    }
 }
