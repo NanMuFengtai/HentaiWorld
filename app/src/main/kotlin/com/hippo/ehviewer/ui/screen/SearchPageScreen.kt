@@ -64,6 +64,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -87,10 +88,10 @@ import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmListScreenDestination
+import com.hippo.ehviewer.ui.destinations.SearchPageScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
 import com.hippo.ehviewer.ui.screen.research.SearchFilterOptions
-import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -444,23 +445,31 @@ fun AnimatedVisibilityScope.SearchPageScreen(
                         }
                     }
                 } else {
-                    // 普通搜索页退出返回栈：从结果/详情返回时直接回主页或列表页，不再落回旧的选源页；
+                    // 普通搜索页退出返回栈：一次导航事务把搜索页从栈里移除并进入目标页，
+                    // 不在写库协程里先 pop 再 navigate（两步之间会闪旧页，也可能被返回键打断）；
                     // 下次点搜索栏时由 SearchPageMemory 回填这份搜索状态。
-                    navigator.popBackStack()
                     when (route) {
                         is SearchSubmitRoute.JmDetail -> navigator.navigate(
                             JmDetailScreenDestination(JmDetailArgs(route.albumId)),
-                        )
-                        is SearchSubmitRoute.AllSources -> navigator.openUnifiedSearch(
-                            Sites.keyOf(Settings.contentSource.value),
-                            route.query,
-                        )
+                        ) {
+                            popUpTo(SearchPageScreenDestination) { inclusive = true }
+                        }
+                        is SearchSubmitRoute.AllSources -> navigator.navigate(
+                            SourceResearchScreenDestination(
+                                source = Sites.keyOf(Settings.contentSource.value),
+                                query = route.query,
+                            ),
+                        ) {
+                            popUpTo(SearchPageScreenDestination) { inclusive = true }
+                        }
                         is SearchSubmitRoute.JmList -> {
                             // 禁漫不在 ResearchSource 枚举里（那个枚举在 core，动它会牵 iOS），
                             // 单源关键词搜索直接进它自己的列表页，查询词和排序都带过去。
                             navigator.navigate(
                                 JmListScreenDestination(query = route.query, order = route.order),
-                            )
+                            ) {
+                                popUpTo(SearchPageScreenDestination) { inclusive = true }
+                            }
                         }
                         is SearchSubmitRoute.SingleSource -> {
                             navigator.navigate(
@@ -476,7 +485,9 @@ fun AnimatedVisibilityScope.SearchPageScreen(
                                     pagesTo = effective.pagesTo.toIntOrNull() ?: 0,
                                     includeDeleted = effective.includeDeleted,
                                 ),
-                            )
+                            ) {
+                                popUpTo(SearchPageScreenDestination) { inclusive = true }
+                            }
                         }
                     }
                 }
@@ -763,6 +774,8 @@ private fun SearchField(
     onBack: () -> Unit,
     focusRequester: FocusRequester,
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -798,7 +811,8 @@ private fun SearchField(
             IconButton(
                 onClick = {
                     onQueryChange(TextFieldValue(""))
-                    focusRequester.requestFocus()
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
                 },
                 modifier = Modifier.size(48.dp),
             ) {

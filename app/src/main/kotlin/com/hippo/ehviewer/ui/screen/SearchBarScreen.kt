@@ -80,6 +80,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -171,6 +173,8 @@ fun SearchBarScreen(
     val mSearchDatabase = searchDatabase.searchDao()
     val scope = rememberCoroutineScope { Dispatchers.IO }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val animateItems by Settings.animateItems.collectAsState()
 
     class TagSuggestion(
@@ -515,7 +519,11 @@ fun SearchBarScreen(
                                     expandedTrailing()
                                     AnimatedContent(targetState = searchFieldState.text.isNotEmpty()) { hasText ->
                                         if (hasText) {
-                                            IconButton(onClick = { searchFieldState.clearText() }) {
+                                            IconButton(onClick = {
+                                                searchFieldState.clearText()
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                            }) {
                                                 Icon(Icons.Default.Close, contentDescription = null)
                                             }
                                         } else {
