@@ -18,11 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -60,7 +56,6 @@ import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
-import com.hippo.ehviewer.ui.destinations.HitomiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
@@ -71,13 +66,13 @@ import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
 import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
 import com.hippo.ehviewer.ui.screen.detail.DetailLinks
-import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
-import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTagGroupLabel
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.DetailTopBarMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.detailDownloadUi
+import com.hippo.ehviewer.ui.screen.detail.detailTagSearchQuery
 import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.readerEntryPage
@@ -159,12 +154,11 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
                 onBack = { navigator.popBackStack() },
                 actions = {
                     if (detail != null) {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.more),
-                            )
-                        }
+                        DetailTopBarMoreMenu(
+                            expanded = menuExpanded,
+                            onExpandedChange = { menuExpanded = it },
+                            items = menuItems,
+                        )
                     }
                 },
             )
@@ -193,9 +187,6 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
                         readLabel = readLabel,
                         downloadUi = detailDownloadUi(downloadState, archiving),
                         favorited = favorited,
-                        menuExpanded = menuExpanded,
-                        menuItems = menuItems,
-                        onDismissMenu = { menuExpanded = false },
                         onTitleLongClick = { menuExpanded = true },
                         onOpenGallery = { id -> navigator.navigate(HitomiDetailScreenDestination(HitomiDetailArgs(id))) },
                         onTag = { tag -> navigateTag(navigator, tag) },
@@ -240,13 +231,13 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
 }
 
 private fun navigateTag(navigator: DestinationsNavigator, tag: SourceTag) {
+    val search = detailTagSearchQuery(SiteKey.HITOMI, tag.namespace, tag.name)
+    if (search.query.isBlank()) return
     navigator.navigate(
-        HitomiListScreenDestination(
-            HitomiListArgs(
-                mode = HITOMI_MODE_TAGS,
-                tagNamespace = tag.namespace,
-                tagName = tag.name,
-            ),
+        SourceResearchScreenDestination(
+            source = SiteKey.HITOMI,
+            query = search.query,
+            displayQuery = search.displayQuery,
         ),
     )
 }
@@ -260,9 +251,6 @@ private fun HitomiDetailContent(
     readLabel: String,
     downloadUi: DetailDownloadUi,
     favorited: Boolean,
-    menuExpanded: Boolean,
-    menuItems: List<DetailMenuItem>,
-    onDismissMenu: () -> Unit,
     onTitleLongClick: () -> Unit,
     onOpenGallery: (String) -> Unit,
     onTag: (SourceTag) -> Unit,
@@ -318,13 +306,6 @@ private fun HitomiDetailContent(
                 copyId = gallery.id,
                 onCopyId = onCopyId,
                 infoLine = published,
-                titleMenu = {
-                    DetailMoreMenu(
-                        expanded = menuExpanded,
-                        onDismiss = onDismissMenu,
-                        items = menuItems,
-                    )
-                },
             )
         }
 
@@ -362,14 +343,14 @@ private fun HitomiDetailContent(
             grouped.forEach { (namespace, tags) ->
                 item(key = "tags-$namespace") {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        DetailTagGroupLabel(text = namespace)
+                        DetailTagGroupLabel(
+                            text = namespace,
+                            modifier = Modifier.padding(4.dp),
+                        )
                         FlowRow(
                             modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             tags.forEach { tag ->
                                 DetailTagChip(

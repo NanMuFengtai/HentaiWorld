@@ -1,7 +1,12 @@
 package com.hippo.ehviewer.ui.screen.detail
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -129,5 +134,30 @@ fun DetailMoreMenu(
                 },
             )
         }
+    }
+}
+
+/**
+ * 顶栏右上角 ⋮ 按钮 + 同一份详情菜单：菜单挂在按钮所在的 Box 上，
+ * 从按钮下方展开；标题长按打开的也是这份菜单，锚点同样落在顶栏按钮处。
+ */
+@Composable
+fun DetailTopBarMoreMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    items: List<DetailMenuItem>,
+) {
+    Box {
+        IconButton(onClick = { onExpandedChange(true) }) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = stringResource(R.string.more),
+            )
+        }
+        DetailMoreMenu(
+            expanded = expanded,
+            onDismiss = { onExpandedChange(false) },
+            items = items,
+        )
     }
 }

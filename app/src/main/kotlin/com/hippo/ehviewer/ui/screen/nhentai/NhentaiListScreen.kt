@@ -99,7 +99,7 @@ import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.main.CardReadProgressBar
 import com.hippo.ehviewer.ui.main.CardStatusBadges
 import com.hippo.ehviewer.ui.main.NavigationIcon
-import com.hippo.ehviewer.ui.main.SourceTabStrip
+import com.hippo.ehviewer.ui.main.hostedSourceTabStrip
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.hippo.ehviewer.ui.tools.rememberPullRefresh
@@ -229,7 +229,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
         onRefresh = pullRefresh::refresh,
         isRefreshing = pullRefresh.isRefreshing,
         collapseResetKey = headerReset.token,
-        topStrip = { SourceTabStrip() },
+        topStrip = hostedSourceTabStrip(),
         // 折叠态一个按钮都不留（用户 12-12 的要求）；刷新和日期筛选放进展开态。
         trailingIcon = {},
         expandedTrailing = {

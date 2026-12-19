@@ -67,10 +67,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -175,6 +178,7 @@ fun SearchBarScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val inputFocusRequester = remember { FocusRequester() }
     val animateItems by Settings.animateItems.collectAsState()
 
     class TagSuggestion(
@@ -326,6 +330,13 @@ fun SearchBarScreen(
     LaunchedEffect(expanded) {
         if (expanded) resetHeader()
     }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            // 从折叠胶囊展开后主动把焦点交给 M3 SearchBar 的输入框，键盘才能立刻输入。
+            withFrameNanos { }
+            runCatching { inputFocusRequester.requestFocus() }
+        }
+    }
     LaunchedEffect(collapseResetKey) { resetHeader() }
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) resetHeader()
@@ -429,8 +440,9 @@ fun SearchBarScreen(
                 }
             }
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-        if (onOpenSearchPage != null && !expanded) {
-            // 折叠态只是一个入口按钮：点它进独立搜索页（目标/排序/历史都在那一页）
+        if (!expanded) {
+            // 折叠态统一成一个入口胶囊（和首页一致）：标题完整显示，不再受 M3 折叠最小高度挤压。
+            // 配了独立搜索页就跳过去；否则就地展开下面的 M3 SearchBar 并聚焦输入。
             Row(
                 modifier = pillModifier
                     // 状态栏 inset 必须在 .height 之前：写在 height 之后会被当成节点内部的 padding，
@@ -441,39 +453,49 @@ fun SearchBarScreen(
                     .height(SearchBarFieldHeight)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable { onOpenSearchPage() }
-                    .padding(horizontal = 20.dp),
+                    .clickable {
+                        val open = onOpenSearchPage
+                        if (open != null) open() else onExpandedChange(true)
+                    }
+                    .padding(
+                        start = if (collapsedLeadingIcon != null) 4.dp else 20.dp,
+                        end = 8.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (collapsedLeadingIcon != null) {
+                    // 多选态等折叠入口：放进胶囊左侧，仍可独立点击（例如退出多选）。
+                    collapsedLeadingIcon.invoke()
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    // 有页面标题（禁漫列表的「禁漫 · 查询词」）就显示标题；首页明确传 null，
-                    // 落到共用占位「搜索 / 链接 / ID」，不再把品牌名塞进搜索条。
-                    text = title?.takeIf { it.isNotBlank() } ?: searchFieldHint,
+                    // 已生效搜索词优先（History/Downloads 等页收起后仍看得到过滤条件），
+                    // 其次页面标题（标签/查询词），最后落到共用占位「搜索 / 链接 / ID」。
+                    text = collapsedSearchLabel(
+                        searchText = searchFieldState.text.toString(),
+                        title = title,
+                        hint = searchFieldHint,
+                    ),
+                    modifier = Modifier.weight(1f),
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                trailingIcon()
             }
         } else {
             SearchBar(
-                modifier = Modifier.align(Alignment.TopCenter).thenIf(!expanded) {
-                    graphicsLayer {
-                        val collapse = searchCollapseState.value.coerceIn(0f, 1f)
-                        alpha = 1f - collapse
-                        translationY = -collapse * searchSlotPx
-                    }
-                }
+                modifier = Modifier.align(Alignment.TopCenter)
                     // 与上面的 onOpenSearchPage 分支同理：状态栏 inset 必须在 height 之前，
                     // 否则浮层贴着屏幕顶端、搜索框被状态栏压住。M3 SearchBar 自带 inset 关掉，统一由这里处理。
                     .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                    .thenIf(!expanded) { height(SearchBarFieldHeight) }
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 inputField = {
@@ -485,7 +507,10 @@ fun SearchBarScreen(
                         },
                         expanded = expanded,
                         onExpandedChange = onExpandedChange,
-                        modifier = Modifier.widthIn(max = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(M3SearchBarMaxWidth)).fillMaxWidth(),
+                        modifier = Modifier
+                            .widthIn(max = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(M3SearchBarMaxWidth))
+                            .fillMaxWidth()
+                            .focusRequester(inputFocusRequester),
                         placeholder = {
                             val contentActive by activeState.state
                             val text = title.takeUnless { expanded || contentActive } ?: searchFieldHint
@@ -594,6 +619,9 @@ fun wrapTagKeyword(keyword: String, translate: Boolean = false): String = run {
         "$keyword$"
     }
 }
+
+/** 折叠态搜索胶囊的文案优先级：已生效输入 > 页面标题 > 共用占位。 */
+internal fun collapsedSearchLabel(searchText: String, title: String?, hint: String): String = searchText.takeIf { it.isNotBlank() } ?: title?.takeIf { it.isNotBlank() } ?: hint
 
 private val TagTerminators = charArrayOf('"', '$')
 private val WhitespaceRegex = Regex("\\s+")

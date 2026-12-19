@@ -21,11 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShapeDefaults
@@ -71,7 +67,6 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
 import com.hippo.ehviewer.ui.destinations.NhentaiAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
-import com.hippo.ehviewer.ui.destinations.NhentaiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
@@ -82,13 +77,13 @@ import com.hippo.ehviewer.ui.screen.detail.DetailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
 import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
 import com.hippo.ehviewer.ui.screen.detail.DetailLinks
-import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
-import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.DetailPlainTag
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTagGroupLabel
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.DetailTopBarMoreMenu
+import com.hippo.ehviewer.ui.screen.detail.detailTagSearchQuery
 import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.screen.related.NhentaiRelatedRow
 import com.hippo.ehviewer.ui.tools.readerEntryPage
@@ -186,12 +181,11 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                 onBack = { navigator.popBackStack() },
                 actions = {
                     if (detail != null) {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.more),
-                            )
-                        }
+                        DetailTopBarMoreMenu(
+                            expanded = menuExpanded,
+                            onExpandedChange = { menuExpanded = it },
+                            items = menuItems,
+                        )
                     }
                 },
             )
@@ -224,9 +218,6 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                             lastPage = lastPage,
                             resumePage = resumePage,
                             readLabel = readLabel,
-                            menuExpanded = menuExpanded,
-                            menuItems = menuItems,
-                            onDismissMenu = { menuExpanded = false },
                             onTitleLongClick = { menuExpanded = true },
                             onToggleFavorite = {
                                 if (!NhentaiSession.isSignedIn) {
@@ -256,15 +247,16 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                                 navigator.navigate(NhentaiDetailScreenDestination(NhentaiDetailArgs(item.id)))
                             },
                             onTagClick = { tag ->
-                                navigator.navigate(
-                                    NhentaiListScreenDestination(
-                                        NhentaiListArgs(
-                                            mode = NhentaiApi.MODE_TAGGED,
-                                            tagId = tag.id,
-                                            tagName = tag.name,
+                                val search = detailTagSearchQuery(SiteKey.NHENTAI, tag.type, tag.name)
+                                if (search.query.isNotBlank()) {
+                                    navigator.navigate(
+                                        SourceResearchScreenDestination(
+                                            source = SiteKey.NHENTAI,
+                                            query = search.query,
+                                            displayQuery = search.displayQuery,
                                         ),
-                                    ),
-                                )
+                                    )
+                                }
                             },
                             onCopyId = { copyText(current.id.toString(), copiedIdMessage) },
                             onCopyTag = { name -> copyText(name, copiedTagMessage) },
@@ -303,9 +295,6 @@ private fun NhentaiDetailGrid(
     lastPage: Int,
     resumePage: Int?,
     readLabel: String,
-    menuExpanded: Boolean,
-    menuItems: List<DetailMenuItem>,
-    onDismissMenu: () -> Unit,
     onTitleLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDownload: () -> Unit,
@@ -327,9 +316,6 @@ private fun NhentaiDetailGrid(
             NhentaiInfoHeader(
                 detail = detail,
                 cover = cover,
-                menuExpanded = menuExpanded,
-                menuItems = menuItems,
-                onDismissMenu = onDismissMenu,
                 onTitleLongClick = onTitleLongClick,
                 onTagClick = onTagClick,
                 onCopyId = onCopyId,
@@ -382,9 +368,6 @@ context(_: SharedTransitionScope, _: TransitionsVisibilityScope, _: SETNodeGener
 private fun NhentaiInfoHeader(
     detail: NhentaiApi.Detail,
     cover: Path?,
-    menuExpanded: Boolean,
-    menuItems: List<DetailMenuItem>,
-    onDismissMenu: () -> Unit,
     onTitleLongClick: () -> Unit,
     onTagClick: (NhentaiApi.Tag) -> Unit,
     onCopyId: () -> Unit,
@@ -443,13 +426,6 @@ private fun NhentaiInfoHeader(
         copyId = detail.id.toString(),
         onCopyId = onCopyId,
         infoLine = infoLine,
-        titleMenu = {
-            DetailMoreMenu(
-                expanded = menuExpanded,
-                onDismiss = onDismissMenu,
-                items = menuItems,
-            )
-        },
     )
 }
 
@@ -477,11 +453,7 @@ private fun TagGroups(
                     text = stringResource(labelOf(type)),
                     modifier = Modifier.padding(4.dp),
                 )
-                FlowRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                FlowRow(modifier = Modifier.weight(1f)) {
                     list.forEach { tag ->
                         if (tag.id > 0) {
                             DetailTagChip(

@@ -16,11 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,13 +55,13 @@ import com.hippo.ehviewer.ui.screen.detail.DetailAuthorRow
 import com.hippo.ehviewer.ui.screen.detail.DetailDownloadUi
 import com.hippo.ehviewer.ui.screen.detail.DetailInfoHeader
 import com.hippo.ehviewer.ui.screen.detail.DetailLinks
-import com.hippo.ehviewer.ui.screen.detail.DetailMenuItem
-import com.hippo.ehviewer.ui.screen.detail.DetailMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.DetailStyle
 import com.hippo.ehviewer.ui.screen.detail.DetailTagChip
 import com.hippo.ehviewer.ui.screen.detail.DetailTopBar
+import com.hippo.ehviewer.ui.screen.detail.DetailTopBarMoreMenu
 import com.hippo.ehviewer.ui.screen.detail.detailContentPadding
 import com.hippo.ehviewer.ui.screen.detail.detailDownloadUi
+import com.hippo.ehviewer.ui.screen.detail.detailTagSearchQuery
 import com.hippo.ehviewer.ui.screen.detail.rememberStandardDetailMenuItems
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.readerEntryPage
@@ -139,12 +135,11 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
                 onBack = { navigator.popBackStack() },
                 actions = {
                     if (detail != null) {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.more),
-                            )
-                        }
+                        DetailTopBarMoreMenu(
+                            expanded = menuExpanded,
+                            onExpandedChange = { menuExpanded = it },
+                            items = menuItems,
+                        )
                     }
                 },
             )
@@ -172,9 +167,6 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
                         readLabel = readLabel,
                         downloadUi = detailDownloadUi(downloadState, archiving),
                         favorited = favorited,
-                        menuExpanded = menuExpanded,
-                        menuItems = menuItems,
-                        onDismissMenu = { menuExpanded = false },
                         onTitleLongClick = { menuExpanded = true },
                         onRead = { page ->
                             navigator.navigate(ReaderScreenDestination(ReaderScreenArgs.Htmanga(args.id, page)))
@@ -205,9 +197,16 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
                         onCopyId = { copyText(detail.gallery.id, copiedIdMessage) },
                         onCopyTag = { name -> copyText(name, copiedTagMessage) },
                         onTagClick = { name ->
-                            navigator.navigate(
-                                SourceResearchScreenDestination(source = SiteKey.HTMANGA, query = name, only = true),
-                            )
+                            val search = detailTagSearchQuery(SiteKey.HTMANGA, null, name)
+                            if (search.query.isNotBlank()) {
+                                navigator.navigate(
+                                    SourceResearchScreenDestination(
+                                        source = SiteKey.HTMANGA,
+                                        query = search.query,
+                                        displayQuery = search.displayQuery,
+                                    ),
+                                )
+                            }
                         },
                     )
                 }
@@ -224,9 +223,6 @@ private fun HtmangaDetailContent(
     readLabel: String,
     downloadUi: DetailDownloadUi,
     favorited: Boolean,
-    menuExpanded: Boolean,
-    menuItems: List<DetailMenuItem>,
-    onDismissMenu: () -> Unit,
     onTitleLongClick: () -> Unit,
     onRead: (Int) -> Unit,
     onDownload: () -> Unit,
@@ -275,13 +271,6 @@ private fun HtmangaDetailContent(
             displayId = gallery.id,
             copyId = gallery.id,
             onCopyId = onCopyId,
-            titleMenu = {
-                DetailMoreMenu(
-                    expanded = menuExpanded,
-                    onDismiss = onDismissMenu,
-                    items = menuItems,
-                )
-            },
         )
 
         Spacer(Modifier.height(DetailStyle.blockGap))
@@ -297,8 +286,6 @@ private fun HtmangaDetailContent(
         if (gallery.tags.isNotEmpty()) {
             Spacer(Modifier.height(DetailStyle.blockGap))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 gallery.tags.forEach { tag ->

@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
@@ -113,7 +112,8 @@ fun DetailAuthorLink(
 
 /**
  * 可搜索的标签胶囊：点击按该标签搜索，长按弹「在当前来源搜索 / 复制标签」。
- * 外层 48dp 触控区，内层保持现有胶囊视觉（~28dp 高、labelMedium）。
+ * 视觉对齐 E 站 BaseRoundText：外 4dp 间距，内边距 h12/v4，labelLarge，圆角 64dp；
+ * 不再套 48dp 最小触控布局。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -126,26 +126,23 @@ fun DetailTagChip(
     var menuExpanded by remember { mutableStateOf(false) }
     val searchLabel = stringResource(R.string.detail_search_tag)
     val copyLabel = stringResource(R.string.detail_copy_tag)
-    Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .combinedClickable(
-                onClickLabel = "$searchLabel $text",
-                onLongClickLabel = if (onCopy != null) copyLabel else null,
-                onClick = onClick,
-                onLongClick = if (onCopy != null) ({ menuExpanded = true }) else null,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = modifier.padding(4.dp)) {
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(64.dp))
                 .background(MaterialTheme.colorScheme.tertiaryContainer)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "$searchLabel $text",
+                    onLongClickLabel = if (onCopy != null) copyLabel else null,
+                    onClick = onClick,
+                    onLongClick = if (onCopy != null) ({ menuExpanded = true }) else null,
+                )
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -185,7 +182,7 @@ fun DetailTagGroupLabel(text: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -197,7 +194,7 @@ fun DetailTagGroupLabel(text: String, modifier: Modifier = Modifier) {
 fun DetailPlainTag(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(horizontal = 4.dp, vertical = 8.dp),
     )

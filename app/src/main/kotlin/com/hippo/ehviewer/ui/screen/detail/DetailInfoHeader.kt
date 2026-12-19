@@ -33,8 +33,8 @@ import com.ehviewer.core.i18n.R
 /**
  * 六源详情页共用的信息头：封面 + 标题 + 作者/上传者 + 元信息 + 编号行 + 附加信息。
  *
- * 没数据的行直接不渲染（不占空行）。[titleMenu] 用来把 ⋮ 菜单锚在标题下方，
- * 这样长按标题和点顶栏 ⋮ 打开的是同一份菜单。
+ * 没数据的行直接不渲染（不占空行）。⋮ 菜单由各详情页放在顶栏（见 [DetailTopBarMoreMenu]），
+ * 长按标题通过 [onTitleLongClick] 打开同一份菜单。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -51,7 +51,6 @@ fun DetailInfoHeader(
     onCopyId: (() -> Unit)? = null,
     infoLine: String? = null,
     extra: (@Composable () -> Unit)? = null,
-    titleMenu: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -74,28 +73,25 @@ fun DetailInfoHeader(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = title,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (onTitleLongClick != null) {
-                                    Modifier.combinedClickable(
-                                        onClick = onHeaderClick ?: {},
-                                        onLongClick = onTitleLongClick,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    titleMenu?.invoke()
-                }
+                Text(
+                    text = title,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (onTitleLongClick != null) {
+                                Modifier.combinedClickable(
+                                    onClick = onHeaderClick ?: {},
+                                    onLongClick = onTitleLongClick,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
