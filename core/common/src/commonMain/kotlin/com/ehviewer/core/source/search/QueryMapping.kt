@@ -116,7 +116,7 @@ object QueryMapping {
         val terms = SearchTermParser.parse(trimmed)
         return when (target) {
             ResearchSource.EH -> mapToEh(terms)
-            ResearchSource.HITOMI -> MappedQuery(source = target, text = trimmed)
+            ResearchSource.HITOMI -> mapToHitomi(terms, trimmed)
             ResearchSource.NHENTAI -> mapToNhentai(terms, trimmed)
             ResearchSource.HTMANGA -> mapToHtmanga(terms, trimmed)
             ResearchSource.PICACG -> mapToPicacg(terms, trimmed)
@@ -144,6 +144,84 @@ object QueryMapping {
         val value = term.substring(colon + 1)
         // 只有多词值才需要引号；单词值原样更接近用户输入
         return if (value.contains(' ') && !value.startsWith("\"")) "$namespace:\"$value\"" else term
+    }
+
+    /** hitomi 的 `HitomiIndex.NAMESPACES`：这些命名空间可直接走它的搜索索引，其余降级关键词。 */
+    private val HITOMI_TAG_NAMESPACES = setOf(
+        "tag",
+        "artist",
+        "female",
+        "male",
+        "series",
+        "parody",
+        "character",
+        "group",
+    )
+
+    /**
+     * 把标签形式拆成 `namespace to value`；`female:` 这种没有值的残缺写法返回 null，按普通词处理。
+     */
+    private fun tagNamespace(term: String): Pair<String, String>? {
+        val colon = term.indexOf(':')
+        if (colon <= 0 || colon >= term.length - 1) return null
+        val namespace = term.substring(0, colon).trim()
+        if (namespace !in SearchTermParser.NAMESPACES) return null
+        val value = term.substring(colon + 1)
+        if (value.isBlank()) return null
+        return namespace to value
+    }
+
+    /**
+     * E-Hentai 标签值可能带引号和 `$` 精确匹配尾缀（如 `"blue archive$"`）；
+     * 降级到其它源/关键词前去掉分隔符，保留标签原文。
+     */
+    private fun cleanTagValue(value: String): String {
+        var cleaned = value.trim()
+        if (cleaned.length >= 2 && cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
+            cleaned = cleaned.substring(1, cleaned.length - 1).trim()
+        }
+        return cleaned.trimEnd('$').trim()
+    }
+
+    /**
+     * hitomi：支持命名空间的标签保留 `ns:value`（去掉 E 站的引号/`$`），
+     * 不支持的命名空间（如 cosplayer/uploader）降级为关键词并提示，不能把 `$` 原样丢过去。
+     */
+    private fun mapToHitomi(terms: SearchTerms, raw: String): MappedQuery {
+        val parts = mutableListOf<String>()
+        val degraded = mutableListOf<String>()
+        terms.positive.forEach { term ->
+            val tag = tagNamespace(term)
+            when {
+                tag != null && tag.first in HITOMI_TAG_NAMESPACES -> {
+                    val value = cleanTagValue(tag.second)
+                    if (value.isNotBlank()) parts += "${tag.first}:$value"
+                }
+                tag != null -> {
+                    val value = cleanTagValue(tag.second)
+                    if (value.isNotBlank()) {
+                        degraded += tag.first
+                        parts += value
+                    }
+                }
+                term.isNotBlank() -> parts += term
+            }
+        }
+        terms.negative.forEach { term ->
+            if (term.isNotBlank()) parts += "-$term"
+        }
+        terms.language?.let { parts += "language:$it" }
+        val text = parts.joinToString(" ")
+        if (text.isBlank()) {
+            return MappedQuery(
+                source = ResearchSource.HITOMI,
+                unsupported = UnsupportedQuery(UnsupportedCode.EMPTY_QUERY, raw, "降级后没有可搜的关键词"),
+            )
+        }
+        val notices = degraded.distinct().map { namespace ->
+            "hitomi 不支持 $namespace: 语法，已按关键词「$text」搜索"
+        }
+        return MappedQuery(source = ResearchSource.HITOMI, text = text, notices = notices)
     }
 
     /**
@@ -191,18 +269,16 @@ object QueryMapping {
         terms: SearchTerms,
         degraded: MutableList<String>,
     ): List<String> = terms.positive.mapNotNull { term ->
-        val colon = term.indexOf(':')
-        val namespace = if (colon > 0) term.substring(0, colon) else null
-        val value = if (namespace != null) term.substring(colon + 1) else term
-        when {
-            // 只拆真命名空间且值非空；`female:` 这种残缺写法按普通词原文搜
-            namespace != null && namespace in SearchTermParser.NAMESPACES && value.isNotBlank() -> {
-                degraded += namespace
-                value
+        val tag = tagNamespace(term)
+        if (tag != null) {
+            val value = cleanTagValue(tag.second)
+            if (value.isNotBlank()) {
+                degraded += tag.first
+                return@mapNotNull value
             }
-            term.isNotBlank() -> term
-            else -> null
+            return@mapNotNull null
         }
+        term.takeIf { it.isNotBlank() }
     }
 
     /**
