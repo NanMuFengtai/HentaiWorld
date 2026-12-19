@@ -102,10 +102,13 @@ data class DownloadInfo(
 ) : GalleryInfo by galleryInfo, AbstractDownloadInfo by downloadInfo {
     var archiving: Boolean = false
 
+    /** 本次任务是否真的走到了 CBZ 归档步骤并且失败；只活内存，重启后失败条目显示通用「失败」。 */
+    var archiveStepFailed: Boolean = false
+
     /** 字符串主键：picacg 的完整 id；其它源为 NULL（用 [gid] 就够了）。 */
     override val gidText: String? get() = galleryInfo.gidText
 
-    val archiveFailed get() = state == STATE_FAILED && legacy == 0
+    val archiveFailed get() = downloadArchiveFailed(state, archiveStepFailed)
 
     companion object {
         const val STATE_INVALID = -1
@@ -116,6 +119,12 @@ data class DownloadInfo(
         const val STATE_FAILED = 4
     }
 }
+
+/**
+ * 只有归档步骤明确失败、且最终状态是失败时，才显示「CBZ 归档失败」。
+ * 普通下载失败（断网、超时、页失败）不能再用 legacy == 0 推断成归档失败。
+ */
+fun downloadArchiveFailed(state: Int, archiveStepFailed: Boolean): Boolean = state == DownloadInfo.STATE_FAILED && archiveStepFailed
 
 /**
  * `DOWNLOADS` + `DOWNLOAD_DIRNAME` 的扁平行，只给 DAO 用。

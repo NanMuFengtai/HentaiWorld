@@ -282,6 +282,10 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo, private val 
     val size
         get() = pageStates.size
 
+    /** 暂停收尾时直接读当前已完成页数，避免队列里的 onPageSuccess 还没送到就被丢弃。 */
+    val finishedPages: Int
+        get() = if (downloadMode) mFinishedPages.load() else 0
+
     val error: String?
         get() = null
 
@@ -479,7 +483,16 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo, private val 
                         if (generation == downloadGeneration) mSpiderListeners.forEach { it.onArchiving() }
                     }
                 }
-                val success = allPages && (!spiderDen.archivesDownload || pageCountConfirmed && spiderDen.archive(total))
+                val archivesDownload = spiderDen.archivesDownload
+                val archiveAttempted = allPages && archivesDownload && pageCountConfirmed
+                val archiveSucceeded = !archivesDownload || (archiveAttempted && spiderDen.archive(total))
+                val archiveFailed = archiveAttempted && !archiveSucceeded
+                if (archiveFailed) {
+                    synchronized(mSpiderListeners) {
+                        if (generation == downloadGeneration) mSpiderListeners.forEach { it.onArchiveFailed() }
+                    }
+                }
+                val success = allPages && archiveSucceeded
                 notifyDownloadFinished(generation, finished, total, total, failed = !success)
             }
         }
@@ -499,6 +512,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo, private val 
         fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) {}
         fun onPageFailure(index: Int, error: String?, finished: Int, downloaded: Int, total: Int) {}
         fun onArchiving() {}
+        fun onArchiveFailed() {}
         fun onFinish(finished: Int, downloaded: Int, total: Int, failed: Boolean) {}
         fun onPageReady(index: Int) {}
     }
