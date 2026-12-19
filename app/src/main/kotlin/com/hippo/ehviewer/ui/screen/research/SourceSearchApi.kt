@@ -155,7 +155,7 @@ class SourceSearchApi internal constructor(
         page: Int = 0,
         nextUrl: String? = null,
     ): SourceSearchPage {
-        val source = researchSourceOfSiteKey(filter.target.ifEmpty { SiteKey.EH })
+        val source = researchSourceOfSiteKey(filter.target.ifEmpty { SiteKey.EH }) ?: ResearchSource.EH
         val mapping = QueryMapping.map(query, source, source)
         return fetchPage(source, mapping, page, nextUrl, filter)
     }

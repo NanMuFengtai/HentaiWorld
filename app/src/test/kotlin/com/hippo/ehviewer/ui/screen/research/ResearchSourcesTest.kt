@@ -26,13 +26,13 @@ internal class ResearchSourcesTest {
     }
 
     @Test
-    fun siteKeyRoundTripsAndFallsBack() {
+    fun siteKeyRoundTripsAndUnknownSiteIsNull() {
         for (source in ResearchSource.entries) {
             assertEquals(source, researchSourceOfSiteKey(source.siteKey))
         }
-        // 未知站点（禁漫等）沿用原来的兜底：当 E 站
-        assertEquals(ResearchSource.EH, researchSourceOfSiteKey(SiteKey.JM))
-        assertEquals(ResearchSource.EH, researchSourceOfSiteKey("unknown"))
+        // 禁漫等不在换源枚举里的站点：保留「来源未知」语义，让纯数字按关键词走
+        assertNull(researchSourceOfSiteKey(SiteKey.JM))
+        assertNull(researchSourceOfSiteKey("unknown"))
     }
 
     @Test
@@ -48,11 +48,10 @@ internal class ResearchSourcesTest {
         assertEquals("巨乳", htmanga.text)
         assertEquals(1, htmanga.notices.size)
 
-        // nhentai / 绅士漫画都没有语言过滤：判不支持，而不是拿空列表冒充「没找到」
-        assertEquals(
-            UnsupportedCode.LANGUAGE_FILTER,
-            QueryMapping.map("language:chinese", ResearchSource.NHENTAI, ResearchSource.EH).unsupported?.code,
-        )
+        // nhentai 搜索接口原生吃 language:，保留；绅士漫画没有语言过滤：判不支持
+        val nhentaiLang = QueryMapping.map("language:chinese", ResearchSource.NHENTAI, ResearchSource.EH)
+        assertEquals("language:chinese", nhentaiLang.text)
+        assertNull(nhentaiLang.unsupported)
         assertEquals(
             UnsupportedCode.LANGUAGE_FILTER,
             QueryMapping.map("language:chinese", ResearchSource.HTMANGA, ResearchSource.EH).unsupported?.code,
@@ -72,5 +71,11 @@ internal class ResearchSourcesTest {
         val byId = QueryMapping.map("1234567", ResearchSource.HITOMI, ResearchSource.EH)
         assertNull(byId.galleryId)
         assertNotNull(byId.unsupported)
+
+        // 来源未知（禁漫路线回落）：纯数字不被当画廊编号，五个源都按关键词搜
+        val fromJm = QueryMapping.map("1234567", ResearchSource.HITOMI, origin = null)
+        assertEquals("1234567", fromJm.text)
+        assertNull(fromJm.galleryId)
+        assertNull(fromJm.unsupported)
     }
 }

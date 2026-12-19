@@ -158,7 +158,7 @@ class SourceListState(val source: ResearchSource) {
  * 不写 `Settings.contentSource`，退出本页回原站。
  */
 class SourceResearchViewModel(
-    val origin: ResearchSource,
+    val origin: ResearchSource?,
     val query: String,
     /** 搜索页选了单源：只搜这一家，不铺开「全部源」。 */
     private val onlyOrigin: Boolean = false,
@@ -168,7 +168,7 @@ class SourceResearchViewModel(
     private val startJmOnly: Boolean = false,
 ) : ViewModel() {
 
-    var current by mutableStateOf(origin)
+    var current by mutableStateOf(origin ?: ResearchSource.EH)
         private set
 
     private val states = ResearchSource.entries.associateWith { SourceListState(it) }

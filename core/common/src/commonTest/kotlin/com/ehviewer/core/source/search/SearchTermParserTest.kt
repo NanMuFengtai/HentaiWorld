@@ -53,6 +53,18 @@ class SearchTermParserTest {
     }
 
     @Test
+    fun parsesNhentaiCategoryNamespace() {
+        assertEquals(
+            SearchTerms(positive = listOf("category:doujinshi")),
+            SearchTermParser.parse("category:doujinshi"),
+        )
+        assertEquals(
+            SearchTerms(positive = listOf("category:game cg")),
+            SearchTermParser.parse("category:game cg"),
+        )
+    }
+
+    @Test
     fun extractsLanguage() {
         assertEquals(
             SearchTerms(language = "chinese"),

@@ -32,13 +32,13 @@ enum class ResearchSource(val sourceId: SourceId, val label: String, val display
 
 /** 映射不了的原因。UI 按这个给文案，不靠字符串匹配。 */
 enum class UnsupportedCode {
-    /** 目标源没有语言过滤（nhentai / 绅士漫画）。 */
+    /** 目标源没有语言过滤（绅士漫画 / 哔咔）。 */
     LANGUAGE_FILTER,
 
     /** 目标源不支持 `-排除`。 */
     NEGATIVE_TERM,
 
-    /** 纯数字编号只在它所属的源有效。 */
+    /** 纯数字编号只在来源源已知（属于这套换源枚举）时按编号处理。 */
     GALLERY_ID,
 
     /** 映射之后什么都不剩。 */
@@ -74,13 +74,16 @@ data class MappedQuery(
  *
  * 各源的语法能力差别很大：
  * - E/H 原生吃 `female:` / `artist:` / `language:` 和 `-排除`，原文直传；
- * - nhentai 只有关键词，`ns:value` 降级成 `value` 并明示，`language:` 与 `-排除` 直接判不支持；
- * - 绅士漫画同 nhentai（关键词搜索），但文案说「语法」而不是「过滤」；
- * - 哔咔（picacg）同 nhentai 的分支：没有语言索引、不吃负词，命名空间降级成裸词；
- * - 纯数字编号（5～10 位）只在它所属的源有效，换源时提示而不是拿别的站的 id 去搜。
+ * - nhentai 搜索接口原生吃 `tag:` / `artist:` / `parody:` / `character:` / `group:` /
+ *   `category:` / `language:`：保留命名空间并清洗值（不加引号，查询语法自己识别整段值）；
+ *   其它命名空间降级成裸词并明示，`-排除`直接判不支持；
+ * - 绅士漫画同 nhentai 的关键词分支，但文案说「语法」而不是「过滤」；
+ * - 哔咔（picacg）同样只吃关键词：没有语言索引、不吃负词，命名空间降级成裸词；
+ * - 纯数字编号（5～10 位）只在来源属于本映射、且换到别的源时按编号提示；来源未知
+ *   （origin=null，例如禁漫）时按普通关键词搜索，不把标签/标题里的数字误判成画廊编号。
  *
  * 不支持的判断先于任何网络请求，所以「不支持」永远不会表现成「没找到」。
- * [origin] 传 null 表示来源站不在这套映射里（比如禁漫），只影响编号那条文案。
+ * [origin] 传 null 表示来源站不在这套映射里（比如禁漫），此时不做画廊编号语义。
  */
 object QueryMapping {
 
@@ -93,24 +96,21 @@ object QueryMapping {
             )
         }
 
-        SearchTermParser.looksLikeGalleryId(trimmed)?.let { id ->
-            if (target == origin) {
-                // 回到本源的编号：还是按 id 直达详情，交回原来的入口处理
-                return MappedQuery(source = target, text = trimmed, galleryId = id, notices = emptyList())
+        if (origin != null) {
+            SearchTermParser.looksLikeGalleryId(trimmed)?.let { id ->
+                if (target == origin) {
+                    // 回到本源的编号：还是按 id 直达详情，交回原来的入口处理
+                    return MappedQuery(source = target, text = trimmed, galleryId = id, notices = emptyList())
+                }
+                return MappedQuery(
+                    source = target,
+                    unsupported = UnsupportedQuery(
+                        UnsupportedCode.GALLERY_ID,
+                        trimmed,
+                        "编号 $id 只在${origin.displayName}有效，换源不能拿它当搜索词",
+                    ),
+                )
             }
-            val owner = origin?.displayName
-            return MappedQuery(
-                source = target,
-                unsupported = UnsupportedQuery(
-                    UnsupportedCode.GALLERY_ID,
-                    trimmed,
-                    if (owner != null) {
-                        "编号 $id 只在${owner}有效，换源不能拿它当搜索词"
-                    } else {
-                        "编号 $id 只在原站点有效，换源不能拿它当搜索词"
-                    },
-                ),
-            )
         }
 
         val terms = SearchTermParser.parse(trimmed)
@@ -325,17 +325,24 @@ object QueryMapping {
         return MappedQuery(source = ResearchSource.PICACG, text = text, notices = notices)
     }
 
+    /** nhentai v2 搜索接口原生识别的命名空间（详情页 `tag.type` 口径）；其它命名空间只能降级关键词。 */
+    private val NHENTAI_TAG_NAMESPACES = setOf(
+        "tag",
+        "artist",
+        "parody",
+        "character",
+        "group",
+        "category",
+    )
+
+    /**
+     * nhentai：它自己的详情标签（`tag:` / `artist:` / `parody:` / `character:` / `group:` /
+     * `category:`）保留命名空间并清洗值，`language:` 也由搜索接口支持；
+     * 多词值不在 `ns:` 后加引号（实测 `character:hakurei reimu` 有结果，
+     * `character:"hakurei reimu"` 为 0），其它站的命名空间（如 E/H 的 `female:` / `male:`）
+     * 仍降级成裸词并提示，`-排除`不支持。
+     */
     private fun mapToNhentai(terms: SearchTerms, raw: String): MappedQuery {
-        terms.language?.let {
-            return MappedQuery(
-                source = ResearchSource.NHENTAI,
-                unsupported = UnsupportedQuery(
-                    UnsupportedCode.LANGUAGE_FILTER,
-                    it,
-                    "nhentai 不支持 language: 过滤（没有语言索引），换 E 或 H 试试",
-                ),
-            )
-        }
         if (terms.negative.isNotEmpty()) {
             return MappedQuery(
                 source = ResearchSource.NHENTAI,
@@ -347,17 +354,38 @@ object QueryMapping {
             )
         }
 
+        val parts = mutableListOf<String>()
         val degraded = mutableListOf<String>()
-        val words = degradeNamespaces(terms, degraded)
+        terms.positive.forEach { term ->
+            val tag = tagNamespace(term)
+            when {
+                tag != null && tag.first in NHENTAI_TAG_NAMESPACES -> {
+                    val value = cleanTagValue(tag.second)
+                    if (value.isNotBlank()) parts += "${tag.first}:$value"
+                }
+                tag != null -> {
+                    val value = cleanTagValue(tag.second)
+                    if (value.isNotBlank()) {
+                        degraded += tag.first
+                        parts += value
+                    }
+                }
+                term.isNotBlank() -> parts += term
+            }
+        }
+        terms.language?.let { rawLanguage ->
+            val language = cleanTagValue(rawLanguage)
+            if (language.isNotBlank()) parts += "language:$language"
+        }
 
-        if (words.isEmpty()) {
+        if (parts.isEmpty()) {
             return MappedQuery(
                 source = ResearchSource.NHENTAI,
                 unsupported = UnsupportedQuery(UnsupportedCode.EMPTY_QUERY, raw, "降级后没有可搜的关键词"),
             )
         }
 
-        val text = words.joinToString(" ")
+        val text = parts.joinToString(" ")
         val notices = degraded.distinct().map { namespace ->
             "nhentai 不支持 $namespace: 过滤，已按关键词「$text」搜索"
         }

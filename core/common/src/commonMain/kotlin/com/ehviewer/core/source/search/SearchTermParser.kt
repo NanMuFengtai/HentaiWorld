@@ -40,6 +40,7 @@ object SearchTermParser {
         "parody",
         "character",
         "group",
+        "category",
         "language",
         "uploader",
         "reclass",
