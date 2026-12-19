@@ -239,6 +239,8 @@ object DownloadManager : CoroutineScope {
                 val info = mWaitList.removeFirst()
                 mCurrentTask = info
                 if (info.archiveFile?.name?.endsWith(".zip") == true) {
+                    info.archiveStepFailed = false
+                    info.archiving = false
                     finishCurrent(info.pages, info.pages, info.pages, failed = false)
                     continue
                 }
@@ -250,6 +252,7 @@ object DownloadManager : CoroutineScope {
                     finished = 0
                     downloaded = 0
                     archiving = false
+                    archiveStepFailed = false
                     legacy = -1
                 }
                 val callback = TaskListener()
@@ -669,6 +672,11 @@ object DownloadManager : CoroutineScope {
     private suspend fun stopCurrentDownloadInternal(): DownloadInfo? {
         val info = mCurrentTask
         val spider = mCurrentSpider
+        val runner = mCurrentRunner
+        val observedFinished = maxOf(
+            runner?.finishedPages ?: 0,
+            spider?.finishedPages ?: 0,
+        )
         // Release spider
         if (spider != null) {
             spiderListener?.let(spider::removeOnSpiderListener)
@@ -688,6 +696,7 @@ object DownloadManager : CoroutineScope {
         }
 
         // Update state
+        info.finished = pausedFinishedPages(info.finished, observedFinished)
         info.state = DownloadInfo.STATE_NONE
         info.archiving = false
         // Update in DB
@@ -854,6 +863,10 @@ object DownloadManager : CoroutineScope {
     }
 
     private class TaskListener : OnSpiderListener {
+        /** 归档回调与 onFinish 同属一个任务；同步记下来，不依赖命令队列的到达顺序。 */
+        @Volatile
+        private var archiveFailed = false
+
         private fun active(event: suspend () -> Unit) = commands.post {
             if (spiderListener === this) event()
         }
@@ -907,6 +920,7 @@ object DownloadManager : CoroutineScope {
         }
 
         override fun onFinish(finished: Int, downloaded: Int, total: Int, failed: Boolean) = active {
+            mCurrentTask?.let { it.archiveStepFailed = archiveFailed }
             finishCurrent(finished, downloaded, total, failed)
             ensureDownload()
         }
@@ -917,6 +931,10 @@ object DownloadManager : CoroutineScope {
                 mDownloadListener?.onDownload(info)
                 mutableNotifyFlow.emit(info)
             }
+        }
+
+        override fun onArchiveFailed() {
+            archiveFailed = true
         }
     }
 
@@ -950,6 +968,7 @@ object DownloadManager : CoroutineScope {
             }
             info.legacy = total - finished
             info.state = if (failed) DownloadInfo.STATE_FAILED else DownloadInfo.STATE_FINISH
+            info.archiveStepFailed = info.archiveStepFailed && failed
             saveStates(listOf(info))
             mDownloadListener?.onFinish(info)
             mutableNotifyFlow.emit(info)

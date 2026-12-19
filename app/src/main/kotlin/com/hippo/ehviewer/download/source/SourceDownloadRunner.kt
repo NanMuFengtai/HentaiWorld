@@ -66,6 +66,11 @@ class SourceDownloadRunner(
 ) {
     private var job: Job? = null
 
+    /** 给 DownloadManager 暂停收尾用的当前进度；不依赖 onPageSuccess 的异步队列。 */
+    @Volatile
+    var finishedPages: Int = 0
+        private set
+
     /** 站点自己的作品 id：picacg 的完整 id 在 GID_TEXT 里，其它源就是数字 gid。 */
     private val galleryId: String get() = info.gidText ?: info.gid.toString()
 
@@ -128,6 +133,7 @@ class SourceDownloadRunner(
         // 进度按「整本」算：计划里可能只剩没下完的那几话，已完成的话由 bookDonePages 补上。
         var existing = scanExisting(root, plan)
         var finished = resumeProgress(plan.planPages, plan.bookDonePages, plan.totalPages, existing.keys).finished
+        finishedPages = finished
         var shown = plan.bookDonePages
         existing.entries.sortedBy { it.key }.forEach { (index, size) ->
             shown++
@@ -151,6 +157,7 @@ class SourceDownloadRunner(
                 val displayIndex = plan.bookDonePages + planIndex
                 val onPageDone: (Long) -> Unit = { size ->
                     finished++
+                    finishedPages = finished
                     downloaded += size
                     listener.onPageSuccess(displayIndex, finished, downloaded.toInt(), total)
                 }
@@ -208,16 +215,22 @@ class SourceDownloadRunner(
                 writeManifests(root, plan)
                 existing = scanExisting(root, plan)
                 finished = resumeProgress(plan.planPages, plan.bookDonePages, plan.totalPages, existing.keys).finished
+                finishedPages = finished
             }
         }
 
         val allDone = pendingPages(plan.planPages, scanExisting(root, plan).keys).isEmpty()
         // 全下完：清单里补上每页字节数（下载前那一次写的时候文件还不全）
         if (allDone) writeManifests(root, plan)
+        var archiveFailed = false
         if (allDone && Settings.saveAsCbz.value) {
             listener.onArchiving()
-            if (!archive(root, dirname, plan)) failed = true
+            if (!archive(root, dirname, plan)) {
+                failed = true
+                archiveFailed = true
+            }
         }
+        if (archiveFailed) listener.onArchiveFailed()
         listener.onFinish(finished.coerceAtMost(total), downloaded.toInt(), total, failed || !allDone)
     }
 
