@@ -232,8 +232,8 @@
     <string name="stat_download_done_text_succeeded">有 %d 項已成功下載</string>
     <string name="stat_download_done_text_failed">有 %d 項下載失敗</string>
     <string name="stat_download_done_text_mix">%1$d 項成功下載，%2$d 項下載失敗</string>
-    <string name="stat_download_done_line_succeeded"> %s 下載成功</string>
-    <string name="stat_download_done_line_failed"> %s 下載失敗</string>
+    <string name="stat_download_done_line_succeeded">下載成功：%s</string>
+    <string name="stat_download_done_line_failed">下載失敗：%s</string>
     <string name="download_remove_dialog_title">移除下載佇列</string>
     <string name="download_remove_dialog_message">將 %s 從下載佇列中移除嗎？</string>
     <string name="download_remove_dialog_message_2">從下載佇列中移除 %d 項任務嗎？</string>
@@ -318,7 +318,7 @@
     <string name="settings_eh_show_reading_progress_summary">在圖庫列表中顯示閱讀進度</string>
     <string name="settings_eh_show_gallery_comments">顯示圖庫評論</string>
     <string name="settings_eh_show_gallery_comments_summary">在圖庫詳情頁中顯示評論</string>
-    <string name="settings_eh_show_gallery_comment_threshold">評論分數閥值</string>
+    <string name="settings_eh_show_gallery_comment_threshold">評論分數閾值</string>
     <string name="settings_eh_show_gallery_comment_threshold_summary">隱藏小於或等於設定分數的評論（-101 為停用）</string>
     <string name="settings_eh_show_tag_translations">顯示標籤翻譯</string>
     <string name="settings_eh_show_tag_translations_summary">顯示翻譯後的標籤而非原始文字（需花費時間來下載資料檔案）</string>
@@ -477,10 +477,10 @@
     <string name="added_time_asc">加入時間 (遞增)</string>
     <string name="uploaded_time_desc">上傳時間 (遞減)</string>
     <string name="uploaded_time_asc">上傳時間 (遞增)</string>
-    <string name="title_asc">標題 (遞減)</string>
-    <string name="title_desc">標題 (遞增)</string>
-    <string name="page_count_asc">頁數 (遞減)</string>
-    <string name="page_count_desc">頁數 (遞增)</string>
+    <string name="title_asc">標題（升序）</string>
+    <string name="title_desc">標題（降序）</string>
+    <string name="page_count_asc">頁數（升序）</string>
+    <string name="page_count_desc">頁數（降序）</string>
     <string name="group_by_download_label">按下載標籤分組</string>
     <string name="download_filter">過濾</string>
     <string name="download_all">全部</string>
@@ -510,7 +510,7 @@
     <string name="pick_new_download_location">選擇新路徑</string>
     <string name="dont_show_again">不再顯示</string>
     <string name="open_settings">開啟設定</string>
-    <string name="app_link_not_verified_message">對於 Android 12 及更新的版本，您需要手動增加連結到已驗證連結才能在 EhViewer 中開啟 E-Hentai 連結。</string>
+    <string name="app_link_not_verified_message">對於 Android 12 及更新的版本，您需要手動增加連結到已驗證連結才能在 HentaiWorld 中開啟 E-Hentai 連結。</string>
     <string name="app_link_not_verified_title">應用程式連結未驗證</string>
     <string name="open_by_default">預設開啟</string>
     <string name="settings_privacy_require_unlock">需要解鎖</string>

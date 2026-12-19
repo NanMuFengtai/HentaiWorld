@@ -3,7 +3,7 @@
   校验 core/i18n 四份 strings.xml：
   - XML 可解析、key 无重复；
   - zh-rCN / zh-rTW / zh-rHK 与 base 的 key 集一致；
-  - 占位符（%1$s / %1$d / %d / %s 等）的编号、数量一致；含非编号占位符时还要求顺序一致；
+  - 占位符（%1$s / %1$d / %d / %s / %2$.2f 等，支持 flags/width/precision）的编号、数量一致；含非编号占位符时还要求顺序一致；
   - 来源分类/站名原文 12 项按 base 原文保留（显式清单，不豁免缺 key）。
 
   用法：
@@ -36,7 +36,8 @@ $sourceLiteralKeys = @(
 function Get-PlaceholderTokens {
     param([string]$Text)
     $tokens = New-Object System.Collections.Generic.List[string]
-    foreach ($match in [regex]::Matches($Text, '%(?:\d+\$)?[sdfx%]')) {
+    # Java Formatter 占位符：%[argument_index$][flags][width][.precision]conversion
+    foreach ($match in [regex]::Matches($Text, '%(?:\d+\$)?[-#+ 0,(<]*\d*(?:\.\d+)?(?:[tT][a-zA-Z]|[bBhHsScCdoxXeEfgGaAn%])')) {
         $tokens.Add($match.Value)
     }
     return $tokens.ToArray()
