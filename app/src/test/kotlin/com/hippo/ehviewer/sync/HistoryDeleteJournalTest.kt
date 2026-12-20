@@ -138,6 +138,50 @@ class HistoryDeleteJournalTest {
     }
 
     @Test
+    fun `nextToken 持久递增，consume 清空或重启后旧 token 的 commit 和 consume 均无效`() = runBlocking {
+        val dir = Files.createTempDirectory("history-delete-monotonic-token").toFile()
+        try {
+            val slot = syncSlot(SyncEntity.HISTORY, "eh", 11)
+            val journal = HistoryDeleteJournal(file(dir))
+            val first = journal.record(listOf(slot), now = 10L).getValue(slot)
+            journal.commit(mapOf(slot to first))
+            journal.consume(SyncEntity.HISTORY, mapOf(slot to first))
+            assertTrue(journal.pending(SyncEntity.HISTORY).isEmpty())
+            assertTrue(journal.uncommitted(SyncEntity.HISTORY).isEmpty())
+
+            // 记录已清空：新 token 不能从 1 复用；旧 token 的 commit/consume 不能命中新 intent。
+            val second = journal.record(listOf(slot), now = 20L).getValue(slot)
+            assertTrue("consume 清空记录后 token 仍必须单调递增", second > first)
+            journal.commit(mapOf(slot to first))
+            assertTrue(journal.pending(SyncEntity.HISTORY).isEmpty())
+            journal.consume(SyncEntity.HISTORY, mapOf(slot to first))
+            assertEquals(second, journal.uncommitted(SyncEntity.HISTORY).getValue(slot).revision)
+
+            journal.commit(mapOf(slot to second))
+            assertEquals(mapOf(slot to 20L), journal.pending(SyncEntity.HISTORY))
+            journal.consume(SyncEntity.HISTORY, mapOf(slot to first))
+            assertEquals("旧 consume 不能消费新确认记录", mapOf(slot to 20L), journal.pending(SyncEntity.HISTORY))
+            journal.consume(SyncEntity.HISTORY, mapOf(slot to second))
+            assertTrue(journal.pending(SyncEntity.HISTORY).isEmpty())
+
+            // 记录再次清空后重启：计数器必须从文件头恢复，不能退回 1。
+            val reloaded = HistoryDeleteJournal(file(dir))
+            val third = reloaded.record(listOf(slot), now = 30L).getValue(slot)
+            assertTrue("重启后 token 必须继续递增", third > second)
+            reloaded.commit(mapOf(slot to second))
+            assertTrue(reloaded.pending(SyncEntity.HISTORY).isEmpty())
+            reloaded.commit(mapOf(slot to third))
+            assertEquals(mapOf(slot to 30L), reloaded.pending(SyncEntity.HISTORY))
+
+            val reloadedAgain = HistoryDeleteJournal(file(dir))
+            val fourth = reloadedAgain.record(listOf(slot), now = 40L).getValue(slot)
+            assertTrue(fourth > third)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `删除完成后对照数据库只补标已经消失的 intent`() = runBlocking {
         val present = syncSlot(SyncEntity.HISTORY, "eh", 1)
         val missing = syncSlot(SyncEntity.HISTORY, "eh", 2)
@@ -154,18 +198,55 @@ class HistoryDeleteJournalTest {
             val twoCols = syncSlot(SyncEntity.HISTORY, "eh", 5)
             val threeColsIntent = syncSlot(SyncEntity.HISTORY, "eh", 6)
             val threeColsCommitted = syncSlot(SyncEntity.HISTORY, "eh", 7)
-            file(dir).writeText("$twoCols\t123\n$threeColsIntent\t456\tI\n$threeColsCommitted\t789\tC\n")
+            val fourColsIntent = syncSlot(SyncEntity.HISTORY, "eh", 8)
+            val newSlot = syncSlot(SyncEntity.HISTORY, "eh", 9)
+            file(dir).writeText(
+                "$twoCols\t123\n$threeColsIntent\t456\tI\n$threeColsCommitted\t789\tC\n$fourColsIntent\t900\t7\tI\n",
+            )
             val journal = HistoryDeleteJournal(file(dir))
             assertEquals(mapOf(twoCols to 123L, threeColsCommitted to 789L), journal.pending(SyncEntity.HISTORY))
             assertEquals(
-                mapOf(threeColsIntent to 456L),
+                mapOf(threeColsIntent to 456L, fourColsIntent to 900L),
                 journal.uncommitted(SyncEntity.HISTORY).mapValues { it.value.time },
             )
+            assertEquals(7L, journal.uncommitted(SyncEntity.HISTORY).getValue(fourColsIntent).revision)
+            assertTrue(journal.record(listOf(newSlot), now = 999L).getValue(newSlot) > 7L)
             journal.commit(mapOf(threeColsIntent to 0L))
             assertEquals(
                 mapOf(twoCols to 123L, threeColsIntent to 456L, threeColsCommitted to 789L),
                 journal.pending(SyncEntity.HISTORY),
             )
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `计数器头损坏或小于记录 token 时 fail-closed`() = runBlocking {
+        val dir = Files.createTempDirectory("history-delete-bad-header").toFile()
+        try {
+            val slot = syncSlot(SyncEntity.HISTORY, "eh", 12)
+            val validRecord = "$slot\t100\t5\tI\n"
+            listOf(
+                "#HW-HISTORY-DELETE-JOURNAL\t1\tnot-a-number\n$validRecord",
+                "#HW-HISTORY-DELETE-JOURNAL\t1\t5\n$validRecord",
+                "#HW-HISTORY-DELETE-JOURNAL\t1\t0\n$validRecord",
+                "#HW-HISTORY-DELETE-JOURNAL\t2\t9\n$validRecord",
+                "#HW-HISTORY-DELETE-JOURNAL\t1\n$validRecord",
+                "#WRONG-HEADER\t1\t9\n$validRecord",
+                "$validRecord#HW-HISTORY-DELETE-JOURNAL\t1\t9\n",
+            ).forEach { content ->
+                file(dir).writeText(content)
+                val journal = HistoryDeleteJournal(file(dir))
+                var failed = false
+                try {
+                    journal.pending(SyncEntity.HISTORY)
+                } catch (_: IOException) {
+                    failed = true
+                }
+                assertTrue("损坏/部分写 journal 必须抛 IOException：$content", failed)
+                assertEquals("损坏文件不能被改写", content, file(dir).readText())
+            }
         } finally {
             dir.deleteRecursively()
         }

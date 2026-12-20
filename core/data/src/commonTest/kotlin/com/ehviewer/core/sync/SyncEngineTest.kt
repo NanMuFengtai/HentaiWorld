@@ -190,13 +190,14 @@ class SyncEngineTest {
         device: String,
         logStore: SyncLogStore,
         options: SyncOptions = SyncOptions(),
+        now: Long = 1_000_000L,
     ) = SyncEngine(
         client = client,
         source = source,
         sink = sink,
         deviceId = device,
         options = options,
-        now = { 1_000_000L },
+        now = { now },
         localLog = SyncLocalLog(logStore),
     )
 
@@ -869,6 +870,37 @@ class SyncEngineTest {
         val readdedSet = ops.filter { !it.isDelete && it.slot == slot }.maxByOrNull { it.seq }
         assertNotNull(readdedSet)
         assertEquals("1000000", readdedSet.d?.get("time")?.toString()?.trim('"'))
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
+    }
+
+    @Test
+    fun `过期墓碑命中的本地历史不会被排除出状态并在下轮误推 SET`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val nowMs = 10_000_000_000L
+        val logA = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val expiredTombstone = SyncOp(
+            seq = 2,
+            dev = "devB",
+            ts = 1L,
+            e = SyncEntity.HISTORY,
+            k = "eh:1",
+            op = SyncOpType.DEL,
+            d = null,
+        )
+        dav.dirs += "/ehviewer-pro/devices/devB"
+        dav.files["/ehviewer-pro/devices/devB/ops.jsonl"] = SyncCodec.encodeAll(listOf(expiredTombstone)).encodeToByteArray()
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+
+        val first = engineWithLog(client(dav), a, a, "devA", logA, options, now = nowMs).sync(0)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "过期墓碑不应用于删除本地历史")
+
+        val second = engineWithLog(client(dav), a, a, "devA", logA, options, now = nowMs).sync(first.maxSeq)
+        assertEquals(0, second.pushedOps, "过期墓碑命中的本地历史不能因 remember 漏记而在下一轮补推 SET")
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ownOps = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        assertTrue(ownOps.none { !it.isDelete && it.slot == slot && it.seq > expiredTombstone.seq })
         assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
     }
 

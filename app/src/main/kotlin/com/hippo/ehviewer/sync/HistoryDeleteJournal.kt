@@ -29,6 +29,9 @@ internal class HistoryDeleteJournal(private val file: File) {
     private var loaded = false
     private val records = LinkedHashMap<String, Entry>()
 
+    /** 独立持久化的单调 token 计数器；不随记录被 consume 清空而回退。 */
+    private var nextToken = 1L
+
     /**
      * 记录一批新的删除意图，返回槽位 → 本次 intent token。
      *
@@ -40,19 +43,20 @@ internal class HistoryDeleteJournal(private val file: File) {
             val valid = slots.filter { it.startsWith(HISTORY_PREFIX) }.distinct()
             if (valid.isEmpty()) return@withLock emptyMap()
             val before = LinkedHashMap(records)
-            var nextToken = (records.values.maxOfOrNull { it.token } ?: 0L) + 1
+            val beforeNext = nextToken
+            var token = nextToken
             val assigned = LinkedHashMap<String, Long>()
             for (slot in valid) {
                 val previous = records[slot]
-                val token = nextToken++
                 records[slot] = Entry(
                     time = if (previous == null) now else maxOf(previous.time, now),
                     token = token,
                     committed = false,
                 )
                 assigned[slot] = token
+                token++
             }
-            persistOrRollback(before)
+            persistOrRollback(before, beforeNext, token)
             assigned
         }
     }
@@ -71,7 +75,7 @@ internal class HistoryDeleteJournal(private val file: File) {
                 }
             }
             if (!changed) return@withLock
-            persistOrRollback(before)
+            persistOrRollback(before, nextToken, nextToken)
         }
     }
 
@@ -136,29 +140,48 @@ internal class HistoryDeleteJournal(private val file: File) {
                 }
             }
             if (!removed) return@withLock
-            persistOrRollback(before)
+            persistOrRollback(before, nextToken, nextToken)
         }
     }
 
-    private fun persistOrRollback(before: Map<String, Entry>) {
-        if (!AtomicFiles.writeText(file, serialize(records))) {
+    private fun persistOrRollback(before: Map<String, Entry>, beforeNext: Long, newNext: Long) {
+        if (!AtomicFiles.writeText(file, serialize(records, newNext))) {
             records.clear()
             records.putAll(before)
+            nextToken = beforeNext
             throw IOException("保存历史删除同步记录失败：${file.name}")
         }
+        nextToken = newNext
     }
 
     private fun loadLocked() {
         if (loaded) return
         if (!file.exists()) {
+            nextToken = 1L
             loaded = true
             return
         }
         val parsed = LinkedHashMap<String, Entry>()
+        var parsedNext: Long? = null
         var lineNo = 0
         for (line in file.readText().lineSequence()) {
             lineNo++
             if (line.isBlank()) continue
+            if (line.startsWith("#")) {
+                if (parsedNext != null || parsed.isNotEmpty()) {
+                    throw IOException("历史删除同步记录损坏（第 $lineNo 行）：${file.name}")
+                }
+                val parts = line.split('\t')
+                if (parts.size != 3 || parts[0] != HEADER_PREFIX || parts[1] != FORMAT_VERSION) {
+                    throw IOException("历史删除同步记录损坏（第 $lineNo 行）：${file.name}")
+                }
+                val counter = parts[2].toLongOrNull()
+                if (counter == null || counter < 1) {
+                    throw IOException("历史删除同步记录损坏（第 $lineNo 行）：${file.name}")
+                }
+                parsedNext = counter
+                continue
+            }
             val parts = line.split('\t')
             if (parts.size !in 2..4) {
                 throw IOException("历史删除同步记录损坏（第 $lineNo 行）：${file.name}")
@@ -201,6 +224,16 @@ internal class HistoryDeleteJournal(private val file: File) {
                 parsed[slot] = next
             }
         }
+        val maxToken = parsed.values.maxOfOrNull { it.token } ?: 0L
+        nextToken = if (parsedNext != null) {
+            if (parsedNext <= maxToken) {
+                throw IOException("历史删除同步记录损坏（token 计数器不大于记录值）：${file.name}")
+            }
+            parsedNext
+        } else {
+            // 旧格式没有独立计数器：首次加载按现存记录最大值初始化，后续写入会立刻落盘计数器。
+            maxOf(1L, maxToken + 1)
+        }
         records.clear()
         records.putAll(parsed)
         loaded = true
@@ -212,12 +245,19 @@ internal class HistoryDeleteJournal(private val file: File) {
         else -> throw IOException("历史删除同步记录损坏（第 $lineNo 行）：${file.name}")
     }
 
-    private fun serialize(values: Map<String, Entry>): String = values.entries.sortedBy { it.key }.joinToString("\n") { (slot, entry) ->
-        "$slot\t${entry.time}\t${entry.token}\t${if (entry.committed) "C" else "I"}"
+    private fun serialize(values: Map<String, Entry>, nextToken: Long): String = buildString {
+        append(HEADER_PREFIX).append('\t').append(FORMAT_VERSION).append('\t').append(nextToken)
+        values.entries.sortedBy { it.key }.forEach { (slot, entry) ->
+            append('\n')
+            append(slot).append('\t').append(entry.time).append('\t').append(entry.token).append('\t')
+            append(if (entry.committed) "C" else "I")
+        }
     }
 
     companion object {
         private const val HISTORY_PREFIX = "${SyncEntity.HISTORY}|"
+        private const val HEADER_PREFIX = "#HW-HISTORY-DELETE-JOURNAL"
+        private const val FORMAT_VERSION = "1"
 
         val shared: HistoryDeleteJournal by lazy {
             HistoryDeleteJournal(File(appCtx.filesDir, "sync/history-deletes.tsv"))

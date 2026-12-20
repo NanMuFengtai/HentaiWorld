@@ -259,9 +259,12 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
                 // 本轮合并结果没有覆盖到的 HISTORY 行（例如同步期间重新加入、或被墓碑保护跳过删除）
                 // 不能记成「已同步」，否则下一轮 collectLocalChanges 会认为没变化而永久不推 SET。
                 // 故意从上次快照里省略，让下一轮按正常差异补推。
+                // 但 winner 是已超过保留期的 expired tombstone（本轮不应用）时保持既有语义：
+                // 本地行仍记入上次状态，不能因补推 SET 把远端已过期的删除重新复活。
                 if (entity == SyncEntity.HISTORY && merged != null) {
                     val live = merged.live[slot]
-                    if (live == null || canonicalPayload(live.d) != canonical) return@forEach
+                    val expired = merged.expiredTombstones.containsKey(slot)
+                    if (!expired && (live == null || canonicalPayload(live.d) != canonical)) return@forEach
                 }
                 state[slot] = canonical
             }
