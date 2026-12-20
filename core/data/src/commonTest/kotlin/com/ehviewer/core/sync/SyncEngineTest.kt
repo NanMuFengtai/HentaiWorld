@@ -82,8 +82,20 @@ private class FakeStore : SyncSource, SyncSink, SyncDeleteSource {
     val data = mutableMapOf<String, MutableMap<String, Map<String, Any?>>>()
     var applied = 0
     val pendingDeletes = mutableMapOf<String, Long>()
+    private val snapshotCounts = mutableMapOf<String, Int>()
+    var onSnapshot: ((entity: String, call: Int) -> Unit)? = null
+    var onAfterApply: (() -> Unit)? = null
 
-    override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> = data[entity].orEmpty().toMap()
+    fun resetSnapshotCounts() {
+        snapshotCounts.clear()
+    }
+
+    override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> {
+        val call = (snapshotCounts[entity] ?: 0) + 1
+        snapshotCounts[entity] = call
+        onSnapshot?.invoke(entity, call)
+        return data[entity].orEmpty().toMap()
+    }
 
     override suspend fun apply(entity: String, live: Map<String, SyncOp>, tombstones: Map<String, SyncOp>) {
         val table = data.getOrPut(entity) { mutableMapOf() }
@@ -95,12 +107,18 @@ private class FakeStore : SyncSource, SyncSink, SyncDeleteSource {
             table.remove(slot)
             applied++
         }
+        onAfterApply?.let {
+            it()
+            onAfterApply = null
+        }
     }
 
-    override suspend fun pendingDeletes(entity: String): Map<String, Long> = pendingDeletes.filterKeys { it.startsWith("$entity|") }.toMap()
+    override suspend fun pendingDeletes(entity: String): Map<String, SyncDeleteRecord> = pendingDeletes
+        .filterKeys { it.startsWith("$entity|") }
+        .mapValues { (_, time) -> SyncDeleteRecord(time = time, revision = time) }
 
-    override suspend fun consumeDeletes(entity: String, slots: Collection<String>) {
-        slots.forEach { pendingDeletes.remove(it) }
+    override suspend fun consumeDeletes(entity: String, deletes: Map<String, SyncDeleteRecord>) {
+        deletes.keys.forEach { pendingDeletes.remove(it) }
     }
 
     fun put(entity: String, site: String, gid: Long, payload: Map<String, Any?>) {
@@ -740,6 +758,118 @@ class SyncEngineTest {
             ).ops
             assertTrue(ops.none { it.isDelete }, "$dev 的日志里不应出现历史 DEL")
         }
+    }
+
+    @Test
+    fun `同步期间重新加入历史不被本轮墓碑删除且下一轮补 SET`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val logA = InMemorySyncLogStore()
+        val logB = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+        val b = FakeStore()
+        val firstA = engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 1))
+
+        a.deleteHistoryExplicitly("eh", 1)
+        a.resetSnapshotCounts()
+        // 第 1 次快照是 collectLocalChanges（看不到已删条目，生成 DEL）；
+        // 第 2 次是应用墓碑前的本地复核，此时模拟用户在同步网络阶段重新加入。
+        a.onSnapshot = { entity, call ->
+            if (entity == SyncEntity.HISTORY && call == 2) {
+                a.put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 2_000_000L))
+                a.onSnapshot = null
+            }
+        }
+        val deleteRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(firstA.maxSeq)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "同步期间重新加入的历史不能被本轮自己的墓碑删除")
+        assertEquals("2000000", a.data[SyncEntity.HISTORY]?.get(slot)?.get("time")?.toString())
+
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ownAfterRound1 = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        assertTrue(ownAfterRound1.any { it.isDelete && it.k == "eh:1" })
+        val tombstoneSeq = ownAfterRound1.filter { it.isDelete && it.k == "eh:1" }.maxOf { it.seq }
+        // 另一台设备先拉到旧 DEL 删掉历史；A 补推 SET 后必须能重新拉回
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(!b.has(SyncEntity.HISTORY, "eh", 1))
+
+        val recoveryRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(deleteRound.maxSeq)
+        val ownAfterRecovery = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        val readdedSet = ownAfterRecovery
+            .filter { !it.isDelete && it.slot == slot }
+            .maxByOrNull { it.seq }
+        assertNotNull(readdedSet, "重新加入的历史必须在下一轮补推 SET")
+        assertTrue(readdedSet.seq > tombstoneSeq, "补推 SET 的 seq 必须高于旧 DEL")
+        assertEquals("2000000", readdedSet.d?.get("time")?.toString()?.trim('"'))
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "重新加入的历史在补推轮不能被删除")
+
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 1), "另一台设备应拉回重新加入的历史")
+        assertTrue(recoveryRound.maxSeq >= readdedSet.seq)
+    }
+
+    @Test
+    fun `apply 删除后重新加入历史下一轮补 SET 不丢`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val logA = InMemorySyncLogStore()
+        val logB = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+        val b = FakeStore()
+        val firstA = engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+
+        a.deleteHistoryExplicitly("eh", 1)
+        a.onAfterApply = {
+            a.put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 2_000_000L))
+        }
+        val deleteRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(firstA.maxSeq)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "墓碑应用后重新加入的历史应保留")
+        assertEquals("2000000", a.data[SyncEntity.HISTORY]?.get(slot)?.get("time")?.toString())
+
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(deleteRound.maxSeq)
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ops = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        val readdedSet = ops.filter { !it.isDelete && it.slot == slot }.maxByOrNull { it.seq }
+        assertNotNull(readdedSet)
+        assertEquals("2000000", readdedSet.d?.get("time")?.toString()?.trim('"'))
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
+
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 1), "另一台设备应同步到 apply 后重新加入的历史")
+    }
+
+    @Test
+    fun `同毫秒重新加入的历史仍不会被墓碑删除`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val logA = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+        val firstA = engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+
+        a.deleteHistoryExplicitly("eh", 1)
+        a.resetSnapshotCounts()
+        a.onSnapshot = { entity, call ->
+            if (entity == SyncEntity.HISTORY && call == 2) {
+                // 删除发生在 1_000_000ms；同毫秒重新加入，墓碑时间相等也必须保留。
+                a.put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 1_000_000L))
+                a.onSnapshot = null
+            }
+        }
+        val deleteRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(firstA.maxSeq)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "本机自己的墓碑遇到仍存在的本地历史行必须保留")
+
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(deleteRound.maxSeq)
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ops = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        val readdedSet = ops.filter { !it.isDelete && it.slot == slot }.maxByOrNull { it.seq }
+        assertNotNull(readdedSet)
+        assertEquals("1000000", readdedSet.d?.get("time")?.toString()?.trim('"'))
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
     }
 
     private fun op(seq: Long) = SyncOp(

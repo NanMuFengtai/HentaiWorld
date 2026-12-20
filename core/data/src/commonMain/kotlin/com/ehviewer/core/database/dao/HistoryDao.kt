@@ -33,6 +33,9 @@ interface HistoryDao {
     @Query("DELETE FROM HISTORY WHERE SITE = :site AND GID = :gid")
     suspend fun deleteByKey(site: String, gid: Long)
 
+    @Query("DELETE FROM HISTORY WHERE SITE = :site AND GID = :gid AND TIME < :before")
+    suspend fun deleteByKeyBefore(site: String, gid: Long, before: Long): Int
+
     @Query("DELETE FROM HISTORY")
     suspend fun deleteAll()
 

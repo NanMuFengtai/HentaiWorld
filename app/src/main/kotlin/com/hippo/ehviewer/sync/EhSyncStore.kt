@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.sync
 
 import com.ehviewer.core.database.model.GalleryEntity
+import com.ehviewer.core.sync.SyncDeleteRecord
 import com.ehviewer.core.sync.SyncDeleteSource
 import com.ehviewer.core.sync.SyncEntity
 import com.ehviewer.core.sync.SyncOp
@@ -65,7 +66,7 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDel
                 }
                 tombstones.values.forEach { op ->
                     val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
-                    EhDB.syncDeleteHistory(site, gid)
+                    EhDB.syncDeleteHistory(site, gid, op.ts)
                 }
             }
             SyncEntity.PROGRESS -> {
@@ -94,7 +95,7 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDel
         }
     }
 
-    override suspend fun pendingDeletes(entity: String): Map<String, Long> {
+    override suspend fun pendingDeletes(entity: String): Map<String, SyncDeleteRecord> {
         if (entity != SyncEntity.HISTORY) return emptyMap()
         val journal = HistoryDeleteJournal.shared
         val intents = journal.uncommitted(entity)
@@ -102,16 +103,21 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDel
             // 删除已完成但进程没来得及标 committed（崩溃/被杀）时，intent 仍在盘上。
             // 只有数据库里确实已经没有这条 HISTORY 才补标 committed；仍存在说明删除未执行、
             // 失败或被远端/用户重新写回，不能当删除推进。
-            val alreadyGone = historyDeleteSlotsAlreadyGone(intents) { site, gid ->
+            val alreadyGone = historyDeleteSlotsAlreadyGone(intents.mapValues { it.value.time }) { site, gid ->
                 EhDB.syncHistoryExists(site, gid)
             }
-            if (alreadyGone.isNotEmpty()) journal.commit(alreadyGone)
+            if (alreadyGone.isNotEmpty()) {
+                val tokens = alreadyGone.associateWith { intents.getValue(it).revision }
+                journal.commit(tokens)
+            }
         }
-        return journal.pending(entity)
+        return journal.pendingForSync(entity)
     }
 
-    override suspend fun consumeDeletes(entity: String, slots: Collection<String>) {
-        if (entity == SyncEntity.HISTORY) HistoryDeleteJournal.shared.consume(slots)
+    override suspend fun consumeDeletes(entity: String, deletes: Map<String, SyncDeleteRecord>) {
+        if (entity == SyncEntity.HISTORY) {
+            HistoryDeleteJournal.shared.consume(entity, deletes.mapValues { it.value.revision })
+        }
     }
 
     private fun galleryPayload(gallery: GalleryEntity): Map<String, Any?> = mapOf(

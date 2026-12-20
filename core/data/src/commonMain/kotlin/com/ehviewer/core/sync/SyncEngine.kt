@@ -172,16 +172,31 @@ class SyncEngine(
 
         // 3. 合并（本机日志也在里面，所以结果是全局一致的）
         val merged = SyncMerge.merge(remoteOps, now())
+        // 网络阶段可能用户已重新加入本地 HISTORY：应用墓碑前先看最新本地行。
+        // 本地行时间不早于墓碑时间（同毫秒或更晚，按删除后重新加入处理）就跳过删除；
+        // 老历史（时间更早）仍按墓碑正常清理。
+        val hasHistoryTombstones = SyncEntity.HISTORY in options.entities &&
+            merged.tombstones.keys.any { it.startsWith("${SyncEntity.HISTORY}|") }
+        val freshHistory = if (hasHistoryTombstones) source.snapshot(SyncEntity.HISTORY) else emptyMap()
         options.entities.forEach { entity ->
             val live = merged.live.filterKeys { it.startsWith("$entity|") }.mapKeys { it.key }
-            val tomb = merged.tombstones.filterKeys { it.startsWith("$entity|") }
+            var tomb = merged.tombstones.filterKeys { it.startsWith("$entity|") }
+            if (entity == SyncEntity.HISTORY && tomb.isNotEmpty()) {
+                tomb = tomb.filterValues { op ->
+                    val local = freshHistory[op.slot]
+                    if (local == null) return@filterValues true
+                    val localTime = payloadTime(local)
+                    !(localTime != null && localTime >= op.ts)
+                }
+            }
             if (live.isNotEmpty() || tomb.isNotEmpty()) {
                 sink.apply(entity, live, tomb)
             }
         }
 
         // 4. 记下这次落库之后库里的真实状态，下次只推真正变过的
-        localLog.remember(deviceId, source, options)
+        // merged 传入后，本轮合并未覆盖到的本地 HISTORY 行不会记成已同步，下一轮会自动补 SET。
+        localLog.remember(deviceId, source, options, merged)
 
         return SyncReport(
             pushedOps = localOps.size,
@@ -195,5 +210,11 @@ class SyncEngine(
             // 远端缺失/半份/被本机捡回来补推，且这次没有新 op：就是一次「补传」
             restoredOwnLog = (remoteMissing || remoteDiffers || repaired > 0) && localOps.isEmpty(),
         )
+    }
+
+    private fun payloadTime(payload: Map<String, Any?>?): Long? = when (val value = payload?.get("time")) {
+        is Number -> value.toLong()
+        is String -> value.toLongOrNull()
+        else -> null
     }
 }

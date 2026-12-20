@@ -38,16 +38,17 @@ class HistorySyncDeletionTest {
             return snapshotData
         }
 
-        override suspend fun pendingDeletes(entity: String): Map<String, Long> {
+        override suspend fun pendingDeletes(entity: String): Map<String, SyncDeleteRecord> {
             onPendingRead?.invoke()
             onPendingRead = null
             if (failPendingRead) error("pending delete read failed")
             return pending.filterKeys { it.startsWith("$entity|") }
+                .mapValues { (_, time) -> SyncDeleteRecord(time = time, revision = time) }
         }
 
-        override suspend fun consumeDeletes(entity: String, slots: Collection<String>) {
-            for (slot in slots) pending.remove(slot)
-            consumed += slots
+        override suspend fun consumeDeletes(entity: String, deletes: Map<String, SyncDeleteRecord>) {
+            for (slot in deletes.keys) pending.remove(slot)
+            consumed += deletes.keys
         }
     }
 
@@ -121,7 +122,7 @@ class HistorySyncDeletionTest {
         assertEquals(SyncOpType.DEL, tombstone.op)
         assertEquals(SyncEntity.HISTORY, tombstone.e)
         assertEquals("eh:1", tombstone.k)
-        assertEquals(2_000L, tombstone.ts)
+        assertEquals(9_999L, tombstone.ts)
         assertTrue(source.pending.isEmpty(), "DEL 落本机日志后应确认消费")
         assertTrue(deletedSlot in source.consumed)
         assertTrue(store.loadOps(deviceId).any { it.isDelete && it.k == "eh:1" })
@@ -148,14 +149,14 @@ class HistorySyncDeletionTest {
     }
 
     @Test
-    fun `快照拍完后完成的已确认删除仍生成墓碑并消费`() = runTest {
+    fun `读取已确认删除之后再采集快照仍生成墓碑并消费`() = runTest {
         val store = InMemorySyncLogStore()
         val log = SyncLocalLog(store)
         val source = FakeHistorySource(historyData(5))
         log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 0, now = 1_000L)
 
         val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
-        // 同步已经拍完含该条目的 HISTORY 快照；随后用户删除并提交，再读取 pending。
+        // 先读已确认删除；此时删除已完成，随后采集的快照里条目已消失。
         source.onPendingRead = {
             source.snapshotData = historyData(5) - slot
             source.pending[slot] = 2_000L
@@ -174,6 +175,29 @@ class HistorySyncDeletionTest {
         val third = log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 6, now = 3_000L)
         assertTrue(third.isEmpty())
         assertEquals(1, store.loadOps(deviceId).count { it.isDelete })
+    }
+
+    @Test
+    fun `删除在读取待同步记录之后才提交本轮不误删下一轮补 DEL`() = runTest {
+        val store = InMemorySyncLogStore()
+        val log = SyncLocalLog(store)
+        val source = FakeHistorySource(historyData(5))
+        log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 0, now = 1_000L)
+
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        // 本轮读取 pending 时删除还没 commit，快照已缺该条：HISTORY 隐式缺失不生成 DEL。
+        source.snapshotData = historyData(5) - slot
+        val second = log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 5, now = 2_000L)
+        assertTrue(second.none { it.isDelete })
+        assertTrue(store.loadOps(deviceId).none { it.isDelete })
+
+        // 下一轮删除已 committed，必须补出 DEL 并消费。
+        source.pending[slot] = 2_000L
+        val third = log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 5, now = 3_000L)
+        val del = third.single()
+        assertEquals(SyncOpType.DEL, del.op)
+        assertEquals("eh:1", del.k)
+        assertTrue(source.pending.isEmpty())
     }
 
     @Test
