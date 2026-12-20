@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -173,9 +174,14 @@ class ProgressStoreTest {
         ProgressStore.flush()
         val parsed = kotlinx.serialization.json.Json.parseToJsonElement(file.readText())
         assertTrue(parsed is kotlinx.serialization.json.JsonObject)
+        val finalPages = (0 until 5).map { id -> ProgressStore.pageOf("eh", id.toString()) }
         for (id in 0 until 5) {
             val page = ProgressStore.pageOf("eh", id.toString())
             assertTrue("page $page out of range", page != null && page in 0..149)
+        }
+        ProgressStore.bind(file)
+        for (id in 0 until 5) {
+            assertEquals("disk page for id=$id", finalPages[id], ProgressStore.pageOf("eh", id.toString()))
         }
         assertTrue(!Files.exists(file.toPath().resolveSibling(file.name + ".tmp")))
     }
@@ -350,5 +356,131 @@ class ProgressStoreTest {
         assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
         assertTrue(file.exists())
         assertTrue(beforeBytes.contentEquals(file.readBytes()))
+    }
+
+    @Test
+    fun concurrentFlushWaitsForInFlightWriteAndReportsSuccess() {
+        runConcurrentFlushWait(failSecondWrite = false)
+    }
+
+    @Test
+    fun concurrentFlushWaitsForInFlightWriteAndReportsFailure() {
+        runConcurrentFlushWait(failSecondWrite = true)
+    }
+
+    /**
+     * 线程 A 的 flush 已 prepare 并阻塞在写盘；线程 B 的 flush 必须等它结束，
+     * 不能趁 dirty=false 就提前返回 NO_CHANGES/WRITTEN。
+     */
+    private fun runConcurrentFlushWait(failSecondWrite: Boolean) {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val secondStarted = CountDownLatch(1)
+        val releaseSecond = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        val failSecond = AtomicBoolean(failSecondWrite)
+        ProgressStore.writeTextForTest = { target, text ->
+            when (calls.incrementAndGet()) {
+                1 -> {
+                    firstStarted.countDown()
+                    releaseFirst.await(5, TimeUnit.SECONDS)
+                    AtomicFiles.writeText(target, text)
+                }
+                2 -> {
+                    secondStarted.countDown()
+                    releaseSecond.await(5, TimeUnit.SECONDS)
+                    if (failSecond.get()) false else AtomicFiles.writeText(target, text)
+                }
+                else -> AtomicFiles.writeText(target, text)
+            }
+        }
+        val prepared = AtomicInteger(0)
+        val secondPrepared = CountDownLatch(1)
+        ProgressStore.onWritePreparedForTest = {
+            if (prepared.incrementAndGet() == 2) secondPrepared.countDown()
+        }
+        var threadA: Thread? = null
+        var threadB: Thread? = null
+        try {
+            ProgressStore.set("eh", "w", 3, 10)
+            assertTrue("background drain started", firstStarted.await(5, TimeUnit.SECONDS))
+            ProgressStore.set("eh", "w", 7, 10)
+            val resultA = AtomicReference<ProgressStore.FlushResult>()
+            threadA = thread(name = "flush-A") { resultA.set(ProgressStore.flush()) }
+            assertTrue("flush A prepared", secondPrepared.await(5, TimeUnit.SECONDS))
+            releaseFirst.countDown()
+            assertTrue("flush A reached writer", secondStarted.await(5, TimeUnit.SECONDS))
+
+            val resultB = AtomicReference<ProgressStore.FlushResult>()
+            val bFinished = CountDownLatch(1)
+            threadB = thread(name = "flush-B") {
+                resultB.set(ProgressStore.flush())
+                bFinished.countDown()
+            }
+            assertFalse("flush B must wait for in-flight write", bFinished.await(200, TimeUnit.MILLISECONDS))
+
+            releaseSecond.countDown()
+            val a = threadA
+            val b = threadB
+            a.join(5_000)
+            b.join(5_000)
+            assertFalse("flush A should finish", a.isAlive)
+            assertFalse("flush B should finish", b.isAlive)
+            if (failSecondWrite) {
+                assertEquals(ProgressStore.FlushResult.FAILED, resultA.get())
+                assertEquals(ProgressStore.FlushResult.FAILED, resultB.get())
+                failSecond.set(false)
+                assertEquals(ProgressStore.FlushResult.WRITTEN, ProgressStore.flush())
+            } else {
+                assertEquals(ProgressStore.FlushResult.WRITTEN, resultA.get())
+                assertEquals(ProgressStore.FlushResult.WRITTEN, resultB.get())
+            }
+            ProgressStore.bind(file)
+            assertEquals(7, ProgressStore.pageOf("eh", "w"))
+        } finally {
+            releaseFirst.countDown()
+            releaseSecond.countDown()
+            threadA?.let { runCatching { it.join(5_000) } }
+            threadB?.let { runCatching { it.join(5_000) } }
+        }
+    }
+
+    @Test
+    fun failedDrainReschedulesWhenNewChangeArrivedDuringWrite() {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        ProgressStore.writeTextForTest = { target, text ->
+            if (calls.incrementAndGet() == 1) {
+                firstStarted.countDown()
+                releaseFirst.await(5, TimeUnit.SECONDS)
+                false
+            } else {
+                AtomicFiles.writeText(target, text)
+            }
+        }
+        try {
+            ProgressStore.set("eh", "drain", 2, 10)
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+            // 第一次写盘阻塞期间又改了进度：失败后必须保留 dirty 并自动重排一次。
+            ProgressStore.set("eh", "drain", 6, 10)
+            releaseFirst.countDown()
+            val deadline = System.currentTimeMillis() + 5_000
+            var landed = false
+            while (System.currentTimeMillis() < deadline) {
+                val text = runCatching { if (file.exists()) file.readText() else "" }.getOrDefault("")
+                if (text.contains("\"eh:drain\"") && text.contains("\"page\":6")) {
+                    landed = true
+                    break
+                }
+                Thread.sleep(20)
+            }
+            assertTrue("failed drain should reschedule for change during write", landed)
+            assertTrue("expected a retry write", calls.get() >= 2)
+            ProgressStore.bind(file)
+            assertEquals(6, ProgressStore.pageOf("eh", "drain"))
+        } finally {
+            releaseFirst.countDown()
+        }
     }
 }

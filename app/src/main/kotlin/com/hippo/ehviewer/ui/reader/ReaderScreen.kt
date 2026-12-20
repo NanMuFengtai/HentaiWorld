@@ -516,14 +516,22 @@ fun ReaderScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 pageLoader.saveProgress()
-                com.hippo.ehviewer.progress.ProgressStore.flush()
+                if (com.hippo.ehviewer.progress.ProgressStore.flush() ==
+                    com.hippo.ehviewer.progress.ProgressStore.FlushResult.FAILED
+                ) {
+                    AppLog.w("ReaderScreen", "progress flush failed on ON_STOP")
+                }
             }
         }
         readerLifecycle.lifecycle.addObserver(observer)
         onDispose {
             readerLifecycle.lifecycle.removeObserver(observer)
             pageLoader.saveProgress()
-            com.hippo.ehviewer.progress.ProgressStore.flush()
+            if (com.hippo.ehviewer.progress.ProgressStore.flush() ==
+                com.hippo.ehviewer.progress.ProgressStore.FlushResult.FAILED
+            ) {
+                AppLog.w("ReaderScreen", "progress flush failed on dispose")
+            }
         }
     }
     // 一进来就按 30 页一批铺预览图，翻到哪儿都有东西看

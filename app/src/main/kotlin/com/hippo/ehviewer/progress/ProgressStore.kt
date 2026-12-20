@@ -4,6 +4,7 @@ import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -72,6 +73,13 @@ object ProgressStore {
         val entries: Map<String, Entry> = emptyMap(),
     )
 
+    private enum class WriteOutcome {
+        WRITTEN,
+        ALREADY_WRITTEN,
+        FAILED,
+        STALE,
+    }
+
     /** 某次 bind 的独立文件代次：写盘锁与已写序号只属于这一个文件，切文件后互不干扰。 */
     private class FileState(
         val file: File,
@@ -79,6 +87,21 @@ object ProgressStore {
     ) {
         val writeLock = Any()
         var writtenSeq = 0L
+
+        /** 已 prepare 但尚未得出写盘结果的请求；受 [lock] 保护。 */
+        val inFlight = LinkedHashSet<WriteTicket>()
+    }
+
+    /** 一次已 prepare 写请求的完成凭证：flush 等待它拿到真实的 WRITTEN/FAILED。 */
+    private class WriteTicket(
+        val seq: Long,
+        val generation: Long,
+        val fileState: FileState,
+    ) {
+        val done = CountDownLatch(1)
+
+        @Volatile
+        var outcome: WriteOutcome? = null
     }
 
     private data class WriteRequest(
@@ -86,14 +109,8 @@ object ProgressStore {
         val generation: Long,
         val seq: Long,
         val snapshot: Snapshot,
+        val ticket: WriteTicket,
     )
-
-    private enum class WriteOutcome {
-        WRITTEN,
-        ALREADY_WRITTEN,
-        FAILED,
-        STALE,
-    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -124,6 +141,10 @@ object ProgressStore {
      */
     @Volatile
     internal var writeTextForTest: ((File, String) -> Boolean)? = null
+
+    /** 测试注入：快照 prepare 完成后在锁内回调（只做非阻塞信号）；生产恒为 null。 */
+    @Volatile
+    internal var onWritePreparedForTest: (() -> Unit)? = null
 
     /** UI 订阅用：每次内存里的进度变了就 +1，详情页据此重读 [entryOf]。 */
     private val _version = MutableStateFlow(0L)
@@ -219,51 +240,72 @@ object ProgressStore {
     /**
      * 立刻落盘（退出阅读器、进后台时用）。
      *
-     * - 尚未加载或没有未落盘改动：不序列化、不碰文件，返回 [FlushResult.NO_CHANGES]；
+     * - 尚未加载或没有未落盘改动且无在途写：不序列化、不碰文件，返回 [FlushResult.NO_CHANGES]；
      * - 写成功：返回 [FlushResult.WRITTEN]；
      * - 写失败：保留 dirty，返回 [FlushResult.FAILED]，下一次 flush 会重试；
-     * - 若后台 drain 正在写当前改动，先等它收尾（成功即算已持久化；失败则本方法同步重试）。
+     * - 若本线程进入时其他线程已经 prepare 了写盘（同步 flush 或后台 drain），
+     *   必须等这些在途写完成，再按其真实结果返回 WRITTEN / FAILED，不能因 dirty 暂时为
+     *   false 就提前返回 NO_CHANGES / WRITTEN。失败的在途写不会在这里被自动重试。
      */
     fun flush(): FlushResult {
-        var joinedPending = false
+        var waitedForWrite = false
         while (true) {
-            var waitFor: ScheduledFuture<*>? = null
-            var request: WriteRequest? = null
+            var ownRequest: WriteRequest? = null
+            var waitTickets: List<WriteTicket> = emptyList()
             synchronized(lock) {
                 if (!loaded) return FlushResult.NO_CHANGES
-                if (!dirty) {
-                    val pending = pendingFlush
-                    if (pending == null) {
-                        return if (joinedPending) FlushResult.WRITTEN else FlushResult.NO_CHANGES
-                    }
-                    waitFor = pending
-                    joinedPending = true
-                } else {
+                if (dirty) {
                     pendingFlush?.cancel(false)
                     pendingFlush = null
                     drainToken += 1
                     if (state == null) return FlushResult.NO_CHANGES
-                    request = prepareWriteLocked()
-                    if (request == null) return FlushResult.FAILED
+                    ownRequest = prepareWriteLocked()
+                    if (ownRequest == null) return FlushResult.FAILED
+                } else {
+                    val current = state ?: return FlushResult.NO_CHANGES
+                    val inflight = current.inFlight.toList()
+                    if (inflight.isEmpty()) {
+                        return if (waitedForWrite) FlushResult.WRITTEN else FlushResult.NO_CHANGES
+                    }
+                    waitTickets = inflight
                 }
             }
-            val pending = waitFor
-            if (pending != null) {
-                runCatching { pending.get() }
-                synchronized(lock) {
-                    if (pendingFlush === pending && !dirty) pendingFlush = null
+            val request = ownRequest
+            if (request != null) {
+                return completeFlushWrite(request, writeRequest(request))
+            }
+
+            waitTickets.forEach { ticket -> runCatching { ticket.done.await() } }
+            val latestTicket = waitTickets.maxByOrNull { it.seq } ?: continue
+            var loopAgain = false
+            val result = synchronized(lock) {
+                if (state !== latestTicket.fileState || latestTicket.generation != generation) {
+                    return@synchronized FlushResult.NO_CHANGES
                 }
+                val outcome = latestTicket.outcome
+                if (outcome == WriteOutcome.FAILED && snapshotSeq == latestTicket.seq) {
+                    // 写者已恢复 dirty；等待方直接回报失败，不替它自动重试，由调用方显式重试。
+                    dirty = true
+                    FlushResult.FAILED
+                } else if (dirty || snapshotSeq > latestTicket.seq || state?.inFlight?.isNotEmpty() == true) {
+                    loopAgain = true
+                    FlushResult.NO_CHANGES
+                } else {
+                    when (outcome) {
+                        WriteOutcome.WRITTEN, WriteOutcome.ALREADY_WRITTEN -> FlushResult.WRITTEN
+                        WriteOutcome.FAILED -> {
+                            dirty = true
+                            FlushResult.FAILED
+                        }
+                        WriteOutcome.STALE, null -> FlushResult.NO_CHANGES
+                    }
+                }
+            }
+            if (loopAgain) {
+                waitedForWrite = true
                 continue
             }
-            val writeRequest = request ?: return FlushResult.NO_CHANGES
-            return when (writeRequest(writeRequest)) {
-                WriteOutcome.WRITTEN, WriteOutcome.ALREADY_WRITTEN -> FlushResult.WRITTEN
-                WriteOutcome.STALE -> FlushResult.NO_CHANGES
-                WriteOutcome.FAILED -> {
-                    restoreDirtyIfLatest(writeRequest)
-                    FlushResult.FAILED
-                }
-            }
+            return result
         }
     }
 
@@ -305,9 +347,10 @@ object ProgressStore {
                 }
                 prepared
             }
-            when (writeRequest(request)) {
+            when (val outcome = writeRequest(request)) {
                 WriteOutcome.WRITTEN, WriteOutcome.ALREADY_WRITTEN -> {
                     synchronized(lock) {
+                        finishWriteLocked(request, outcome)
                         if (gen != generation || token != drainToken) return
                         if (dirty) {
                             return@synchronized
@@ -326,6 +369,7 @@ object ProgressStore {
                             reschedule = dirty
                             dirty = true
                         }
+                        finishWriteLocked(request, WriteOutcome.FAILED)
                         if (gen == generation && token == drainToken) {
                             pendingFlush = null
                             if (reschedule) scheduleFlushLocked()
@@ -333,7 +377,10 @@ object ProgressStore {
                     }
                     return
                 }
-                WriteOutcome.STALE -> return
+                WriteOutcome.STALE -> {
+                    synchronized(lock) { finishWriteLocked(request, WriteOutcome.STALE) }
+                    return
+                }
             }
         }
     }
@@ -399,13 +446,17 @@ object ProgressStore {
         val current = state ?: return null
         if (!ensureQuarantineLocked(current)) return null
         snapshotSeq += 1
+        val ticket = WriteTicket(seq = snapshotSeq, generation = generation, fileState = current)
         val request = WriteRequest(
             fileState = current,
             generation = generation,
             seq = snapshotSeq,
             snapshot = Snapshot(entries = HashMap(entries)),
+            ticket = ticket,
         )
+        current.inFlight.add(ticket)
         dirty = false
+        onWritePreparedForTest?.invoke()
         return request
     }
 
@@ -442,12 +493,24 @@ object ProgressStore {
         }
     }
 
-    private fun restoreDirtyIfLatest(request: WriteRequest) {
+    private fun completeFlushWrite(request: WriteRequest, outcome: WriteOutcome): FlushResult {
         synchronized(lock) {
-            if (request.generation == generation && snapshotSeq == request.seq) {
+            if (outcome == WriteOutcome.FAILED && request.generation == generation && snapshotSeq == request.seq) {
                 dirty = true
             }
+            finishWriteLocked(request, outcome)
+            return when (outcome) {
+                WriteOutcome.WRITTEN, WriteOutcome.ALREADY_WRITTEN -> FlushResult.WRITTEN
+                WriteOutcome.FAILED -> FlushResult.FAILED
+                WriteOutcome.STALE -> FlushResult.NO_CHANGES
+            }
         }
+    }
+
+    private fun finishWriteLocked(request: WriteRequest, outcome: WriteOutcome) {
+        request.fileState.inFlight.remove(request.ticket)
+        request.ticket.outcome = outcome
+        request.ticket.done.countDown()
     }
 
     /**
@@ -456,12 +519,14 @@ object ProgressStore {
      */
     internal fun resetForTest() {
         var previous: FileState? = null
+        var previousTickets: List<WriteTicket> = emptyList()
         synchronized(lock) {
             pendingFlush?.cancel(false)
             pendingFlush = null
             drainToken += 1
             generation += 1
             previous = state
+            previousTickets = state?.inFlight?.toList().orEmpty()
             state = null
             loaded = false
             entries.clear()
@@ -469,8 +534,10 @@ object ProgressStore {
             snapshotSeq = 0L
             needsQuarantine = false
             writeTextForTest = null
+            onWritePreparedForTest = null
         }
         previous?.let { synchronized(it.writeLock) { } }
+        previousTickets.forEach { ticket -> runCatching { ticket.done.await() } }
     }
 
     /** 落盘调度延迟（毫秒）。0 = 翻完立刻写，强退窗口只剩一次写盘的时间。 */
