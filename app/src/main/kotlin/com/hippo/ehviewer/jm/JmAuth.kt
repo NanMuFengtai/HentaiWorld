@@ -78,7 +78,7 @@ object JmAuth {
                 // 旧版本把 cookie 明文写在 json 里，读到就顺手换成密文，别留在盘上
                 if (stored.cookie.isNotBlank()) persist(cookie, stored.user)
             }
-            AppLog.i(TAG, "session loaded ${user?.label ?: "(none)"}")
+            AppLog.i(TAG, "session loaded ${if (user != null) "logged-in" else "(none)"}")
         }.onFailure { AppLog.w(TAG, "session read failed", it) }
     }
 
@@ -86,7 +86,7 @@ object JmAuth {
         this.cookie = cookie
         this.user = user
         persist(cookie, user)
-        AppLog.i(TAG, "login ok ${user.label}")
+        AppLog.i(TAG, "login ok")
     }
 
     /** 落盘一律加密：明文 cookie 不再进文件。 */

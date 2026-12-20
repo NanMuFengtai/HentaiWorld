@@ -7,6 +7,7 @@ import com.ehviewer.core.model.GalleryPreview
 import com.ehviewer.core.model.V2GalleryPreview
 import com.hippo.ehviewer.EhApplication.Companion.ktorClient
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.LogPolicy
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.http.isSuccess
@@ -49,7 +50,7 @@ object PreviewImageLoader {
         } else {
             val sprite = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             if (sprite == null) {
-                AppLog.w(TAG, "preview ${preview.position} decode failed: ${preview.url}")
+                AppLog.w(TAG, "preview ${preview.position} decode failed: ${LogPolicy.originOf(preview.url)}")
                 null
             } else {
                 val cropped = crop(preview, sprite)
@@ -65,7 +66,7 @@ object PreviewImageLoader {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
-        AppLog.w(TAG, "preview ${preview.position} failed: ${preview.url}", e)
+        AppLog.w(TAG, "preview ${preview.position} failed: ${LogPolicy.originOf(preview.url)}", e)
         null
     }
 
@@ -94,7 +95,7 @@ object PreviewImageLoader {
                     }
                 }.onFailure {
                     if (it is CancellationException) throw it
-                    AppLog.w(TAG, "sprite download failed: $url", it)
+                    AppLog.w(TAG, "sprite download failed: ${LogPolicy.originOf(url)}", it)
                 }.getOrNull()
             }
         }

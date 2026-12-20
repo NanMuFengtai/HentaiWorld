@@ -15,6 +15,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import okio.Path
 import splitties.init.appCtx
@@ -23,9 +24,12 @@ import splitties.init.appCtx
  * 文件日志。
  *
  * 两份落盘：
- * 1. 应用内 `filesDir/logs/hentaiworld-yyyyMMdd.log`，始终写入，崩了也留得下；
+ * 1. 应用内 `filesDir/logs/hentaiworld-yyyyMMdd.log`（日志开关打开时写入）；
  * 2. 用户在设置里自选的文件夹（SAF 目录树），选了就把同一份内容同步过去，
  *    方便直接用文件管理器把日志发出来。
+ *
+ * 日志开关关闭后：不写 Logcat / 内存环 / pending / 内部文件 / 外部镜像 / crash 日志；
+ * 关闭时丢弃尚未镜像的缓冲并停掉镜像定时刷新，重新打开也不会补写关闭期间的内容。
  *
  * 未捕获异常额外写一份 `crash-<时间>.log`（含设备信息和最近日志），内外部各一份。
  */
@@ -51,6 +55,11 @@ object AppLog {
     @Volatile
     private var ready = false
 
+    private val mirrorTimerLock = Any()
+
+    @Volatile
+    private var mirrorTimer: ScheduledFuture<*>? = null
+
     private val writer = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "app-log").apply { isDaemon = true }
     }
@@ -67,18 +76,29 @@ object AppLog {
         ready = true
         runCatching {
             writer.execute {
+                if (!isEnabled()) return@execute
                 runCatching {
                     internalDir
                     backupDir
                     pruneOldLogs()
                 }
             }
-            writer.scheduleWithFixedDelay({ runCatching { flushNow() } }, MIRROR_DELAY_MS, MIRROR_DELAY_MS, TimeUnit.MILLISECONDS)
-        }.onFailure { Log.w(TAG, "install failed", it) }
+            ensureMirrorTimer()
+        }.onFailure { if (isEnabled()) Log.w(TAG, "install failed", it) }
         i("AppLog", "start v${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) sdk=${Build.VERSION.SDK_INT} ${Build.MANUFACTURER} ${Build.MODEL}")
     }
 
     fun isEnabled(): Boolean = runCatching { Settings.logEnabled.value }.getOrDefault(true)
+
+    /** 设置页切换日志开关时立即生效：关闭时丢弃未镜像缓冲并停掉定时刷新。 */
+    fun onLoggingEnabledChanged(enabled: Boolean) {
+        DeviceLogGate.setLogEnabled(enabled)
+        if (!enabled) {
+            discardDisabled()
+        } else if (ready) {
+            ensureMirrorTimer()
+        }
+    }
 
     fun i(tag: String, message: String) = write("I", tag, message, null)
 
@@ -93,6 +113,10 @@ object AppLog {
      */
     fun crash(throwable: Throwable, thread: Thread? = null) {
         runCatching {
+            if (!isEnabled()) {
+                discardDisabled()
+                return
+            }
             val stamp = stampFormat.get()!!.format(Date())
             val text = buildString {
                 append("======== Crash ========\n")
@@ -120,9 +144,15 @@ object AppLog {
     }
 
     /** 最近 [lines] 行日志，用于设置页里直接查看。 */
-    fun recent(lines: Int = 200): String = synchronized(lock) {
-        val count = lines.coerceIn(1, MEMORY_LINES).coerceAtMost(memory.size)
-        if (count == 0) "" else memory.subList(memory.size - count, memory.size).joinToString("\n")
+    fun recent(lines: Int = 200): String {
+        if (!isEnabled()) {
+            discardDisabled()
+            return ""
+        }
+        return synchronized(lock) {
+            val count = lines.coerceIn(1, MEMORY_LINES).coerceAtMost(memory.size)
+            if (count == 0) "" else memory.subList(memory.size - count, memory.size).joinToString("\n")
+        }
     }
 
     /** 应用内日志占用（KB）。 */
@@ -133,6 +163,11 @@ object AppLog {
 
     /** 立即把缓冲内容写到用户选的文件夹。 */
     fun flushNow() {
+        if (!isEnabled()) {
+            discardDisabled()
+            return
+        }
+        ensureMirrorTimer()
         val text = synchronized(lock) {
             if (pending.isEmpty()) return
             pending.toString().also { pending.setLength(0) }
@@ -142,6 +177,11 @@ object AppLog {
 
     /** 用户换了目录后，把当前完整日志补写一份到新目录。 */
     fun seedMirror() {
+        if (!isEnabled()) {
+            discardDisabled()
+            return
+        }
+        ensureMirrorTimer()
         synchronized(mirrorLock) {
             runCatching {
                 val dir = mirrorDir() ?: return
@@ -154,7 +194,7 @@ object AppLog {
                 }
                 mirrorFile(fileNameOfDay(), header() + recent(2000) + "\n")
                 mirroredDays.add(day)
-            }.onFailure { w(TAG, "seed mirror failed", it) }
+            }.onFailure { if (isEnabled()) Log.w(TAG, "seed mirror failed", it) }
         }
     }
 
@@ -196,7 +236,10 @@ object AppLog {
     private fun today(): String = dayFormat.get()!!.format(Date())
 
     private fun write(level: String, tag: String, message: String, throwable: Throwable?) {
-        if (!ready) return
+        if (!LogPolicy.active(ready, isEnabled())) {
+            if (!isEnabled()) discardDisabled()
+            return
+        }
         val line = buildString {
             append(timeFormat.get()!!.format(Date())).append(' ').append(level).append('/').append(tag).append(": ").append(message)
             if (throwable != null) {
@@ -216,11 +259,16 @@ object AppLog {
             while (memory.size > MEMORY_LINES) memory.removeAt(0)
             pending.append(line).append('\n')
         }
+        ensureMirrorTimer()
         // 落盘放到单独线程，主线程不碰磁盘（否则 StrictMode 会判定为主线程 IO）
         runCatching {
             writer.execute {
                 runCatching {
-                    if (isEnabled()) File(internalDir, fileNameOfDay()).appendText("$line\n", Charsets.UTF_8)
+                    if (isEnabled()) {
+                        File(internalDir, fileNameOfDay()).appendText("$line\n", Charsets.UTF_8)
+                    } else {
+                        discardDisabled()
+                    }
                 }
             }
         }
@@ -228,6 +276,10 @@ object AppLog {
     }
 
     private fun scheduleFlush() {
+        if (!isEnabled()) {
+            discardDisabled()
+            return
+        }
         if (runCatching { Settings.logFolderUri.value }.getOrDefault("").isBlank()) return
         val now = System.currentTimeMillis()
         if (now - lastFlushAt < MIRROR_DELAY_MS) return
@@ -242,6 +294,10 @@ object AppLog {
      * SAF 会建出 `名字 (1).log` 这样的重复文件。
      */
     private fun appendMirror(text: String) {
+        if (!isEnabled()) {
+            discardDisabled()
+            return
+        }
         synchronized(mirrorLock) {
             runCatching {
                 val dir = mirrorDir() ?: return
@@ -260,8 +316,46 @@ object AppLog {
                         out.write(text.toByteArray(Charsets.UTF_8))
                     }
                 }
-            }.onFailure { Log.w(TAG, "mirror write failed", it) }
+            }.onFailure { if (isEnabled()) Log.w(TAG, "mirror write failed", it) }
         }
+    }
+
+    private fun ensureMirrorTimer() {
+        if (!isEnabled()) {
+            discardDisabled()
+            return
+        }
+        synchronized(mirrorTimerLock) {
+            val task = mirrorTimer
+            if (task == null || task.isCancelled || task.isDone) {
+                mirrorTimer = runCatching {
+                    writer.scheduleWithFixedDelay(
+                        { runCatching { flushNow() } },
+                        MIRROR_DELAY_MS,
+                        MIRROR_DELAY_MS,
+                        TimeUnit.MILLISECONDS,
+                    )
+                }.getOrNull()
+            }
+        }
+    }
+
+    private fun cancelMirrorTimer() {
+        synchronized(mirrorTimerLock) {
+            mirrorTimer?.cancel(false)
+            mirrorTimer = null
+        }
+    }
+
+    /** 关闭开关时的即时清理：缓冲/内存/镜像标记全部丢弃，不触发任何落盘或 Logcat。 */
+    private fun discardDisabled() {
+        synchronized(lock) {
+            memory.clear()
+            pending.setLength(0)
+            lastFlushAt = 0L
+        }
+        synchronized(mirrorLock) { mirroredDays.clear() }
+        cancelMirrorTimer()
     }
 
     private fun mirrorFile(name: String, text: String) {

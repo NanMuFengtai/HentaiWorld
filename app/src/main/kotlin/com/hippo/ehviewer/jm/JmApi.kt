@@ -281,7 +281,7 @@ object JmApi {
         com.hippo.ehviewer.util.AppLog.i(
             "JM-LIST",
             "src=$tag raw=${page.content.size} kept=${cleaned.content.size} " +
-                "head=${page.content.take(4).joinToString { "${it.id}|${it.name}|img=${it.image}|au=${it.author}|cat=${it.category.title}" }}",
+                "headIds=${page.content.take(4).joinToString { it.id.toString() }}",
         )
         return cleaned
     }

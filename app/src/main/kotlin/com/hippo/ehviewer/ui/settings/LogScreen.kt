@@ -216,10 +216,14 @@ fun AnimatedVisibilityScope.LogScreen(navigator: DestinationsNavigator) = Screen
                 .verticalScroll(rememberScrollState())
                 .padding(paddingValues),
         ) {
+            val logEnabledState = Settings.logEnabled.asMutableState()
+            LaunchedEffect(logEnabledState.value) {
+                com.hippo.ehviewer.util.AppLog.onLoggingEnabledChanged(logEnabledState.value)
+            }
             SwitchPreference(
                 title = stringResource(R.string.logs_enabled),
                 summary = stringResource(R.string.logs_enabled_summary),
-                state = Settings.logEnabled.asMutableState(),
+                state = logEnabledState,
             )
             Preference(
                 title = stringResource(R.string.logs_folder),

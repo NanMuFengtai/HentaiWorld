@@ -84,35 +84,63 @@ class SyncEngine(
         val ownPath = "$root/devices/$deviceId/ops.jsonl"
         var ownOps = localLog.allOps(deviceId)
         var localBytes = SyncCodec.encodeAll(ownOps).encodeToByteArray()
-        val remoteOwn = runCatching { client.stat(ownPath) }.getOrNull()
+        // 只有明确 404（客户端契约：stat 返回 null）才代表远端没有本机文件；
+        // 超时/401/403/5xx/解析失败必须在写之前抛出去，绝不能当成「不存在」覆盖远端。
+        val remoteOwn = client.stat(ownPath)
         val remoteSize = remoteOwn?.contentLength
 
-        // 远端比本地还多：本地这份被截断过（换机、文件系统出错、上次 PUT 被掐）。
-        // 判据看**最大 seq**：远端最大 seq 比本地大，说明本地丢了尾巴，先把自己远端的 op 捡回来再推，
-        // 否则重推会把远端那些 op 覆盖掉。只是「远端更大但 seq 一样」= 压实之后那次 PUT 没成功，
-        // 本地是压缩过的超集，直接推上去覆盖掉就行，别把压缩成果又吸回来。
+        // 远端本机日志存在且可能和本地不同、或者本地这次要写（新 op/强制推/大小未知）时，
+        // 先读回远端并严格校验。只有确认本地日志是远端的超集（缺的 op 已全部 absorb）后，
+        // 才允许整份 PUT；读不回、解析损坏、大小不一致都中止，不拿本地覆盖远端。
         var repaired = 0
-        if (remoteSize != null && remoteSize > localBytes.size) {
-            val localMaxSeq = ownOps.maxOfOrNull { it.seq } ?: 0L
-            val remoteOps = runCatching { SyncCodec.decodeAll(client.get(ownPath).decodeToString()).ops }
-                .getOrDefault(emptyList())
-            if ((remoteOps.maxOfOrNull { it.seq } ?: 0L) > localMaxSeq) {
-                repaired = localLog.absorb(deviceId, remoteOps)
+        var remoteBytes: ByteArray? = null
+        val needCheckRemote = remoteOwn != null && (
+            localOps.isNotEmpty() ||
+                options.forcePushOwnLog ||
+                remoteSize == null ||
+                remoteSize != localBytes.size.toLong()
+            )
+        if (needCheckRemote) {
+            val fetched = client.get(ownPath)
+            if (remoteSize != null && fetched.size.toLong() != remoteSize) {
+                throw DavException(
+                    DavException.Kind.PROTOCOL,
+                    null,
+                    "远端日志大小与 PROPFIND 不一致（声明 ${remoteSize}B、实际 ${fetched.size}B）：已中止写入",
+                )
+            }
+            val decoded = SyncCodec.decodeAll(fetched.decodeToString())
+            if (decoded.corruptLines > 0) {
+                throw DavException(
+                    DavException.Kind.PROTOCOL,
+                    null,
+                    "远端日志有 ${decoded.corruptLines} 行无法解析：已中止写入，保留远端与本地数据",
+                )
+            }
+            val localKeys = ownOps.mapTo(HashSet()) { Triple(it.slot, it.seq, it.dev) }
+            val missing = decoded.ops.filter { Triple(it.slot, it.seq, it.dev) !in localKeys }
+            if (missing.isNotEmpty()) {
+                repaired = localLog.absorb(deviceId, decoded.ops)
                 if (repaired > 0) {
                     ownOps = localLog.allOps(deviceId)
                     localBytes = SyncCodec.encodeAll(ownOps).encodeToByteArray()
                 }
             }
+            remoteBytes = fetched
         }
 
-        // 远端文件不存在 / 0 字节 / 大小和本地不一致 → 半份或过期，都要整份重推。
-        // PUT 被掐断会留下一个「前缀」，那种文件如果被别的设备当完整日志合并，
-        // 就会让它们以为这条记录被删掉了——所以宁可多推一次。
-        val remoteMissing = remoteSize == null || remoteSize == 0L
-        val remoteDiffers = remoteSize != null && remoteSize > 0 && remoteSize != localBytes.size.toLong()
+        // 远端不存在（明确 404）或已确认本地是远端超集且内容不同 → 整份上传。
+        // 远端存在但这次不需要读（本地无变更且大小一致）时绝不写。
+        val remoteMissing = remoteOwn == null
+        val remoteDiffers = remoteBytes != null && !remoteBytes.contentEquals(localBytes)
+        val pushOwn = remoteMissing ||
+            remoteDiffers ||
+            repaired > 0 ||
+            localOps.isNotEmpty() ||
+            options.forcePushOwnLog
         // 推必须在拉之前：冲突处理追加的那条 op 要先落到远端，这次合并才看得见它把赢家换掉
-        if (localOps.isNotEmpty() || options.forcePushOwnLog || remoteMissing || remoteDiffers || repaired > 0) {
-            client.ensureCollection("$root/devices/$deviceId")
+        if (pushOwn) {
+            if (remoteMissing) client.ensureCollection("$root/devices/$deviceId")
             client.put(path = ownPath, bytes = localBytes, verify = options.verifyUpload)
         }
 
@@ -144,16 +172,31 @@ class SyncEngine(
 
         // 3. 合并（本机日志也在里面，所以结果是全局一致的）
         val merged = SyncMerge.merge(remoteOps, now())
+        // 网络阶段可能用户已重新加入本地 HISTORY：应用墓碑前先看最新本地行。
+        // 本地行时间不早于墓碑时间（同毫秒或更晚，按删除后重新加入处理）就跳过删除；
+        // 老历史（时间更早）仍按墓碑正常清理。
+        val hasHistoryTombstones = SyncEntity.HISTORY in options.entities &&
+            merged.tombstones.keys.any { it.startsWith("${SyncEntity.HISTORY}|") }
+        val freshHistory = if (hasHistoryTombstones) source.snapshot(SyncEntity.HISTORY) else emptyMap()
         options.entities.forEach { entity ->
             val live = merged.live.filterKeys { it.startsWith("$entity|") }.mapKeys { it.key }
-            val tomb = merged.tombstones.filterKeys { it.startsWith("$entity|") }
+            var tomb = merged.tombstones.filterKeys { it.startsWith("$entity|") }
+            if (entity == SyncEntity.HISTORY && tomb.isNotEmpty()) {
+                tomb = tomb.filterValues { op ->
+                    val local = freshHistory[op.slot]
+                    if (local == null) return@filterValues true
+                    val localTime = payloadTime(local)
+                    !(localTime != null && localTime >= op.ts)
+                }
+            }
             if (live.isNotEmpty() || tomb.isNotEmpty()) {
                 sink.apply(entity, live, tomb)
             }
         }
 
         // 4. 记下这次落库之后库里的真实状态，下次只推真正变过的
-        localLog.remember(deviceId, source, options)
+        // merged 传入后，本轮合并未覆盖到的本地 HISTORY 行不会记成已同步，下一轮会自动补 SET。
+        localLog.remember(deviceId, source, options, merged)
 
         return SyncReport(
             pushedOps = localOps.size,
@@ -167,5 +210,11 @@ class SyncEngine(
             // 远端缺失/半份/被本机捡回来补推，且这次没有新 op：就是一次「补传」
             restoredOwnLog = (remoteMissing || remoteDiffers || repaired > 0) && localOps.isEmpty(),
         )
+    }
+
+    private fun payloadTime(payload: Map<String, Any?>?): Long? = when (val value = payload?.get("time")) {
+        is Number -> value.toLong()
+        is String -> value.toLongOrNull()
+        else -> null
     }
 }

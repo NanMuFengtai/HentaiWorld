@@ -81,6 +81,30 @@ class HistoryClearIsolationTest {
         assertEquals(0, queryInt("SELECT COUNT(*) FROM pragma_foreign_key_check"))
     }
 
+    @Test
+    fun `同步墓碑只删早于墓碑时间的历史，同毫秒或更新行保留`() {
+        insertGallery("eh", 1, "同毫秒")
+        insertGallery("eh", 2, "更旧")
+        insertGallery("eh", 3, "更新")
+        insertHistory("eh", 1, 100)
+        insertHistory("eh", 2, 200)
+        insertHistory("eh", 3, 300)
+
+        fun deleteBefore(site: String, gid: Long, before: Long): Int = conn.prepareStatement("DELETE FROM HISTORY WHERE SITE = ? AND GID = ? AND TIME < ?").use { ps ->
+            ps.setString(1, site)
+            ps.setLong(2, gid)
+            ps.setLong(3, before)
+            ps.executeUpdate()
+        }
+
+        assertEquals("TIME == 墓碑时间按重新加入保留", 0, deleteBefore("eh", 1, 100))
+        assertEquals("TIME 早于墓碑才删除", 1, deleteBefore("eh", 2, 300))
+        assertEquals("TIME 晚于墓碑必须保留", 0, deleteBefore("eh", 3, 200))
+        assertEquals(0, deleteBefore("eh", 999, 1_000))
+        assertEquals(2, count("HISTORY"))
+        assertEquals(2, countHistory("eh"))
+    }
+
     private fun insertFixture() {
         insertGallery(site = "eh", gid = 100, title = "E 本")
         insertGallery(site = "hitomi", gid = 200, title = "H 本")

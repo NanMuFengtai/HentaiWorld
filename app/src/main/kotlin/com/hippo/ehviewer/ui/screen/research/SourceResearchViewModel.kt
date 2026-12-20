@@ -326,7 +326,7 @@ class SourceResearchViewModel(
                         jm.timedOut = false
                         jm.firstError = null
                         jm.pageError = null
-                        AppLog.i(TAG, "jm album id=${item.albumId} resolved name=${item.name.take(40)}")
+                        AppLog.i(TAG, "jm album id=${item.albumId} resolved")
                         return@launch
                     }
                     if (token != jm.requestId) return@launch

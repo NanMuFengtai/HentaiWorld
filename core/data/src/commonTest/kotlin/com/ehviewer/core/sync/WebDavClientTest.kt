@@ -2,6 +2,8 @@ package com.ehviewer.core.sync
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
@@ -197,6 +199,59 @@ class WebDavClientTest {
         val error = runCatching { client(transport).get("/missing") }.exceptionOrNull()
         assertEquals(DavException.Kind.NOT_FOUND, (error as DavException).kind)
         assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `stat 只有明确 404 才返回 null`() = runTest {
+        val missing = FakeTransport { _, _ -> response(404) }
+        assertNull(client(missing, baseUrl = "https://dav.example.com").stat("ehviewer-pro/devices/a/ops.jsonl"))
+
+        // 207 空 multistatus / 不匹配资源都不是「确认文件不存在」，不能放行创建
+        val empty = FakeTransport { _, _ ->
+            response(207, """<d:multistatus xmlns:d="DAV:"></d:multistatus>""")
+        }
+        val error = assertFailsWith<DavException> {
+            client(empty, baseUrl = "https://dav.example.com").stat("ehviewer-pro/devices/a/ops.jsonl")
+        }
+        assertEquals(DavException.Kind.PROTOCOL, error.kind)
+    }
+
+    @Test
+    fun `stat 207 识别目标资源的长度并校验匹配路径`() = runTest {
+        val transport = FakeTransport { _, _ ->
+            response(
+                207,
+                """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/ehviewer-pro/devices/a/ops.jsonl</d:href>""" +
+                    """<d:propstat><d:prop><d:getcontentlength>123</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>""",
+            )
+        }
+        val resource = client(transport, baseUrl = "https://dav.example.com").stat("ehviewer-pro/devices/a/ops.jsonl")
+        assertEquals("/ehviewer-pro/devices/a/ops.jsonl", resource?.path)
+        assertEquals(123L, resource?.contentLength)
+    }
+
+    @Test
+    fun `stat 207 支持用户 base path 下的完整 href`() = runTest {
+        val transport = FakeTransport { _, _ ->
+            response(
+                207,
+                """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav-sub/ehviewer-pro/devices/a/ops.jsonl</d:href>""" +
+                    """<d:propstat><d:prop><d:getcontentlength>99</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>""",
+            )
+        }
+        val resource = client(transport, baseUrl = "https://dav.example.com/dav-sub")
+            .stat("ehviewer-pro/devices/a/ops.jsonl")
+        assertEquals("/dav-sub/ehviewer-pro/devices/a/ops.jsonl", resource?.path)
+        assertEquals(99L, resource?.contentLength)
+    }
+
+    @Test
+    fun `stat 响应无法解析时抛 PROTOCOL`() = runTest {
+        val transport = FakeTransport { _, _ -> response(207, "<not-xml") }
+        val error = assertFailsWith<DavException> {
+            client(transport, baseUrl = "https://dav.example.com").stat("ehviewer-pro/devices/a/ops.jsonl")
+        }
+        assertEquals(DavException.Kind.PROTOCOL, error.kind)
     }
 
     @Test

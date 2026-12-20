@@ -1,6 +1,8 @@
 package com.hippo.ehviewer.sync
 
 import com.ehviewer.core.database.model.GalleryEntity
+import com.ehviewer.core.sync.SyncDeleteRecord
+import com.ehviewer.core.sync.SyncDeleteSource
 import com.ehviewer.core.sync.SyncEntity
 import com.ehviewer.core.sync.SyncOp
 import com.ehviewer.core.sync.SyncSink
@@ -16,7 +18,7 @@ import com.hippo.ehviewer.progress.ProgressStore
  * 每个实体只带「跨设备真正需要」的字段：画廊要标题/页数/标签（另一台设备不联网也能显示收藏列表），
  * 收藏/历史只带时间，进度只带页码。
  */
-class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
+class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDeleteSource {
 
     override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> = when (entity) {
         SyncEntity.GALLERY -> EhDB.syncGalleryRows().associate { gallery ->
@@ -64,7 +66,7 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
                 }
                 tombstones.values.forEach { op ->
                     val (site, gid) = parseGallerySyncKey(op.k) ?: return@forEach
-                    EhDB.syncDeleteHistory(site, gid)
+                    EhDB.syncDeleteHistory(site, gid, op.ts)
                 }
             }
             SyncEntity.PROGRESS -> {
@@ -90,6 +92,31 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
                 SyncProgressMirror.applyHistoryOps(historyOps)
                 if (live.isNotEmpty() || tombstones.isNotEmpty()) ProgressStore.flush()
             }
+        }
+    }
+
+    override suspend fun pendingDeletes(entity: String): Map<String, SyncDeleteRecord> {
+        if (entity != SyncEntity.HISTORY) return emptyMap()
+        val journal = HistoryDeleteJournal.shared
+        val intents = journal.uncommitted(entity)
+        if (intents.isNotEmpty()) {
+            // 删除已完成但进程没来得及标 committed（崩溃/被杀）时，intent 仍在盘上。
+            // 只有数据库里确实已经没有这条 HISTORY 才补标 committed；仍存在说明删除未执行、
+            // 失败或被远端/用户重新写回，不能当删除推进。
+            val alreadyGone = historyDeleteSlotsAlreadyGone(intents.mapValues { it.value.time }) { site, gid ->
+                EhDB.syncHistoryExists(site, gid)
+            }
+            if (alreadyGone.isNotEmpty()) {
+                val tokens = alreadyGone.associateWith { intents.getValue(it).revision }
+                journal.commit(tokens)
+            }
+        }
+        return journal.pendingForSync(entity)
+    }
+
+    override suspend fun consumeDeletes(entity: String, deletes: Map<String, SyncDeleteRecord>) {
+        if (entity == SyncEntity.HISTORY) {
+            HistoryDeleteJournal.shared.consume(entity, deletes.mapValues { it.value.revision })
         }
     }
 
@@ -127,6 +154,23 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
         site = site,
         gidText = payload.stringOf("gidText"),
     )
+}
+
+/**
+ * 未确认删除意图中，数据库里已经不存在 HISTORY 行的槽位。
+ *
+ * 槽位无法解析时保守地不返回（不补标 committed），避免把格式异常记录变成删除。
+ */
+internal suspend fun historyDeleteSlotsAlreadyGone(
+    intents: Map<String, Long>,
+    exists: suspend (site: String, gid: Long) -> Boolean,
+): List<String> {
+    val gone = ArrayList<String>()
+    for (slot in intents.keys) {
+        val key = parseGallerySyncKey(slot.substringAfter('|', "")) ?: continue
+        if (!exists(key.first, key.second)) gone += slot
+    }
+    return gone
 }
 
 /**

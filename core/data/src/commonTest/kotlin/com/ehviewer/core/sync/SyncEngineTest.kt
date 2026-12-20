@@ -13,10 +13,12 @@ private class InMemoryDav(private val base: String = "https://dav/x") : DavTrans
     val dirs = mutableSetOf<String>()
     var putCount = 0
     var failNextPut = false
+    var onRequest: ((DavRequest) -> DavResponse?)? = null
 
     private fun path(url: String) = url.removePrefix(base).ifEmpty { "/" }
 
     override suspend fun execute(request: DavRequest): DavResponse {
+        onRequest?.invoke(request)?.let { return it }
         val p = path(request.url)
         return when (request.method) {
             "MKCOL" -> {
@@ -47,6 +49,8 @@ private class InMemoryDav(private val base: String = "https://dav/x") : DavTrans
                         ("<d:multistatus xmlns:d=\"DAV:\">$row</d:multistatus>").encodeToByteArray(),
                     )
                 }
+                // stat 缺失必须是明确 404（207 空 multistatus 现在按协议错误处理）
+                if (request.headers["Depth"] == "0") return DavResponse(404, emptyMap(), ByteArray(0))
                 val prefix = if (p == "/") "/" else p.trimEnd('/') + "/"
                 val children = mutableSetOf<String>()
                 dirs.filter { it.startsWith(prefix) && it != p.trimEnd('/') }.forEach { child ->
@@ -74,11 +78,24 @@ private class InMemoryDav(private val base: String = "https://dav/x") : DavTrans
 }
 
 /** 假的「库」：sink 写回 source，模拟落库后本地就有了。 */
-private class FakeStore : SyncSource, SyncSink {
+private class FakeStore : SyncSource, SyncSink, SyncDeleteSource {
     val data = mutableMapOf<String, MutableMap<String, Map<String, Any?>>>()
     var applied = 0
+    val pendingDeletes = mutableMapOf<String, Long>()
+    private val snapshotCounts = mutableMapOf<String, Int>()
+    var onSnapshot: ((entity: String, call: Int) -> Unit)? = null
+    var onAfterApply: (() -> Unit)? = null
 
-    override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> = data[entity].orEmpty().toMap()
+    fun resetSnapshotCounts() {
+        snapshotCounts.clear()
+    }
+
+    override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> {
+        val call = (snapshotCounts[entity] ?: 0) + 1
+        snapshotCounts[entity] = call
+        onSnapshot?.invoke(entity, call)
+        return data[entity].orEmpty().toMap()
+    }
 
     override suspend fun apply(entity: String, live: Map<String, SyncOp>, tombstones: Map<String, SyncOp>) {
         val table = data.getOrPut(entity) { mutableMapOf() }
@@ -90,6 +107,18 @@ private class FakeStore : SyncSource, SyncSink {
             table.remove(slot)
             applied++
         }
+        onAfterApply?.let {
+            it()
+            onAfterApply = null
+        }
+    }
+
+    override suspend fun pendingDeletes(entity: String): Map<String, SyncDeleteRecord> = pendingDeletes
+        .filterKeys { it.startsWith("$entity|") }
+        .mapValues { (_, time) -> SyncDeleteRecord(time = time, revision = time) }
+
+    override suspend fun consumeDeletes(entity: String, deletes: Map<String, SyncDeleteRecord>) {
+        deletes.keys.forEach { pendingDeletes.remove(it) }
     }
 
     fun put(entity: String, site: String, gid: Long, payload: Map<String, Any?>) {
@@ -101,6 +130,39 @@ private class FakeStore : SyncSource, SyncSink {
     }
 
     fun has(entity: String, site: String, gid: Long) = data[entity]?.containsKey(entity + "|" + gallerySyncKey(site, gid)) == true
+
+    fun deleteHistoryExplicitly(site: String, gid: Long) {
+        val slot = syncSlot(SyncEntity.HISTORY, site, gid)
+        data[SyncEntity.HISTORY]?.remove(slot)
+        pendingDeletes[slot] = 1_000_000L
+    }
+}
+
+/** 模拟 app 侧 `EhSyncStore`：库里留全量，但 HISTORY 快照只给最近 [limit] 条。 */
+private class LimitedHistoryStore(private val limit: Int) : SyncSource, SyncSink {
+    val data = LinkedHashMap<String, Map<String, Any?>>()
+
+    private fun timeOf(payload: Map<String, Any?>?): Long = (payload?.get("time") as? Number)?.toLong() ?: payload?.get("time")?.toString()?.toLongOrNull() ?: 0L
+
+    fun put(site: String, gid: Long, time: Long) {
+        data[syncSlot(SyncEntity.HISTORY, site, gid)] = mapOf("time" to time)
+    }
+
+    override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> {
+        if (entity != SyncEntity.HISTORY) return emptyMap()
+        return data.entries
+            .sortedByDescending { timeOf(it.value) }
+            .take(limit)
+            .associate { it.key to it.value }
+    }
+
+    override suspend fun apply(entity: String, live: Map<String, SyncOp>, tombstones: Map<String, SyncOp>) {
+        if (entity != SyncEntity.HISTORY) return
+        live.forEach { (slot, op) ->
+            data[slot] = op.d?.entries?.associate { it.key to it.value.toString().trim('"') }.orEmpty()
+        }
+        tombstones.keys.forEach { data.remove(it) }
+    }
 }
 
 class SyncEngineTest {
@@ -119,6 +181,24 @@ class SyncEngineTest {
         options = options,
         now = { 1_000_000L },
         localLog = SyncLocalLog(),
+    )
+
+    private fun engineWithLog(
+        client: WebDavClient,
+        source: SyncSource,
+        sink: SyncSink,
+        device: String,
+        logStore: SyncLogStore,
+        options: SyncOptions = SyncOptions(),
+        now: Long = 1_000_000L,
+    ) = SyncEngine(
+        client = client,
+        source = source,
+        sink = sink,
+        deviceId = device,
+        options = options,
+        now = { now },
+        localLog = SyncLocalLog(logStore),
     )
 
     @Test
@@ -353,12 +433,37 @@ class SyncEngineTest {
 
         val full = dav.files.getValue(self)
         assertTrue(full.size > 10)
-        dav.files[self] = full.copyOf(full.size / 2) // 半份
+        val firstLineEnd = full.indexOf('\n'.code.toByte()) + 1
+        assertTrue(firstLineEnd > 0)
+        // 仍是完整行，只是本地日志的合法子集：校验通过后按本地超集覆盖恢复
+        dav.files[self] = full.copyOf(firstLineEnd)
 
         val report = sync.sync(0)
         assertTrue(report.restoredOwnLog)
         assertEquals(0, report.pushedOps)
         assertTrue(dav.files.getValue(self).contentEquals(full), "半份文件应被整份覆盖回来")
+    }
+
+    @Test
+    fun `远端日志有损坏行时中止写入不覆盖`() = runTest {
+        val dav = InMemoryDav()
+        val store = FakeStore().apply {
+            put(SyncEntity.FAVORITE, "eh", 100, mapOf("time" to 111))
+            put(SyncEntity.FAVORITE, "eh", 101, mapOf("time" to 222))
+        }
+        val self = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val sync = engine(store, dav, "devA")
+        sync.sync(0)
+
+        val full = dav.files.getValue(self).copyOf()
+        val broken = full + "{not-json\n".encodeToByteArray()
+        dav.files[self] = broken
+        val putsBefore = dav.putCount
+
+        val error = assertFailsWith<DavException> { sync.sync(0) }
+        assertEquals(DavException.Kind.PROTOCOL, error.kind)
+        assertEquals(putsBefore, dav.putCount, "远端日志损坏时绝不能上传覆盖")
+        assertTrue(dav.files.getValue(self).contentEquals(broken), "远端损坏现场必须原样保留")
     }
 
     @Test
@@ -436,7 +541,7 @@ class SyncEngineTest {
             override suspend fun execute(request: DavRequest): DavResponse = when (request.method) {
                 "MKCOL" -> DavResponse(201, emptyMap(), ByteArray(0))
                 "PUT" -> DavResponse(503, emptyMap(), ByteArray(0))
-                "PROPFIND" -> DavResponse(207, emptyMap(), ByteArray(0))
+                "PROPFIND" -> DavResponse(404, emptyMap(), ByteArray(0))
                 else -> DavResponse(404, emptyMap(), ByteArray(0))
             }
         }
@@ -498,6 +603,305 @@ class SyncEngineTest {
 
         engineWith(SyncOptions(forcePushOwnLog = true)).sync(0)
         assertEquals(putsAfterFirst + 1, dav.putCount)
+    }
+
+    @Test
+    fun `stat 401 时中止且不 PUT、远端保持不变`() = runTest {
+        val dav = InMemoryDav()
+        val logStore = InMemorySyncLogStore()
+        val first = FakeStore().apply { put(SyncEntity.FAVORITE, "eh", 1, mapOf("time" to 1)) }
+        engineWithLog(client(dav), first, first, "devA", logStore).sync(0)
+        val self = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val before = dav.files.getValue(self).copyOf()
+        val putsBefore = dav.putCount
+
+        val second = FakeStore().apply { put(SyncEntity.FAVORITE, "eh", 2, mapOf("time" to 2)) }
+        dav.onRequest = { req ->
+            if (req.method == "PROPFIND" && req.headers["Depth"] == "0") {
+                DavResponse(401, emptyMap(), ByteArray(0))
+            } else {
+                null
+            }
+        }
+        val error = assertFailsWith<DavException> {
+            engineWithLog(client(dav), second, second, "devA", logStore).sync(0)
+        }
+        assertEquals(DavException.Kind.UNAUTHORIZED, error.kind)
+        assertEquals(putsBefore, dav.putCount)
+        assertTrue(dav.files.getValue(self).contentEquals(before))
+    }
+
+    @Test
+    fun `stat 5xx 时中止不 PUT，恢复后下次同步补推`() = runTest {
+        val dav = InMemoryDav()
+        val logStore = InMemorySyncLogStore()
+        val first = FakeStore().apply { put(SyncEntity.FAVORITE, "eh", 1, mapOf("time" to 1)) }
+        engineWithLog(client(dav), first, first, "devA", logStore).sync(0)
+        val self = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val before = dav.files.getValue(self).copyOf()
+        val putsBefore = dav.putCount
+
+        val second = FakeStore().apply { put(SyncEntity.FAVORITE, "eh", 2, mapOf("time" to 2)) }
+        var failStat = true
+        dav.onRequest = { req ->
+            if (failStat && req.method == "PROPFIND" && req.headers["Depth"] == "0") {
+                DavResponse(503, emptyMap(), ByteArray(0))
+            } else {
+                null
+            }
+        }
+        val error = assertFailsWith<DavException> {
+            engineWithLog(client(dav), second, second, "devA", logStore).sync(0)
+        }
+        assertEquals(DavException.Kind.SERVER, error.kind)
+        assertEquals(putsBefore, dav.putCount)
+        assertTrue(dav.files.getValue(self).contentEquals(before))
+
+        // 远端恢复：上一轮已经落本机日志的新 op 在新一轮被补推上去
+        failStat = false
+        engineWithLog(client(dav), second, second, "devA", logStore).sync(0)
+        val ops = SyncCodec.decodeAll(dav.files.getValue(self).decodeToString()).ops
+        assertTrue(ops.any { it.e == SyncEntity.FAVORITE && it.k == "eh:2" }, "恢复后应把本机 op 补到远端")
+    }
+
+    @Test
+    fun `stat 网络异常中止且不 PUT`() = runTest {
+        val dav = InMemoryDav()
+        val first = FakeStore().apply { put(SyncEntity.FAVORITE, "eh", 1, mapOf("time" to 1)) }
+        val self = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val sync = engine(first, dav, "devA")
+        sync.sync(0)
+        val before = dav.files.getValue(self).copyOf()
+        val putsBefore = dav.putCount
+
+        val second = FakeStore().apply { put(SyncEntity.FAVORITE, "eh", 2, mapOf("time" to 2)) }
+        dav.onRequest = { req ->
+            if (req.method == "PROPFIND" && req.headers["Depth"] == "0") error("timeout") else null
+        }
+        val error = assertFailsWith<DavException> {
+            engine(second, dav, "devA").sync(0)
+        }
+        assertEquals(DavException.Kind.NETWORK, error.kind)
+        assertEquals(putsBefore, dav.putCount)
+        assertTrue(dav.files.getValue(self).contentEquals(before))
+    }
+
+    @Test
+    fun `远端较大但 GET 失败时不 PUT、不覆盖远端`() = runTest {
+        val dav = InMemoryDav()
+        val self = "/ehviewer-pro/devices/devA/ops.jsonl"
+        dav.dirs += "/ehviewer-pro"
+        dav.dirs += "/ehviewer-pro/devices"
+        dav.dirs += "/ehviewer-pro/devices/devA"
+        val remote = SyncCodec.encodeAll(listOf(op(1), op(2))).encodeToByteArray()
+        dav.files[self] = remote.copyOf()
+        dav.onRequest = { req -> if (req.method == "GET") DavResponse(503, emptyMap(), ByteArray(0)) else null }
+
+        val local = FakeStore().apply { put(SyncEntity.FAVORITE, "eh", 3, mapOf("time" to 3)) }
+        val error = assertFailsWith<DavException> {
+            engine(local, dav, "devA").sync(0)
+        }
+        assertEquals(DavException.Kind.SERVER, error.kind)
+        assertEquals(0, dav.putCount)
+        assertTrue(dav.files.getValue(self).contentEquals(remote))
+    }
+
+    @Test
+    fun `历史主动删除产生墓碑并同步删除另一台设备`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val logA = InMemorySyncLogStore()
+        val logB = InMemorySyncLogStore()
+        val a = FakeStore().apply {
+            put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100))
+            put(SyncEntity.HISTORY, "eh", 2, mapOf("time" to 200))
+        }
+        val b = FakeStore()
+
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 1))
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 2))
+
+        a.deleteHistoryExplicitly("eh", 1)
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        assertTrue(a.pendingDeletes.isEmpty(), "DEL 落本机日志后应确认消费")
+        val own = SyncCodec.decodeAll(dav.files.getValue("/ehviewer-pro/devices/devA/ops.jsonl").decodeToString()).ops
+        assertTrue(own.any { it.isDelete && it.k == "eh:1" }, "显式历史删除必须生成墓碑")
+
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(!b.has(SyncEntity.HISTORY, "eh", 1), "另一台设备应应用墓碑删除")
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 2), "未删除的历史必须保留")
+    }
+
+    @Test
+    fun `两台设备历史上限不同也不会把窗口外记录当删除`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val a = LimitedHistoryStore(limit = 500).apply {
+            for (i in 1..500) put("eh", i.toLong(), 1_000L + i)
+        }
+        val b = LimitedHistoryStore(limit = 100)
+        val logA = InMemorySyncLogStore()
+        val logB = InMemorySyncLogStore()
+
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertEquals(500, b.data.size, "B 应拉回 A 的全部历史")
+
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertEquals(500, a.data.size, "A 的历史不能因为 B 的 100 条窗口而被删除")
+        assertEquals(500, b.data.size)
+        listOf("devA", "devB").forEach { dev ->
+            val ops = SyncCodec.decodeAll(
+                dav.files.getValue("/ehviewer-pro/devices/$dev/ops.jsonl").decodeToString(),
+            ).ops
+            assertTrue(ops.none { it.isDelete }, "$dev 的日志里不应出现历史 DEL")
+        }
+    }
+
+    @Test
+    fun `同步期间重新加入历史不被本轮墓碑删除且下一轮补 SET`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val logA = InMemorySyncLogStore()
+        val logB = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+        val b = FakeStore()
+        val firstA = engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 1))
+
+        a.deleteHistoryExplicitly("eh", 1)
+        a.resetSnapshotCounts()
+        // 第 1 次快照是 collectLocalChanges（看不到已删条目，生成 DEL）；
+        // 第 2 次是应用墓碑前的本地复核，此时模拟用户在同步网络阶段重新加入。
+        a.onSnapshot = { entity, call ->
+            if (entity == SyncEntity.HISTORY && call == 2) {
+                a.put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 2_000_000L))
+                a.onSnapshot = null
+            }
+        }
+        val deleteRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(firstA.maxSeq)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "同步期间重新加入的历史不能被本轮自己的墓碑删除")
+        assertEquals("2000000", a.data[SyncEntity.HISTORY]?.get(slot)?.get("time")?.toString())
+
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ownAfterRound1 = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        assertTrue(ownAfterRound1.any { it.isDelete && it.k == "eh:1" })
+        val tombstoneSeq = ownAfterRound1.filter { it.isDelete && it.k == "eh:1" }.maxOf { it.seq }
+        // 另一台设备先拉到旧 DEL 删掉历史；A 补推 SET 后必须能重新拉回
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(!b.has(SyncEntity.HISTORY, "eh", 1))
+
+        val recoveryRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(deleteRound.maxSeq)
+        val ownAfterRecovery = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        val readdedSet = ownAfterRecovery
+            .filter { !it.isDelete && it.slot == slot }
+            .maxByOrNull { it.seq }
+        assertNotNull(readdedSet, "重新加入的历史必须在下一轮补推 SET")
+        assertTrue(readdedSet.seq > tombstoneSeq, "补推 SET 的 seq 必须高于旧 DEL")
+        assertEquals("2000000", readdedSet.d?.get("time")?.toString()?.trim('"'))
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "重新加入的历史在补推轮不能被删除")
+
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 1), "另一台设备应拉回重新加入的历史")
+        assertTrue(recoveryRound.maxSeq >= readdedSet.seq)
+    }
+
+    @Test
+    fun `apply 删除后重新加入历史下一轮补 SET 不丢`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val logA = InMemorySyncLogStore()
+        val logB = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+        val b = FakeStore()
+        val firstA = engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+
+        a.deleteHistoryExplicitly("eh", 1)
+        a.onAfterApply = {
+            a.put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 2_000_000L))
+        }
+        val deleteRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(firstA.maxSeq)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "墓碑应用后重新加入的历史应保留")
+        assertEquals("2000000", a.data[SyncEntity.HISTORY]?.get(slot)?.get("time")?.toString())
+
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(deleteRound.maxSeq)
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ops = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        val readdedSet = ops.filter { !it.isDelete && it.slot == slot }.maxByOrNull { it.seq }
+        assertNotNull(readdedSet)
+        assertEquals("2000000", readdedSet.d?.get("time")?.toString()?.trim('"'))
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
+
+        engineWithLog(client(dav), b, b, "devB", logB, options).sync(0)
+        assertTrue(b.has(SyncEntity.HISTORY, "eh", 1), "另一台设备应同步到 apply 后重新加入的历史")
+    }
+
+    @Test
+    fun `同毫秒重新加入的历史仍不会被墓碑删除`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val logA = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+        val firstA = engineWithLog(client(dav), a, a, "devA", logA, options).sync(0)
+
+        a.deleteHistoryExplicitly("eh", 1)
+        a.resetSnapshotCounts()
+        a.onSnapshot = { entity, call ->
+            if (entity == SyncEntity.HISTORY && call == 2) {
+                // 删除发生在 1_000_000ms；同毫秒重新加入，墓碑时间相等也必须保留。
+                a.put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 1_000_000L))
+                a.onSnapshot = null
+            }
+        }
+        val deleteRound = engineWithLog(client(dav), a, a, "devA", logA, options).sync(firstA.maxSeq)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "本机自己的墓碑遇到仍存在的本地历史行必须保留")
+
+        engineWithLog(client(dav), a, a, "devA", logA, options).sync(deleteRound.maxSeq)
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ops = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        val readdedSet = ops.filter { !it.isDelete && it.slot == slot }.maxByOrNull { it.seq }
+        assertNotNull(readdedSet)
+        assertEquals("1000000", readdedSet.d?.get("time")?.toString()?.trim('"'))
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
+    }
+
+    @Test
+    fun `过期墓碑命中的本地历史不会被排除出状态并在下轮误推 SET`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+        val dav = InMemoryDav()
+        val nowMs = 10_000_000_000L
+        val logA = InMemorySyncLogStore()
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        val expiredTombstone = SyncOp(
+            seq = 2,
+            dev = "devB",
+            ts = 1L,
+            e = SyncEntity.HISTORY,
+            k = "eh:1",
+            op = SyncOpType.DEL,
+            d = null,
+        )
+        dav.dirs += "/ehviewer-pro/devices/devB"
+        dav.files["/ehviewer-pro/devices/devB/ops.jsonl"] = SyncCodec.encodeAll(listOf(expiredTombstone)).encodeToByteArray()
+        val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+
+        val first = engineWithLog(client(dav), a, a, "devA", logA, options, now = nowMs).sync(0)
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1), "过期墓碑不应用于删除本地历史")
+
+        val second = engineWithLog(client(dav), a, a, "devA", logA, options, now = nowMs).sync(first.maxSeq)
+        assertEquals(0, second.pushedOps, "过期墓碑命中的本地历史不能因 remember 漏记而在下一轮补推 SET")
+        val ownPath = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val ownOps = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
+        assertTrue(ownOps.none { !it.isDelete && it.slot == slot && it.seq > expiredTombstone.seq })
+        assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
     }
 
     private fun op(seq: Long) = SyncOp(

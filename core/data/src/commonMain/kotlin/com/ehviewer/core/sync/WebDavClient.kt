@@ -1,5 +1,6 @@
 package com.ehviewer.core.sync
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -130,11 +131,14 @@ class WebDavClient(
             if (response.status == 200) return emptyList()
             throw statusException(response, "PROPFIND")
         }
-        return DavXml.parseMultistatus(response.body.decodeToString())
+        return parseMultistatus(response, path)
     }
 
     /**
-     * 远端某个文件在不在、多大；不存在返回 null。
+     * 远端某个文件在不在、多大；**只有明确 404 才返回 null**。
+     *
+     * 401/403、5xx、超时抛 [DavException]；207 没返回目标资源、或响应 XML 解析失败
+     * 按 [DavException.Kind.PROTOCOL] 抛——调用方不得把未知状态当「文件不存在」去创建/覆盖。
      *
      * 用 `PROPFIND depth=0` 而不是 `HEAD`：同步流程本来就在用 PROPFIND，而 HEAD 在
      * nginx / 部分网盘的实现不一致（有的直接 405）。少数服务端对 depth=0 回 200 而不是 207，
@@ -156,9 +160,23 @@ class WebDavClient(
         }
         return when (response.status) {
             404 -> null
-            207 -> DavXml.parseMultistatus(response.body.decodeToString())
-                .firstOrNull { it.path.trimEnd('/') == "/" + path.trim('/') }
-                ?: DavXml.parseMultistatus(response.body.decodeToString()).firstOrNull()
+            207 -> {
+                // 服务端可能回完整服务器路径（含用户填的 base path），也可能回相对 base 的路径；
+                // 两种目标路径都认，但绝不拿「第一个返回的资源」凑数。
+                val expectedFull = normalizeDavPath(urlOf(path)).trimEnd('/')
+                val expectedRelative = "/" + path.trim('/')
+                // 207 只返回目录本身/别的资源、或干脆空 multistatus 都不是「确认缺失」：
+                // 只有明确 404 才允许上层当不存在，否则下一次 PUT 可能覆盖远端。
+                parseMultistatus(response, path).firstOrNull { resource ->
+                    val actual = resource.path.trimEnd('/')
+                    actual == expectedFull || actual == expectedRelative
+                }
+                    ?: throw DavException(
+                        DavException.Kind.PROTOCOL,
+                        207,
+                        "PROPFIND 没有返回目标资源：$path（远端状态未知，不能当文件不存在）",
+                    )
+            }
             in 200..299 -> DavResource(
                 path = "/" + path.trim('/'),
                 isCollection = false,
@@ -168,6 +186,19 @@ class WebDavClient(
             )
             else -> throw statusException(response, "PROPFIND $path")
         }
+    }
+
+    private fun parseMultistatus(response: DavResponse, path: String): List<DavResource> = try {
+        DavXml.parseMultistatus(response.body.decodeToString())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        throw DavException(
+            DavException.Kind.PROTOCOL,
+            response.status,
+            "PROPFIND 响应解析失败：$path",
+            e,
+        )
     }
 
     /**

@@ -85,12 +85,16 @@ import com.hippo.ehviewer.ui.tools.dataStateFlow
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.CrashHandler
+import com.hippo.ehviewer.util.DeviceLogGate
 import com.hippo.ehviewer.util.FavouriteStatusRouter
 import com.hippo.ehviewer.util.FileUtils
+import com.hippo.ehviewer.util.GatedLogcatLogger
+import com.hippo.ehviewer.util.LogPolicy
 import com.hippo.ehviewer.util.OSUtils
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import logcat.AndroidLogcatLogger
 import logcat.LogPriority
@@ -150,9 +154,14 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
                     AppCompatDelegate.setDefaultNightMode(mode)
                 }
             }
-            LogcatLogger.loggers += AndroidLogcatLogger(LogPriority.VERBOSE)
-            Settings.saveCrashLog.valueFlow().collect {
-                if (it) {
+            LogcatLogger.loggers += GatedLogcatLogger(AndroidLogcatLogger(LogPriority.VERBOSE)) {
+                DeviceLogGate.logcatAllowed()
+            }
+            combine(Settings.logEnabled.valueFlow(), Settings.saveCrashLog.valueFlow()) { logEnabled, saveCrashLog ->
+                logEnabled to saveCrashLog
+            }.collect { (logEnabled, saveCrashLog) ->
+                DeviceLogGate.update(logEnabled, saveCrashLog)
+                if (LogPolicy.logcatAllowed(logEnabled, saveCrashLog)) {
                     LogcatLogger.install()
                 } else {
                     LogcatLogger.uninstall()

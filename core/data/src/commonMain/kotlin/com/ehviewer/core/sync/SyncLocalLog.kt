@@ -11,6 +11,36 @@ interface SyncLogStore {
     suspend fun saveState(deviceId: String, state: Map<String, String>)
 }
 
+/**
+ * 用户主动删除的同步日志。
+ *
+ * 快照可能按窗口截断（HISTORY 只留最近 N 条），也可能因为读取失败/窗口缩小而少了条目，
+ * **绝不能**拿「这次快照里没有」推断删除。只有这里明确记录的槽位才允许生成 DEL 墓碑。
+ */
+data class SyncDeleteRecord(
+    val time: Long,
+    /** 同槽位每次 record 都是新版本；commit/consume 必须匹配读取时的版本，旧回调无效。 */
+    val revision: Long,
+)
+
+interface SyncDeleteSource {
+    /**
+     * 已确认完成的主动删除：槽位（`entity|site:gid`）→ 删除时间与版本。
+     *
+     * 只有数据库删除已经完成并标为 committed 的记录才能返回；还在 intent 阶段的记录不得生成 DEL。
+     * 读取失败必须抛异常（中止本次同步），不能吞成空表。
+     */
+    suspend fun pendingDeletes(entity: String): Map<String, SyncDeleteRecord>
+
+    /**
+     * 删除已经写入本机同步日志并落盘后调用，确认消费。
+     *
+     * 只有在 DEL op 保存成功后才调用；消费失败可以重试，最坏多生成一条新 seq 的 DEL，
+     * 但不能在删除未落日志前丢失记录。消费必须按读取时的 revision 匹配，不能误消费期间产生的新记录。
+     */
+    suspend fun consumeDeletes(entity: String, deletes: Map<String, SyncDeleteRecord>)
+}
+
 class InMemorySyncLogStore : SyncLogStore {
     private val ops = mutableMapOf<String, List<SyncOp>>()
     private val state = mutableMapOf<String, Map<String, String>>()
@@ -113,12 +143,27 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
         var seq = maxOf(knownMaxSeq, ops.maxOfOrNull { it.seq } ?: 0L) + 1
         val previous = stateOf(deviceId)
         val current = LinkedHashMap<String, String>()
+        val historyTimes = HashMap<String, Long>()
         val newOps = ArrayList<SyncOp>()
+        val ackDeletes = LinkedHashMap<String, MutableMap<String, SyncDeleteRecord>>()
+        val deleteSource = source as? SyncDeleteSource
+        // 先读已确认删除，再采集当前快照：已 committed 的删除意味着数据库删除已经成功完成，
+        // 之后快照里若还有该条目只能是删除后的重新写入/回写，而不是拍在删除之前的旧快照。
+        // 这样并发删除最多推迟一轮生成 DEL，不会因为快照过期把 DEL 误判成「重新存在」而吞掉。
+        val pendingByEntity = LinkedHashMap<String, Map<String, SyncDeleteRecord>>()
+        if (deleteSource != null) {
+            options.entities.forEach { entity ->
+                pendingByEntity[entity] = deleteSource.pendingDeletes(entity)
+            }
+        }
 
         options.entities.forEach { entity ->
             source.snapshot(entity).forEach { (slot, payload) ->
                 val canonical = canonicalPayload(payload)
                 current[slot] = canonical
+                if (entity == SyncEntity.HISTORY) {
+                    payloadTime(payload)?.let { historyTimes[slot] = it }
+                }
                 if (previous[slot] != canonical) {
                     newOps += SyncOp(
                         seq = seq++,
@@ -133,10 +178,13 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
             }
         }
 
-        // 上次有、这次没有 → 本机删了，写墓碑
+        // 上次有、这次没有 → 本机删了，写墓碑。
+        // HISTORY 例外：快照会按 historyLimit 截断，窗口变化/缩限并不等于用户删除；
+        // 历史删除只从 [SyncDeleteSource.pendingDeletes] 的显式记录生成墓碑。
         previous.keys.filter { it !in current }.forEach { slot ->
             val entity = slot.substringBefore('|')
             if (entity !in options.entities) return@forEach
+            if (entity == SyncEntity.HISTORY) return@forEach
             newOps += SyncOp(
                 seq = seq++,
                 dev = deviceId,
@@ -148,10 +196,45 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
             )
         }
 
+        if (deleteSource != null) {
+            options.entities.forEach { entity ->
+                val pending = pendingByEntity[entity].orEmpty()
+                if (pending.isNotEmpty()) {
+                    val acked = LinkedHashMap<String, SyncDeleteRecord>()
+                    pending.forEach { (slot, delete) ->
+                        if (!slot.startsWith("$entity|")) return@forEach
+                        acked[slot] = delete
+                        // 已确认的删除在快照之前已完成（pending 先于快照读取）。快照里还有记录时，
+                        // 只有条目时间晚于删除时间才视为删除后重新加入；时间不晚于删除时间
+                        // （远端回写旧值/同毫秒/时钟回拨）仍生成 DEL，由同步保护在本地确为新写入时补 SET。
+                        if (entity == SyncEntity.HISTORY) {
+                            val currentTime = historyTimes[slot]
+                            if (currentTime != null && currentTime > delete.time) return@forEach
+                        } else if (slot in current) {
+                            return@forEach
+                        }
+                        newOps += SyncOp(
+                            seq = seq++,
+                            dev = deviceId,
+                            // 显式删除的墓碑时间用真实删除时间；同步期间重新加入的判断和墓碑清理都以它为准。
+                            ts = delete.time,
+                            e = entity,
+                            k = slot.substringAfter('|'),
+                            op = SyncOpType.DEL,
+                            d = null,
+                        )
+                    }
+                    if (acked.isNotEmpty()) ackDeletes[entity] = acked
+                }
+            }
+        }
+
         ops += newOps
         if (newOps.isNotEmpty()) store.saveOps(deviceId, ops)
         lastSynced[deviceId] = current
         store.saveState(deviceId, current)
+        // op 已落本机日志后才消费显式删除；失败保留记录，下一轮重补 DEL 也不会漏删
+        ackDeletes.forEach { (entity, deletes) -> deleteSource?.consumeDeletes(entity, deletes) }
         return newOps
     }
 
@@ -163,16 +246,40 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
      * 同步都把同一批记录重推一遍：seq 一路涨，冲突刚处理完就被新 seq 顶掉，收口永远不中。
      * 2026-12-06 在设备上抓到「每轮固定推 53 条、同一本 seq 1372→1425→1479」就是这个。
      */
-    suspend fun remember(deviceId: String, source: SyncSource, options: SyncOptions) {
+    suspend fun remember(
+        deviceId: String,
+        source: SyncSource,
+        options: SyncOptions,
+        merged: MergeResult? = null,
+    ) {
         val state = LinkedHashMap<String, String>()
         options.entities.forEach { entity ->
-            source.snapshot(entity).forEach { (slot, payload) -> state[slot] = canonicalPayload(payload) }
+            source.snapshot(entity).forEach { (slot, payload) ->
+                val canonical = canonicalPayload(payload)
+                // 本轮合并结果没有覆盖到的 HISTORY 行（例如同步期间重新加入、或被墓碑保护跳过删除）
+                // 不能记成「已同步」，否则下一轮 collectLocalChanges 会认为没变化而永久不推 SET。
+                // 故意从上次快照里省略，让下一轮按正常差异补推。
+                // 但 winner 是已超过保留期的 expired tombstone（本轮不应用）时保持既有语义：
+                // 本地行仍记入上次状态，不能因补推 SET 把远端已过期的删除重新复活。
+                if (entity == SyncEntity.HISTORY && merged != null) {
+                    val live = merged.live[slot]
+                    val expired = merged.expiredTombstones.containsKey(slot)
+                    if (!expired && (live == null || canonicalPayload(live.d) != canonical)) return@forEach
+                }
+                state[slot] = canonical
+            }
         }
         lastSynced[deviceId] = state
         store.saveState(deviceId, state)
     }
 
     companion object {
+        private fun payloadTime(payload: Map<String, Any?>?): Long? = when (val value = payload?.get("time")) {
+            is Number -> value.toLong()
+            is String -> value.toLongOrNull()
+            else -> null
+        }
+
         /**
          * 只比内容，不比格式：键排序后拼起来，用来判断「这条真的变了没」。
          *
