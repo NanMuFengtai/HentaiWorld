@@ -5,7 +5,12 @@ import nl.adaptivity.xmlutil.xmlStreaming
 
 /** PROPFIND 回来的一个资源。 */
 data class DavResource(
-    /** 已解码的路径，以 `/` 开头；不含 scheme 与 host */
+    /**
+     * 已解码的路径，以 `/` 开头；不含 scheme 与 host。
+     *
+     * [DavXml.parseMultistatus] 保留服务端返回的完整路径；[WebDavClient] 的 `list`/`stat`
+     * 会再按用户填写的 base path 归一成 client 相对路径（`/ehviewer-pro/...`）。
+     */
     val path: String,
     val isCollection: Boolean,
     val contentLength: Long?,

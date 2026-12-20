@@ -8,9 +8,16 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 /** 内存版 WebDAV：只实现同步用到的四个动作，够把两台设备的往返跑通。 */
-private class InMemoryDav(private val base: String = "https://dav/x") : DavTransport {
+private class InMemoryDav(
+    private val base: String = "https://dav/x",
+    /** 模拟 RFC 标准服务端：PROPFIND href 带完整 base path（如 `/dav/...`）。 */
+    private val hrefPrefix: String = "",
+    /** 模拟 Nextcloud 在 depth=1 响应里把请求的集合自己也列出来。 */
+    private val includeSelfInList: Boolean = false,
+) : DavTransport {
     val files = mutableMapOf<String, ByteArray>()
     val dirs = mutableSetOf<String>()
+    val requests = mutableListOf<DavRequest>()
     var putCount = 0
     var failNextPut = false
     var onRequest: ((DavRequest) -> DavResponse?)? = null
@@ -18,6 +25,7 @@ private class InMemoryDav(private val base: String = "https://dav/x") : DavTrans
     private fun path(url: String) = url.removePrefix(base).ifEmpty { "/" }
 
     override suspend fun execute(request: DavRequest): DavResponse {
+        requests += request
         onRequest?.invoke(request)?.let { return it }
         val p = path(request.url)
         return when (request.method) {
@@ -40,7 +48,7 @@ private class InMemoryDav(private val base: String = "https://dav/x") : DavTrans
                 // 文件：depth=0 探查（stat）要能拿到 content-length，否则引擎会以为远端没有这份日志
                 val file = files[p]
                 if (file != null) {
-                    val row = "<d:response><d:href>$p</d:href><d:propstat><d:prop>" +
+                    val row = "<d:response><d:href>$hrefPrefix$p</d:href><d:propstat><d:prop>" +
                         "<d:resourcetype/><d:getcontentlength>${file.size}</d:getcontentlength>" +
                         "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
                     return DavResponse(
@@ -58,14 +66,21 @@ private class InMemoryDav(private val base: String = "https://dav/x") : DavTrans
                     if (rest.isNotEmpty()) children += prefix + rest.substringBefore('/')
                 }
                 val rows = children.joinToString("") { child ->
-                    "<d:response><d:href>$child/</d:href><d:propstat><d:prop>" +
+                    "<d:response><d:href>$hrefPrefix$child/</d:href><d:propstat><d:prop>" +
                         "<d:resourcetype><d:collection/></d:resourcetype>" +
                         "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                }
+                val selfRow = if (includeSelfInList && request.headers["Depth"] == "1") {
+                    "<d:response><d:href>$hrefPrefix$p/</d:href><d:propstat><d:prop>" +
+                        "<d:resourcetype><d:collection/></d:resourcetype>" +
+                        "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                } else {
+                    ""
                 }
                 DavResponse(
                     207,
                     emptyMap(),
-                    ("<d:multistatus xmlns:d=\"DAV:\">$rows</d:multistatus>").encodeToByteArray(),
+                    ("<d:multistatus xmlns:d=\"DAV:\">$selfRow$rows</d:multistatus>").encodeToByteArray(),
                 )
             }
             "DELETE" -> {
@@ -902,6 +917,54 @@ class SyncEngineTest {
         val ownOps = SyncCodec.decodeAll(dav.files.getValue(ownPath).decodeToString()).ops
         assertTrue(ownOps.none { !it.isDelete && it.slot == slot && it.seq > expiredTombstone.seq })
         assertTrue(a.has(SyncEntity.HISTORY, "eh", 1))
+    }
+
+    @Test
+    fun `带路径前缀的 WebDAV 不误判自身设备且另一台设备日志可拉取和传播删除`() = runTest {
+        val cases = listOf(
+            "https://dav/dav" to "/dav",
+            "https://dav/remote.php/dav/files/user" to "/remote.php/dav/files/user",
+        )
+        for ((baseUrl, prefix) in cases) {
+            val options = SyncOptions(entities = listOf(SyncEntity.HISTORY))
+            val dav = InMemoryDav(base = baseUrl, hrefPrefix = prefix, includeSelfInList = true)
+            val client = WebDavClient(baseUrl = baseUrl, transport = dav, sleeper = {}, maxAttempts = 2)
+            val logA = InMemorySyncLogStore()
+            val logB = InMemorySyncLogStore()
+            val a = FakeStore().apply { put(SyncEntity.HISTORY, "eh", 1, mapOf("time" to 100L)) }
+            val b = FakeStore()
+            val doublePrefix = baseUrl + prefix + "/"
+
+            val firstA = engineWithLog(client, a, a, "devA", logA, options).sync(0)
+            assertEquals(1, firstA.devices, "只有本机时设备数必须为 1：$baseUrl")
+            assertTrue(dav.requests.all { it.url.startsWith("$baseUrl/") }, "请求必须基于单层 base：$baseUrl")
+            assertTrue(
+                dav.requests.none { it.url.startsWith(doublePrefix) },
+                "不得出现重复 base path：${dav.requests.map { it.url }}",
+            )
+            assertTrue(dav.requests.any { it.url == "$baseUrl/ehviewer-pro/devices/devA/ops.jsonl" })
+
+            val firstB = engineWithLog(client, b, b, "devB", logB, options).sync(0)
+            assertEquals(2, firstB.devices, "A/B 两台设备：$baseUrl")
+            assertTrue(b.has(SyncEntity.HISTORY, "eh", 1), "B 应拉到 A 的历史：$baseUrl")
+            assertTrue(
+                dav.requests.any { it.method == "GET" && it.url == "$baseUrl/ehviewer-pro/devices/devA/ops.jsonl" },
+            )
+            assertTrue(
+                dav.requests.none { it.url.startsWith(doublePrefix) },
+                "读取另一台设备日志也不得重复 base path：${dav.requests.map { it.url }}",
+            )
+
+            a.deleteHistoryExplicitly("eh", 1)
+            engineWithLog(client, a, a, "devA", logA, options).sync(firstA.maxSeq)
+            val secondB = engineWithLog(client, b, b, "devB", logB, options).sync(firstB.maxSeq)
+            assertEquals(2, secondB.devices, "删除后设备数仍为 2：$baseUrl")
+            assertTrue(!b.has(SyncEntity.HISTORY, "eh", 1), "远端删除应传播到 B：$baseUrl")
+            assertTrue(
+                dav.requests.none { it.url.startsWith(doublePrefix) },
+                "完整同步周期不得出现重复 base path：${dav.requests.map { it.url }}",
+            )
+        }
     }
 
     private fun op(seq: Long) = SyncOp(
