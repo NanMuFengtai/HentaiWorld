@@ -103,6 +103,15 @@ class WebDavClient(
     private val sleeper: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val root: String = baseUrl.trim().trimEnd('/')
+    private val rootOrigin: String = DavUrl.originOf(root)
+
+    /**
+     * 用户填写的 WebDAV 根路径（已解码、去掉尾斜杠），例如 `/dav` 或
+     * `/remote.php/dav/files/user`。服务端 PROPFIND href 可能带这段前缀，也可能不带；
+     * 对外返回的 [DavResource.path] 一律归一到相对这段前缀的路径（`/ehviewer-pro/...`），
+     * 这样调用方拼接路径再经 [urlOf] 请求时不会出现重复 base path。
+     */
+    private val basePath: String = normalizeDavPath(root.removePrefix(rootOrigin)).trimEnd('/')
 
     init {
         require(root.startsWith("http://") || root.startsWith("https://")) {
@@ -110,7 +119,11 @@ class WebDavClient(
         }
     }
 
-    /** 列目录。depth=0 只看自己，depth=1 列直接子项。 */
+    /**
+     * 列目录。depth=0 只看自己，depth=1 列直接子项。
+     *
+     * 返回的资源路径已按 [basePath] 归一到 client 相对路径。
+     */
     suspend fun list(path: String, depth: Int = 1): List<DavResource> {
         val response = withRetry("PROPFIND") {
             send(
@@ -162,14 +175,13 @@ class WebDavClient(
             404 -> null
             207 -> {
                 // 服务端可能回完整服务器路径（含用户填的 base path），也可能回相对 base 的路径；
-                // 两种目标路径都认，但绝不拿「第一个返回的资源」凑数。
-                val expectedFull = normalizeDavPath(urlOf(path)).trimEnd('/')
+                // parseMultistatus 已把两种形态都归一成 client 相对路径，两种都认，
+                // 但绝不拿「第一个返回的资源」凑数。
                 val expectedRelative = "/" + path.trim('/')
                 // 207 只返回目录本身/别的资源、或干脆空 multistatus 都不是「确认缺失」：
                 // 只有明确 404 才允许上层当不存在，否则下一次 PUT 可能覆盖远端。
                 parseMultistatus(response, path).firstOrNull { resource ->
-                    val actual = resource.path.trimEnd('/')
-                    actual == expectedFull || actual == expectedRelative
+                    resource.path.trimEnd('/') == expectedRelative.trimEnd('/')
                 }
                     ?: throw DavException(
                         DavException.Kind.PROTOCOL,
@@ -189,7 +201,9 @@ class WebDavClient(
     }
 
     private fun parseMultistatus(response: DavResponse, path: String): List<DavResource> = try {
-        DavXml.parseMultistatus(response.body.decodeToString())
+        DavXml.parseMultistatus(response.body.decodeToString()).map { resource ->
+            resource.copy(path = clientRelativePath(resource.path))
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
@@ -199,6 +213,17 @@ class WebDavClient(
             "PROPFIND 响应解析失败：$path",
             e,
         )
+    }
+
+    /** 把 DavXml 已解码的服务器绝对路径按 base path 归一成 client 相对路径。 */
+    private fun clientRelativePath(serverPath: String): String {
+        if (basePath.isEmpty()) return serverPath
+        if (serverPath == basePath) return "/"
+        if (serverPath.startsWith("$basePath/")) {
+            return serverPath.removePrefix(basePath).ifEmpty { "/" }
+        }
+        // 本来就不带 base path 的相对路径：保持兼容，原样作为 client 相对路径。
+        return serverPath
     }
 
     /**

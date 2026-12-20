@@ -241,8 +241,88 @@ class WebDavClientTest {
         }
         val resource = client(transport, baseUrl = "https://dav.example.com/dav-sub")
             .stat("ehviewer-pro/devices/a/ops.jsonl")
-        assertEquals("/dav-sub/ehviewer-pro/devices/a/ops.jsonl", resource?.path)
+        assertEquals("/ehviewer-pro/devices/a/ops.jsonl", resource?.path)
         assertEquals(99L, resource?.contentLength)
+    }
+
+    @Test
+    fun `stat 207 base path 下相对 href 也归一并命中`() = runTest {
+        val transport = FakeTransport { _, _ ->
+            response(
+                207,
+                """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/ehviewer-pro/devices/a/ops.jsonl</d:href>""" +
+                    """<d:propstat><d:prop><d:getcontentlength>77</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>""",
+            )
+        }
+        val resource = client(transport, baseUrl = "https://dav.example.com/dav-sub")
+            .stat("ehviewer-pro/devices/a/ops.jsonl")
+        assertEquals("/ehviewer-pro/devices/a/ops.jsonl", resource?.path)
+        assertEquals(77L, resource?.contentLength)
+    }
+
+    @Test
+    fun `list 207 按 base path 归一完整绝对 href 与相对 href`() = runTest {
+        val transport = FakeTransport { _, _ ->
+            response(
+                207,
+                """<d:multistatus xmlns:d="DAV:">""" +
+                    """<d:response><d:href>/dav/ehviewer-pro/devices/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>""" +
+                    """<d:response><d:href>/dav/ehviewer-pro/devices/devA/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>""" +
+                    """<d:response><d:href>/ehviewer-pro/devices/devB</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>""" +
+                    """<d:response><d:href>https://dav.example.com/dav/ehviewer-pro/devices/devC/ops.jsonl</d:href><d:propstat><d:prop><d:resourcetype/></d:prop></d:propstat></d:response>""" +
+                    """</d:multistatus>""",
+            )
+        }
+        val resources = client(transport, baseUrl = "https://dav.example.com/dav")
+            .list("ehviewer-pro/devices", depth = 1)
+        assertEquals(
+            listOf(
+                "/ehviewer-pro/devices",
+                "/ehviewer-pro/devices/devA",
+                "/ehviewer-pro/devices/devB",
+                "/ehviewer-pro/devices/devC/ops.jsonl",
+            ),
+            resources.map { it.path },
+        )
+        assertEquals(listOf(true, true, true, false), resources.map { it.isCollection })
+        assertEquals("https://dav.example.com/dav/ehviewer-pro/devices", transport.requests.single().url)
+    }
+
+    @Test
+    fun `list 207 多级 remote php base path 含编码字符和尾斜杠也归一`() = runTest {
+        val encodedBase = "https://cloud.example.com/remote.php/dav/files/%E5%BE%88%E5%A4%AA/"
+        val transport = FakeTransport { _, _ ->
+            response(
+                207,
+                """<d:multistatus xmlns:d="DAV:">""" +
+                    """<d:response><d:href>/remote.php/dav/files/%E5%BE%88%E5%A4%AA/ehviewer-pro/devices/devA/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>""" +
+                    """<d:response><d:href>/ehviewer-pro/devices/devB/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>""" +
+                    """</d:multistatus>""",
+            )
+        }
+        val resources = client(transport, baseUrl = encodedBase).list("ehviewer-pro/devices", depth = 1)
+        assertEquals(listOf("/ehviewer-pro/devices/devA", "/ehviewer-pro/devices/devB"), resources.map { it.path })
+        assertEquals(
+            "https://cloud.example.com/remote.php/dav/files/%E5%BE%88%E5%A4%AA/ehviewer-pro/devices",
+            transport.requests.single().url,
+        )
+    }
+
+    @Test
+    fun `stat 207 多级编码 base path 下完整 href 归一并命中`() = runTest {
+        val transport = FakeTransport { _, _ ->
+            response(
+                207,
+                """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/remote.php/dav/files/%E5%BE%88%E5%A4%AA/ehviewer-pro/devices/a/ops.jsonl</d:href>""" +
+                    """<d:propstat><d:prop><d:getcontentlength>55</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>""",
+            )
+        }
+        val resource = client(
+            transport,
+            baseUrl = "https://cloud.example.com/remote.php/dav/files/%E5%BE%88%E5%A4%AA/",
+        ).stat("ehviewer-pro/devices/a/ops.jsonl")
+        assertEquals("/ehviewer-pro/devices/a/ops.jsonl", resource?.path)
+        assertEquals(55L, resource?.contentLength)
     }
 
     @Test
