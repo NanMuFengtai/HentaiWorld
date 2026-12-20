@@ -16,6 +16,7 @@ import com.ehviewer.core.files.toOkioPath
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.spider.SpiderDen
+import com.hippo.ehviewer.util.LogPolicy
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
@@ -78,7 +79,10 @@ object ExportRunner {
         // 以前直接返回 missing()，界面上显示成「已取消」，用户以为是自己点的。
         // 现在把没做的条目逐条标成写失败，导出记录里能看到原因。
         if (!directory.exists()) {
-            com.hippo.ehviewer.util.AppLog.e("EXPORT", "目标目录不存在 job=$jobId uri=${job.targetUri}")
+            com.hippo.ehviewer.util.AppLog.e(
+                "EXPORT",
+                "目标目录不存在 job=$jobId uri=${LogPolicy.originOf(job.targetUri.toString())}",
+            )
             failAllPending(queue, ExportReason.TARGET_UNAVAILABLE)
             persist(job, queue, ExportJobState.FINISHED)
             return@withContext ExportResult.done(queue)

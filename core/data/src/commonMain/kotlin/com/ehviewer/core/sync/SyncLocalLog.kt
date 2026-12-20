@@ -11,6 +11,29 @@ interface SyncLogStore {
     suspend fun saveState(deviceId: String, state: Map<String, String>)
 }
 
+/**
+ * 用户主动删除的同步日志。
+ *
+ * 快照可能按窗口截断（HISTORY 只留最近 N 条），也可能因为读取失败/窗口缩小而少了条目，
+ * **绝不能**拿「这次快照里没有」推断删除。只有这里明确记录的槽位才允许生成 DEL 墓碑。
+ */
+interface SyncDeleteSource {
+    /**
+     * 待同步的主动删除：槽位（`entity|site:gid`）→ 删除时间。
+     *
+     * 读取失败必须抛异常（中止本次同步），不能吞成空表。
+     */
+    suspend fun pendingDeletes(entity: String): Map<String, Long>
+
+    /**
+     * 删除已经写入本机同步日志并落盘后调用，确认消费。
+     *
+     * 只有在 DEL op 保存成功后才调用；消费失败可以重试，最坏多生成一条新 seq 的 DEL，
+     * 但不能在删除未落日志前丢失记录。
+     */
+    suspend fun consumeDeletes(entity: String, slots: Collection<String>)
+}
+
 class InMemorySyncLogStore : SyncLogStore {
     private val ops = mutableMapOf<String, List<SyncOp>>()
     private val state = mutableMapOf<String, Map<String, String>>()
@@ -114,6 +137,7 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
         val previous = stateOf(deviceId)
         val current = LinkedHashMap<String, String>()
         val newOps = ArrayList<SyncOp>()
+        val ackDeletes = LinkedHashMap<String, MutableSet<String>>()
 
         options.entities.forEach { entity ->
             source.snapshot(entity).forEach { (slot, payload) ->
@@ -133,10 +157,13 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
             }
         }
 
-        // 上次有、这次没有 → 本机删了，写墓碑
+        // 上次有、这次没有 → 本机删了，写墓碑。
+        // HISTORY 例外：快照会按 historyLimit 截断，窗口变化/缩限并不等于用户删除；
+        // 历史删除只从 [SyncDeleteSource.pendingDeletes] 的显式记录生成墓碑。
         previous.keys.filter { it !in current }.forEach { slot ->
             val entity = slot.substringBefore('|')
             if (entity !in options.entities) return@forEach
+            if (entity == SyncEntity.HISTORY) return@forEach
             newOps += SyncOp(
                 seq = seq++,
                 dev = deviceId,
@@ -148,10 +175,38 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
             )
         }
 
+        val deleteSource = source as? SyncDeleteSource
+        if (deleteSource != null) {
+            options.entities.forEach { entity ->
+                val pending = deleteSource.pendingDeletes(entity)
+                if (pending.isNotEmpty()) {
+                    val acked = LinkedHashSet<String>()
+                    pending.forEach { (slot, _) ->
+                        if (!slot.startsWith("$entity|")) return@forEach
+                        acked += slot
+                        // 删除记录之后又重新存在：以当前库为准，不产生墓碑
+                        if (slot in current) return@forEach
+                        newOps += SyncOp(
+                            seq = seq++,
+                            dev = deviceId,
+                            ts = now,
+                            e = entity,
+                            k = slot.substringAfter('|'),
+                            op = SyncOpType.DEL,
+                            d = null,
+                        )
+                    }
+                    if (acked.isNotEmpty()) ackDeletes[entity] = acked
+                }
+            }
+        }
+
         ops += newOps
         if (newOps.isNotEmpty()) store.saveOps(deviceId, ops)
         lastSynced[deviceId] = current
         store.saveState(deviceId, current)
+        // op 已落本机日志后才消费显式删除；失败保留记录，下一轮重补 DEL 也不会漏删
+        ackDeletes.forEach { (entity, slots) -> deleteSource?.consumeDeletes(entity, slots) }
         return newOps
     }
 

@@ -17,6 +17,7 @@ import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
 import com.hippo.ehviewer.ui.main.AdvanceTable
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.LogPolicy
 import io.ktor.http.URLBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -298,8 +299,8 @@ private object EhSearchHandler : SourceSearchHandler {
             // 兜底：调用方若把裸 token 当 nextUrl 传进来，也按原查询 URL 补成合法地址。
             else -> ehNextPageUrl(baseUrl, nextUrl)
         }
-        // 一行日志把真正发出去的 URL 打出来：以后问「筛选传没传/翻页对不对」不用再翻代码
-        AppLog.i("SourceSearch", "EH url=$url")
+        // 只留来源和长度+短哈希，不把 f_search 搜索词/查询参数写进日志
+        AppLog.i("SourceSearch", "EH ${LogPolicy.originOf(baseUrl)} url=${LogPolicy.digest(url)}")
         val result = EhEngine.getGalleryList(url)
         val items = result.galleryInfoList.map { info ->
             ResearchItem(
@@ -333,7 +334,10 @@ private object NhentaiSearchHandler : SourceSearchHandler {
         val apiPage = page + 1
         // v2 接口直接吃 popular-today / popular-week / popular-month（2026-12-13 实测）
         val query = nhentaiSearchQuery(mapping.text, filter?.language)
-        AppLog.i("SourceSearch", "NHENTAI query=$query sort=${filter?.sort ?: NhentaiApi.SORT_DATE}")
+        AppLog.i(
+            "SourceSearch",
+            "NHENTAI query=${LogPolicy.digest(query)} sort=${filter?.sort ?: NhentaiApi.SORT_DATE}",
+        )
         val paged = NhentaiApi.search(query, apiPage, sort = filter?.sort ?: NhentaiApi.SORT_DATE)
         val items = paged.result.map { item ->
             ResearchItem(

@@ -4,6 +4,7 @@ import android.util.LruCache
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.source.SourceImage
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.LogPolicy
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +70,7 @@ object HitomiImages {
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 last = e
-                AppLog.w(TAG, "download $url failed: ${e.message}", e)
+                AppLog.w(TAG, "download ${LogPolicy.originOf(url)} failed: ${e.javaClass.simpleName}", e)
             }
         }
         throw last ?: IOException("hitomi 图片地址为空")

@@ -52,6 +52,8 @@ import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.sendTo
 import com.ehviewer.core.model.GalleryInfo
 import com.ehviewer.core.model.SiteKey
+import com.ehviewer.core.sync.SyncEntity
+import com.ehviewer.core.sync.syncSlot
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.history.EH_HISTORY_SQL
@@ -60,6 +62,7 @@ import com.hippo.ehviewer.search.DOWNLOADED_GIDS_SQL
 import com.hippo.ehviewer.search.LOCAL_FAVORITE_GIDS_SQL
 import com.hippo.ehviewer.search.countsAsDownloaded
 import com.hippo.ehviewer.search.inPlaceholders
+import com.hippo.ehviewer.sync.HistoryDeleteJournal
 import com.hippo.ehviewer.util.AppLog
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -743,6 +746,9 @@ object EhDB {
     }
 
     suspend fun deleteHistoryInfo(galleryInfo: GalleryEntity) {
+        HistoryDeleteJournal.shared.record(
+            listOf(syncSlot(SyncEntity.HISTORY, galleryInfo.site, galleryInfo.gid)),
+        )
         val dao = db.historyDao()
         dao.deleteByKey(galleryInfo.site, galleryInfo.gid)
         deleteGalleryInfo(galleryInfo)
@@ -751,6 +757,9 @@ object EhDB {
     suspend fun clearHistoryInfo() {
         val dao = db.historyDao()
         val historyList = dao.list()
+        HistoryDeleteJournal.shared.record(
+            historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) },
+        )
         dao.deleteAll()
         historyList.forEach { runCatching { db.galleryDao().deleteByKey(it.site, it.gid) } }
     }
@@ -764,16 +773,28 @@ object EhDB {
      * [com.hippo.ehviewer.history.UnifiedHistory.clear] 或
      * [com.hippo.ehviewer.history.UnifiedHistory.clearAll]。
      */
-    suspend fun clearHistoryInfo(site: String): Int = db.historyDao().deleteBySite(site)
+    suspend fun clearHistoryInfo(site: String): Int {
+        val dao = db.historyDao()
+        val historyList = dao.list().filter { it.site == site }
+        HistoryDeleteJournal.shared.record(
+            historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) },
+        )
+        return dao.deleteBySite(site)
+    }
 
     /**
      * 只删除 HISTORY 行：`site == null` 清所有来源，否则只清该来源。
      * 与旧 [clearHistoryInfo] 不同，**不删 GALLERIES**（因此不会级联删 PROGRESS，也不碰收藏/下载）。
      */
-    suspend fun clearHistoryRows(site: String? = null): Int = if (site == null) {
-        db.historyDao().deleteAllRows()
-    } else {
-        db.historyDao().deleteBySite(site)
+    suspend fun clearHistoryRows(site: String? = null): Int {
+        val dao = db.historyDao()
+        val historyList = dao.list().let { rows ->
+            if (site == null) rows else rows.filter { it.site == site }
+        }
+        HistoryDeleteJournal.shared.record(
+            historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) },
+        )
+        return if (site == null) dao.deleteAllRows() else dao.deleteBySite(site)
     }
 
     /** Room 中指定来源（`site == null` 为全部来源）的 HISTORY 行数；不含 JSON 来源历史。 */

@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.sync
 
 import com.ehviewer.core.database.model.GalleryEntity
+import com.ehviewer.core.sync.SyncDeleteSource
 import com.ehviewer.core.sync.SyncEntity
 import com.ehviewer.core.sync.SyncOp
 import com.ehviewer.core.sync.SyncSink
@@ -16,7 +17,7 @@ import com.hippo.ehviewer.progress.ProgressStore
  * 每个实体只带「跨设备真正需要」的字段：画廊要标题/页数/标签（另一台设备不联网也能显示收藏列表），
  * 收藏/历史只带时间，进度只带页码。
  */
-class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
+class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDeleteSource {
 
     override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> = when (entity) {
         SyncEntity.GALLERY -> EhDB.syncGalleryRows().associate { gallery ->
@@ -91,6 +92,12 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink {
                 if (live.isNotEmpty() || tombstones.isNotEmpty()) ProgressStore.flush()
             }
         }
+    }
+
+    override suspend fun pendingDeletes(entity: String): Map<String, Long> = if (entity == SyncEntity.HISTORY) HistoryDeleteJournal.shared.pending(entity) else emptyMap()
+
+    override suspend fun consumeDeletes(entity: String, slots: Collection<String>) {
+        if (entity == SyncEntity.HISTORY) HistoryDeleteJournal.shared.consume(slots)
     }
 
     private fun galleryPayload(gallery: GalleryEntity): Map<String, Any?> = mapOf(

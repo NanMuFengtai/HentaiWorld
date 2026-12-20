@@ -148,6 +148,7 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitInputText
 import com.hippo.ehviewer.ui.tools.awaitSelectAction
 import com.hippo.ehviewer.ui.tools.awaitSelectItemWithCheckBox
+import com.hippo.ehviewer.util.LogPolicy
 import com.hippo.ehviewer.util.awaitActivityResult
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -245,7 +246,10 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             com.hippo.ehviewer.util.AppLog.i("EXPORT_DIAG", "SAF returned null (cancelled)")
             return
         }
-        com.hippo.ehviewer.util.AppLog.i("EXPORT_DIAG", "SAF returned uri=$uri")
+        com.hippo.ehviewer.util.AppLog.i(
+            "EXPORT_DIAG",
+            "SAF returned uri=${LogPolicy.originOf(uri.toString())}",
+        )
         runCatching {
             exportContext.contentResolver.takePersistableUriPermission(
                 uri,

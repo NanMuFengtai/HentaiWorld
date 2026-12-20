@@ -6,6 +6,7 @@ import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.screen.jm.JmDetailArgs
 import com.hippo.ehviewer.ui.screen.wrapTagKeyword
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.LogPolicy
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 
 private const val TAG = "UnifiedSearch"
@@ -20,11 +21,11 @@ fun DestinationsNavigator.openUnifiedSearch(origin: String, query: String) {
     val jmCode = JmSearchCode.parse(text)
     if (jmCode?.explicit == true) {
         // 「无论什么情况下打出 jmxxxxx 码都直达那本」：各列表页自己的搜索条都汇到这条
-        AppLog.i(TAG, "open jm detail id=${jmCode.albumId} origin=$origin query=$text")
+        AppLog.i(TAG, "open jm detail origin=$origin query=${LogPolicy.digest(text)}")
         navigate(JmDetailScreenDestination(JmDetailArgs(jmCode.albumId)))
         return
     }
-    AppLog.i(TAG, "open origin=$origin query=$text")
+    AppLog.i(TAG, "open origin=$origin query=${LogPolicy.digest(text)}")
     navigate(SourceResearchScreenDestination(source = origin, query = text))
 }
 

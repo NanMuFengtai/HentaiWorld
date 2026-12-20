@@ -10,6 +10,7 @@ import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDateIndex
 import com.hippo.ehviewer.util.AppLog
+import com.hippo.ehviewer.util.LogPolicy
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.tarsin.coroutines.runSuspendCatching
@@ -202,7 +203,11 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
                     loadedOnce = true
                 }
                 .onFailure { throwable ->
-                    AppLog.e(TAG, "load page $next failed mode=${args.mode} query=$activeQuery", throwable)
+                    AppLog.e(
+                        TAG,
+                        "load page $next failed mode=${args.mode} query=${LogPolicy.digest(activeQuery)}",
+                        throwable,
+                    )
                     error = throwable.message ?: throwable.javaClass.simpleName
                     hasMore = false
                     loadedOnce = true
