@@ -244,3 +244,32 @@
 - 哔咔详情受登录墙阻塞：哔咔详情标签比例、⋮ 菜单锚点、标签点击/换源未实机；纯数字禁漫标签/作者实机样本未构造；HistoryScreen/NhentaiHistory 仓内无导航入口未验；Downloads 多选 leadingIcon（无下载项）未验；大字体/窄屏/深色/TalkBack 未验。
 - 观察：统一历史是展开输入框且 × 收起即清关键词；Gboard 回车需两次（条内箭头一次）；禁漫详情首次加载约 90 秒；`tag:big breasts` 换 hitomi 无提示直接有结果；限流错误可在 E chip 展开原文；折叠胶囊显示 `searchFieldState.text`（含未提交草稿）；标签触控约 28dp（同 E 站）；`docs/CATEGORY-SOURCES.md:50` 已更新，`CategoryCatalog.kt` 注释仍旧口径；release 脚本仍缺“远端 main 是否等于本地 HEAD”校验。
 - 原有遗留：E-Hentai 详情统一待所有者定两处（1A+2A 推荐，t_8880f94c/t_c15f6e52）、#16b/#17/#23/#22/#29/#31 P1+/#32 P1+、1.0.247 前 8 语种旧缺口 4016 条未母语审校、OBS-PUB-01 首次手动检查瞬时「已是最新」等。
+
+## 2026-12-20 · 1.0.388/1.0.390 数据可靠性专项（四个 P0 + WebDAV 带前缀地址修复）
+
+**背景**：用户 12-20 10:29 贴入外部对 v1.0.378 的只读复审（1355 行）。负责人逐项读代码确认四个 P0 属实（非误报），按用户优先级「数据安全与完整性 ＞ 稳定性 ＞ 使用体验 ＞ 性能 ＞ 视觉 ＞ 新功能」先修 P0；其余 P1/P2/UI 建议未照单全改，留待逐条核实并把需所有者定的单列。
+
+**决定**
+
+1. **P0-01 进度快照**：`ProgressStore.flush()` 未加载/无改动不写；写盘返回 `NO_CHANGES/WRITTEN/FAILED`；并发 `flush()` 必须等待已 prepare 的在途写完成并按最新结果返回（巡检发现的并发等待漏洞由码匠 `2c4582f` 补上）；读/解析失败先把原文件改名隔离 `.corrupt-<ts>` 再写新文件，隔离失败拒绝写；写失败保留 dirty 可重试；每次 `bind` 独立代次防止旧 drain 串写。调用方 `ReaderScreen` FAILED 记警告、`ReadingProgressResetter` 计入失败；`EhSyncStore` 的 flush 返回值仍未处理（低风险后续）。
+2. **P0-02 历史同步**：`SyncLocalLog` 不再从 HISTORY 快照缺失推断删除；只有显式删除 journal 的已确认记录才生成 DEL。`HistoryDeleteJournal` 两阶段持久化（intent → DB 删除成功后按 token committed）、文件头独立持久化单调 `nextToken`、损坏 fail-closed；`EhDB` 四个历史删除入口全部接入。同步先读 pending 再拍快照，墓碑用真实删除时间；应用墓碑前复核最新本地行、`localTime >= 墓碑时间` 跳过，并用 `TIME < :before` 原子 SQL；`remember` 对本轮未覆盖/不一致的 HISTORY 行不写上次状态以在下一轮补 SET；过期墓碑（>90 天）保持原语义不误推 SET。已知残留：时钟回拨/设备时钟偏差、删除失败未确认 intent 不自动清理、JSON 来源历史清空与 `SyncConflictAction.keepLocal` 既有边界不在本轮范围。
+3. **P0-03 WebDAV 写保护**：`WebDavClient.stat` 仅明确 404 返回 null，其余异常/207 缺目标/解析失败抛错；`SyncEngine` 在 stat/GET 出错、远端大小不一致、远端日志损坏时一律中止且不 `remember()`；远端存在且要写时先 GET 校验，确认本地日志可覆盖/吸收后才 PUT；恢复后下一轮补推。本轮不做 ETag 条件写/多版本快照；远端真实半行损坏会 fail-closed 中止（旧版可覆盖修复，需人工清理）。
+4. **P0-04 日志开关与隐私**：`AppLog` 全路径受开关控制，关闭时丢弃未写外部缓冲并取消定时刷新、重开不补写；`LogcatLogger`/外部 crash 文件纳入 `log_enabled`+`save_crash_log` 总闸；搜索词记长度+短哈希、URL/URI 只留 scheme+authority、请求 URL 只留 scheme+host、评论只记 digest，移除用户名/标题/作者/图片/分类等。**默认值不改（`log_enabled`、`save_crash_log` 仍默认 true）**；是否默认关闭日志/崩溃诊断留所有者决定。残留：切换瞬间极窄窗口、启动早期日志丢弃、`save_crash_log=false` 时 `AppLog` 内部崩溃仍只看 `log_enabled`。
+5. **DEF-388-01 WebDAV 带前缀地址**：质检在 1.0.388 候选上用 mock 实测带 `/dav` 前缀时本机被当第二台设备、请求 `/dav/dav/...` 404；结论 **暂不可发布**。修复：`WebDavClient` 将 `list()`/`stat()` 的资源路径统一归一为 client 相对路径（兼容绝对前缀/完整 URL/相对 href、URL 编码与尾斜杠），`SyncEngine` 自身目录过滤/设备计数/多设备拉取/删除传播按单层 base 工作。`7ac9f22` 合入后版本 1.0.390；真实 Nextcloud/群晖与双真机未验，反向代理改写为另一绝对前缀/相对 href 以 basePath 开头的边界不保证。
+6. **发布与验收**：1.0.388 候选保留不发布；1.0.390 经质检复验可发布（`out/qa-1.0.390/REPORT.md`）。本轮 `git push` 使用 `-c http.https://github.com.proxy=http://127.0.0.1:7897`，`publish-release.ps1` 一次成功（exit 0）；发布后回读 main/tag/latest/asset/下载哈希/正文三行与无行首 `>`、`](` 均通过。发布说明只用旧客户端兼容语法（承接 DEF-PUB-01）。
+7. **未处理项**：复审其余 P1（统一收藏取消语义、FavoriteSync 重复/分页、SearchPage 历史清空计数、UnifiedHistory 300/500 限制、SourceResearch 自动翻页判定、E 站错误重试/限流、错误页可操作按钮）与 P2/UI 建议（下载/同步性能、发布脚本校验与先草稿后发布、两套更新逻辑、首页顶部收敛、全部源预览、隐私模式、阅读中心等）留下一批；需所有者定的（日志默认值、跨站取消收藏选项、首页改版、隐私模式等）单列征求意见。
+
+**验证**
+
+- 集成：`check-i18n` PASS、spotless 通过；app 139 套/893 条、core:common 32/323、core:data 22/243 全过（0 失败/0 错误/0 跳过）。
+- 巡检：码匠 `2660b25` 需修 1 项并发 flush 等待 → `2c4582f` 复核可合并；铁匠 `93b6998` 需修删除与快照交错 + 全局 Logcat/Crash 直写 → `9196bde` 仍漏 record 沿用旧 committed、同步中重加被本轮 DEL 删 → `0238550` token 复用 ABA、过期墓碑误补 SET → `f8936b9` 复核可合并；`7ac9f22` 复核可合并；每轮均未复跑测试（计数为成员自报，最终集成由负责人全量重跑）。
+- 质检 1.0.388（`out/qa-1.0.388/REPORT.md`）：暂不可发布（仅 DEF-388-01）；P0-01/02/03/04 实测 PASS（进度只在真实变化写盘/损坏隔离、清空历史 journal→远端 DEL→重加 SET 保留、WebDAV 500/401/大小不一致/GET 失败/损坏日志均不覆盖并恢复补推、日志关闭全静默/开启仅摘要）；未验超时、PUT 失败、真实双设备、并发重加、删除失败注入、SAF 镜像、评论摘要等。
+- 质检 1.0.390（`out/qa-1.0.390/REPORT.md`）：可发布；DEF-388-01 修复在 `/dav`、Nextcloud 编码 base 实测通过（设备数=1、单层前缀、无 `/dav/dav`、无重复编码）；mock 放另一设备 ops 后成功 GET 200 并显示 2 台，SET 写入本地历史、DEL 删除本地 htmanga 行；根地址与 stat 500 写保护、P0 关键回归、hitomi/nhentai 详情与 Downloads 胶囊冒烟通过；logcat FATAL/ANR/AndroidRuntime 0。
+- 发布后活验证（PASS，`out/qa-1.0.390/REPORT.md` 第 8 节）：1.0.390 降级到 1.0.388 → 设 2027-01-25 12:00 冷启真实弹出「有新版本！/ 1.0.390」；弹窗与更新页渲染 4,476 字符说明干净（首段普通段落、标题/圆点列表/粗体/行内代码正常，字面 `**`/反引号/`###`/`](`/行首 `>` 均 0 命中，三行机器字段完整）；更新页下载 `downloaded 13757348 bytes`、系统安装升级 1.0.390/10390、firstInstallTime 与数据一致（DB v27/ok、0/11/21/23/51、progress 1649B `b294972e…`）；关于页 `1.0.390 (895ef1a)`，检查更新「已是最新版本」；logcat 10,556 行 FATAL 0/ANR 0（AndroidRuntime 190 行均来自 `uiautomator dump`）；环境恢复、APK 哈希未变。观察：弹窗下载授权后不自动续装需再点；弹窗路径不写 `Updater downloaded` 日志。
+- 观察：OBS-388/390-01 progress 派生来源（hitomi/绅士漫画）被远端 DEL 删本地历史行后，重新打开统一历史会按旧进度回填（既有设计限制，旧进度未删、clear-marks 不同步）；WorkManager 退避期间「正在同步…」占住手动同步、失败轮 journal 提前转入本地 ops、同步合并补入 3 条 PROGRESS（见质检报告）。
+
+**未验/遗留**（详见 `docs/KNOWN-ISSUES.md`）
+
+- 真实 Nextcloud/群晖、双真机跨设备、WebDAV 超时/PUT 失败、远端真实半行损坏恢复、Room DAO 绑定真机测试；E-Hentai 实时段受出口 IP 限流，哔咔受登录墙；应用内「已是最新」已在发布后 1.0.390 上实测通过（候选期曾因 GitHub API 限流未验）。
+- 时钟回拨/设备时钟偏差、删除失败 intent 不自动清理、JSON 历史清空非 HISTORY 墓碑、`SyncConflictAction.keepLocal` 边界、WebDAV 无 ETag/多版本、日志切换窄窗口/启动早期日志丢弃、默认开关值仍开启待所有者定。
+- 复审其余 P1/P2/UI 条目未处理。
