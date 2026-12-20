@@ -48,6 +48,16 @@ class JmSourceFavorites(
         }
     }
 
+    override suspend fun fetchPage(page: Int): FavoriteBatch {
+        requireSignedIn()
+        val safePage = page.coerceAtLeast(1)
+        val result = call { gateway.pageInfo(safePage) }
+        return FavoriteBatch(
+            items = result.items.map { (id, title) -> FavoriteItem(galleryId = id, title = title) },
+            hasMore = result.hasMore ?: result.items.isNotEmpty(),
+        )
+    }
+
     private fun requireSignedIn() {
         if (!signedIn()) throw FavoritesNotSignedInException(source, "禁漫还没登录")
     }
@@ -72,7 +82,36 @@ interface JmFavoritesGateway {
 
     /** @return (albumId, 标题) */
     suspend fun page(page: Int): List<Pair<Long, String>>
+
+    /**
+     * 带结束信号的一页。默认实现复用 [page] 但 `hasMore = null`（未知），
+     * 由调用方按「非空即可能还有」兜底；生产实现用接口的 `total` 给出准确值。
+     */
+    suspend fun pageInfo(page: Int): JmFavoritesPage = JmFavoritesPage(items = page(page), hasMore = null)
 }
+
+/** 禁漫收藏的一页；[hasMore] 为 null 表示网关没提供结束信号。 */
+data class JmFavoritesPage(
+    val items: List<Pair<Long, String>>,
+    val hasMore: Boolean?,
+)
+
+/**
+ * 禁漫 `/favorite` 每页固定 20 条（见 `JmFavorites` 的既有口径）。
+ * 返回 `total` 时用 `page * 20 < total` 判断；`total` 缺失时回退到本页是否满 20 条。
+ */
+internal fun jmFavoritesHasMore(
+    page: Int,
+    total: Int,
+    itemCount: Int,
+    pageSize: Int = JM_FAVORITES_PAGE_SIZE,
+): Boolean = when {
+    itemCount == 0 -> false
+    total > 0 -> page * pageSize < total
+    else -> itemCount >= pageSize
+}
+
+internal const val JM_FAVORITES_PAGE_SIZE = 20
 
 object LiveJmFavoritesGateway : JmFavoritesGateway {
 
@@ -82,5 +121,14 @@ object LiveJmFavoritesGateway : JmFavoritesGateway {
 
     override suspend fun page(page: Int): List<Pair<Long, String>> = JmApi.favorites(page).list.map {
         it.albumId to it.name
+    }
+
+    override suspend fun pageInfo(page: Int): JmFavoritesPage {
+        val paged = JmApi.favorites(page)
+        val items = paged.list.map { it.albumId to it.name }
+        return JmFavoritesPage(
+            items = items,
+            hasMore = jmFavoritesHasMore(page, paged.total, items.size),
+        )
     }
 }

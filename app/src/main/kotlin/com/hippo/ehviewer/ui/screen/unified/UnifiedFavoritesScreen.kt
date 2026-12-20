@@ -105,20 +105,18 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
             try {
                 try {
                     val r = FavoriteSync.syncAll()
-                    syncMessage = if (r.imported == 0) {
-                        context.getString(
-                            com.ehviewer.core.i18n.R.string.unified_favorites_sync_none,
-                        )
-                    } else if (r.failedSources.isEmpty()) {
-                        context.getString(
-                            com.ehviewer.core.i18n.R.string.unified_favorites_sync_success,
-                            r.imported,
-                        )
-                    } else {
-                        context.getString(
+                    syncMessage = when {
+                        r.failedSources.isNotEmpty() -> context.getString(
                             com.ehviewer.core.i18n.R.string.unified_favorites_sync_partial,
                             r.imported,
                             r.failedSources.joinToString("/"),
+                        )
+                        r.imported == 0 -> context.getString(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_sync_none,
+                        )
+                        else -> context.getString(
+                            com.ehviewer.core.i18n.R.string.unified_favorites_sync_success,
+                            r.imported,
                         )
                     }
                 } catch (e: CancellationException) {

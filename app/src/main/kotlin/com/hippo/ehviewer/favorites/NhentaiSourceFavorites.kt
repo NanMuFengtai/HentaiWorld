@@ -43,6 +43,16 @@ class NhentaiSourceFavorites(
         }
     }
 
+    override suspend fun fetchPage(page: Int): FavoriteBatch {
+        requireSignedIn()
+        val safePage = page.coerceAtLeast(1)
+        val result = call { gateway.pageInfo(safePage) }
+        return FavoriteBatch(
+            items = result.items.map { (id, title) -> FavoriteItem(galleryId = id, title = title) },
+            hasMore = result.hasMore ?: result.items.isNotEmpty(),
+        )
+    }
+
     private fun requireSignedIn() {
         if (!signedIn()) throw FavoritesNotSignedInException(source, "nhentai 还没登录")
     }
@@ -67,6 +77,25 @@ interface NhentaiFavoritesGateway {
 
     /** @return (galleryId, 标题) */
     suspend fun page(page: Int): List<Pair<Long, String>>
+
+    /**
+     * 带结束信号的一页。默认实现复用 [page] 但 `hasMore = null`（未知），
+     * 由调用方按「非空即可能还有」兜底；生产实现用 `num_pages` 给出准确值。
+     */
+    suspend fun pageInfo(page: Int): NhentaiFavoritesPage = NhentaiFavoritesPage(items = page(page), hasMore = null)
+}
+
+/** nhentai 收藏的一页；[hasMore] 为 null 表示网关没提供结束信号。 */
+data class NhentaiFavoritesPage(
+    val items: List<Pair<Long, String>>,
+    val hasMore: Boolean?,
+)
+
+/** nhentai 返回 `num_pages` 时以它为准；没有元数据时只要还有条就继续翻，空页自然结束。 */
+internal fun nhentaiFavoritesHasMore(page: Int, numPages: Int, itemCount: Int): Boolean = when {
+    itemCount == 0 -> false
+    numPages > 0 -> page < numPages
+    else -> true
 }
 
 object LiveNhentaiFavoritesGateway : NhentaiFavoritesGateway {
@@ -77,5 +106,14 @@ object LiveNhentaiFavoritesGateway : NhentaiFavoritesGateway {
 
     override suspend fun page(page: Int): List<Pair<Long, String>> = NhentaiApi.favorites(page).result.map {
         it.id to it.english_title.ifBlank { it.japanese_title.orEmpty() }
+    }
+
+    override suspend fun pageInfo(page: Int): NhentaiFavoritesPage {
+        val paged = NhentaiApi.favorites(page)
+        val items = paged.result.map { it.id to it.english_title.ifBlank { it.japanese_title.orEmpty() } }
+        return NhentaiFavoritesPage(
+            items = items,
+            hasMore = nhentaiFavoritesHasMore(page, paged.num_pages, items.size),
+        )
     }
 }
