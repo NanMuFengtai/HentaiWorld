@@ -94,7 +94,21 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDel
         }
     }
 
-    override suspend fun pendingDeletes(entity: String): Map<String, Long> = if (entity == SyncEntity.HISTORY) HistoryDeleteJournal.shared.pending(entity) else emptyMap()
+    override suspend fun pendingDeletes(entity: String): Map<String, Long> {
+        if (entity != SyncEntity.HISTORY) return emptyMap()
+        val journal = HistoryDeleteJournal.shared
+        val intents = journal.uncommitted(entity)
+        if (intents.isNotEmpty()) {
+            // 删除已完成但进程没来得及标 committed（崩溃/被杀）时，intent 仍在盘上。
+            // 只有数据库里确实已经没有这条 HISTORY 才补标 committed；仍存在说明删除未执行、
+            // 失败或被远端/用户重新写回，不能当删除推进。
+            val alreadyGone = historyDeleteSlotsAlreadyGone(intents) { site, gid ->
+                EhDB.syncHistoryExists(site, gid)
+            }
+            if (alreadyGone.isNotEmpty()) journal.commit(alreadyGone)
+        }
+        return journal.pending(entity)
+    }
 
     override suspend fun consumeDeletes(entity: String, slots: Collection<String>) {
         if (entity == SyncEntity.HISTORY) HistoryDeleteJournal.shared.consume(slots)
@@ -134,6 +148,23 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDel
         site = site,
         gidText = payload.stringOf("gidText"),
     )
+}
+
+/**
+ * 未确认删除意图中，数据库里已经不存在 HISTORY 行的槽位。
+ *
+ * 槽位无法解析时保守地不返回（不补标 committed），避免把格式异常记录变成删除。
+ */
+internal suspend fun historyDeleteSlotsAlreadyGone(
+    intents: Map<String, Long>,
+    exists: suspend (site: String, gid: Long) -> Boolean,
+): List<String> {
+    val gone = ArrayList<String>()
+    for (slot in intents.keys) {
+        val key = parseGallerySyncKey(slot.substringAfter('|', "")) ?: continue
+        if (!exists(key.first, key.second)) gone += slot
+    }
+    return gone
 }
 
 /**

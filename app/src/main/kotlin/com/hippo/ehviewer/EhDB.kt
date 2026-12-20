@@ -746,21 +746,21 @@ object EhDB {
     }
 
     suspend fun deleteHistoryInfo(galleryInfo: GalleryEntity) {
-        HistoryDeleteJournal.shared.record(
-            listOf(syncSlot(SyncEntity.HISTORY, galleryInfo.site, galleryInfo.gid)),
-        )
         val dao = db.historyDao()
+        val slots = listOf(syncSlot(SyncEntity.HISTORY, galleryInfo.site, galleryInfo.gid))
+        HistoryDeleteJournal.shared.record(slots)
         dao.deleteByKey(galleryInfo.site, galleryInfo.gid)
+        HistoryDeleteJournal.shared.commit(slots)
         deleteGalleryInfo(galleryInfo)
     }
 
     suspend fun clearHistoryInfo() {
         val dao = db.historyDao()
         val historyList = dao.list()
-        HistoryDeleteJournal.shared.record(
-            historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) },
-        )
+        val slots = historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) }
+        HistoryDeleteJournal.shared.record(slots)
         dao.deleteAll()
+        HistoryDeleteJournal.shared.commit(slots)
         historyList.forEach { runCatching { db.galleryDao().deleteByKey(it.site, it.gid) } }
     }
 
@@ -776,10 +776,11 @@ object EhDB {
     suspend fun clearHistoryInfo(site: String): Int {
         val dao = db.historyDao()
         val historyList = dao.list().filter { it.site == site }
-        HistoryDeleteJournal.shared.record(
-            historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) },
-        )
-        return dao.deleteBySite(site)
+        val slots = historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) }
+        HistoryDeleteJournal.shared.record(slots)
+        val deleted = dao.deleteBySite(site)
+        HistoryDeleteJournal.shared.commit(slots)
+        return deleted
     }
 
     /**
@@ -791,10 +792,11 @@ object EhDB {
         val historyList = dao.list().let { rows ->
             if (site == null) rows else rows.filter { it.site == site }
         }
-        HistoryDeleteJournal.shared.record(
-            historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) },
-        )
-        return if (site == null) dao.deleteAllRows() else dao.deleteBySite(site)
+        val slots = historyList.map { syncSlot(SyncEntity.HISTORY, it.site, it.gid) }
+        HistoryDeleteJournal.shared.record(slots)
+        val deleted = if (site == null) dao.deleteAllRows() else dao.deleteBySite(site)
+        HistoryDeleteJournal.shared.commit(slots)
+        return deleted
     }
 
     /** Room 中指定来源（`site == null` 为全部来源）的 HISTORY 行数；不含 JSON 来源历史。 */
@@ -889,6 +891,8 @@ object EhDB {
     suspend fun syncPutHistory(site: String, gid: Long, time: Long) = db.historyDao().upsert(HistoryInfo(site = site, gid = gid, time = time))
 
     suspend fun syncDeleteHistory(site: String, gid: Long) = db.historyDao().deleteByKey(site, gid)
+
+    suspend fun syncHistoryExists(site: String, gid: Long): Boolean = db.historyDao().countByKey(site, gid) > 0
 
     suspend fun syncPutProgress(site: String, gid: Long, page: Int) = db.progressDao().upsert(ProgressInfo(site = site, gid = gid, page = page))
 

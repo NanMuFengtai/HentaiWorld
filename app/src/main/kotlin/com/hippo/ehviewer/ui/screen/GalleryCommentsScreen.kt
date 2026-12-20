@@ -116,6 +116,7 @@ import com.hippo.ehviewer.ui.tools.normalizeSpan
 import com.hippo.ehviewer.ui.tools.showNoButton
 import com.hippo.ehviewer.ui.tools.toBBCode
 import com.hippo.ehviewer.ui.tools.updateSpan
+import com.hippo.ehviewer.util.LogPolicy
 import com.hippo.ehviewer.util.ReadableTime
 import com.hippo.ehviewer.util.addTextToClipboard
 import com.hippo.ehviewer.util.displayString
@@ -226,7 +227,7 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
         val url = EhUrl.getGalleryDetailUrl(galleryDetail.gid, galleryDetail.token)
         userComment.runSuspendCatching {
             val bbcode = annotatedString.normalizeSpan().toBBCode()
-            logcat("sendComment") { bbcode }
+            logcat("sendComment") { LogPolicy.digest(bbcode) }
             EhEngine.commentGallery(url, bbcode, commentId)
         }.onSuccess {
             val msg = if (commentId != -1L) editCommentSuccess else commentSuccess

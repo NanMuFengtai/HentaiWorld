@@ -18,6 +18,7 @@ package com.hippo.ehviewer.client
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhApplication.Companion.ktorClient
 import com.hippo.ehviewer.EhApplication.Companion.noRedirectKtorClient
+import com.hippo.ehviewer.util.LogPolicy
 import com.hippo.ehviewer.util.bodyAsUtf8Text
 import com.hippo.ehviewer.util.ensureSuccess
 import io.ktor.client.request.HttpRequestBuilder
@@ -55,6 +56,9 @@ val json = Json {
     explicitNulls = false
 }
 
+@PublishedApi
+internal fun safeRequestLogUrl(url: String): String = LogPolicy.originOf(url)
+
 fun HttpRequestBuilder.applyEhConfig(referer: String?, origin: String?) {
     header("Referer", referer)
     header("Origin", origin)
@@ -69,7 +73,7 @@ suspend inline fun ehRequest(
 ) = ktorClient.prepareRequest(url) {
     applyEhConfig(referer, origin)
     apply(builder)
-}.also { if (verbose) logcat("EhRequest") { url } }
+}.also { if (verbose) logcat("EhRequest") { safeRequestLogUrl(url) } }
 
 suspend inline fun noRedirectEhRequest(
     url: String,
@@ -79,7 +83,7 @@ suspend inline fun noRedirectEhRequest(
 ) = noRedirectKtorClient.prepareRequest(url) {
     applyEhConfig(referer, origin)
     apply(builder)
-}.also { logcat("EhRequest") { url } }
+}.also { logcat("EhRequest") { safeRequestLogUrl(url) } }
 
 suspend inline fun <T> HttpStatement.executeSafely(
     crossinline block: suspend (response: HttpResponse) -> T,

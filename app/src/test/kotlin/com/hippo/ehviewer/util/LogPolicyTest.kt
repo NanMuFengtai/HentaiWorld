@@ -44,4 +44,29 @@ class LogPolicyTest {
         assertFalse(invalid.contains("secret"))
         assertFalse(invalid.contains("bad host"))
     }
+
+    @Test
+    fun `日志脱敏不保留完整 URL 的查询搜索词路径 token 和 cookie`() {
+        val raw = "https://exhentai.org/g/123456/token-secret-abc/?f_search=secret%20query&Cookie=ipb_member_id%3D42#top"
+        val safe = LogPolicy.originOf(raw)
+        assertEquals("https://exhentai.org", safe)
+        listOf("token-secret-abc", "secret", "f_search", "Cookie", "ipb_member_id", "/g/").forEach {
+            assertFalse("脱敏后仍包含敏感片段 $it：$safe", safe.contains(it))
+        }
+        val relative = LogPolicy.originOf("/g/123?token=secret")
+        assertFalse(relative.contains("secret"))
+        assertFalse(relative.contains("/g/"))
+    }
+
+    @Test
+    fun `Logcat 与外部崩溃文件都受日志总开关和崩溃二级开关约束`() {
+        assertTrue(LogPolicy.logcatAllowed(logEnabled = true, saveCrashLog = true))
+        assertFalse(LogPolicy.logcatAllowed(logEnabled = true, saveCrashLog = false))
+        assertFalse(LogPolicy.logcatAllowed(logEnabled = false, saveCrashLog = true))
+        assertFalse(LogPolicy.logcatAllowed(logEnabled = false, saveCrashLog = false))
+        assertTrue(LogPolicy.externalCrashAllowed(logEnabled = true, saveCrashLog = true))
+        assertFalse(LogPolicy.externalCrashAllowed(logEnabled = true, saveCrashLog = false))
+        assertFalse(LogPolicy.externalCrashAllowed(logEnabled = false, saveCrashLog = true))
+        assertFalse(LogPolicy.externalCrashAllowed(logEnabled = false, saveCrashLog = false))
+    }
 }

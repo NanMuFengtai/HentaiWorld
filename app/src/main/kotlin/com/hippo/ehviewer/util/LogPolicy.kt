@@ -12,6 +12,12 @@ import java.security.MessageDigest
 internal object LogPolicy {
     fun active(ready: Boolean, enabled: Boolean): Boolean = ready && enabled
 
+    /** 全局 Logcat 输出：日志总开关为一级，save_crash_log 为原有二级开关。 */
+    fun logcatAllowed(logEnabled: Boolean, saveCrashLog: Boolean): Boolean = logEnabled && saveCrashLog
+
+    /** 未捕获异常写外部 crash 文件：同样必须先通过日志总开关。 */
+    fun externalCrashAllowed(logEnabled: Boolean, saveCrashLog: Boolean): Boolean = logEnabled && saveCrashLog
+
     fun digest(value: String): String {
         val bytes = value.toByteArray(Charsets.UTF_8)
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes)

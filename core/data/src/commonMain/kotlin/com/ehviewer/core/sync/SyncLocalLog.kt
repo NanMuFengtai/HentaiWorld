@@ -19,8 +19,9 @@ interface SyncLogStore {
  */
 interface SyncDeleteSource {
     /**
-     * 待同步的主动删除：槽位（`entity|site:gid`）→ 删除时间。
+     * 已确认完成的主动删除：槽位（`entity|site:gid`）→ 删除时间。
      *
+     * 只有数据库删除已经完成并标为 committed 的记录才能返回；还在 intent 阶段的记录不得生成 DEL。
      * 读取失败必须抛异常（中止本次同步），不能吞成空表。
      */
     suspend fun pendingDeletes(entity: String): Map<String, Long>
@@ -136,6 +137,7 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
         var seq = maxOf(knownMaxSeq, ops.maxOfOrNull { it.seq } ?: 0L) + 1
         val previous = stateOf(deviceId)
         val current = LinkedHashMap<String, String>()
+        val historyTimes = HashMap<String, Long>()
         val newOps = ArrayList<SyncOp>()
         val ackDeletes = LinkedHashMap<String, MutableSet<String>>()
 
@@ -143,6 +145,9 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
             source.snapshot(entity).forEach { (slot, payload) ->
                 val canonical = canonicalPayload(payload)
                 current[slot] = canonical
+                if (entity == SyncEntity.HISTORY) {
+                    payloadTime(payload)?.let { historyTimes[slot] = it }
+                }
                 if (previous[slot] != canonical) {
                     newOps += SyncOp(
                         seq = seq++,
@@ -181,11 +186,19 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
                 val pending = deleteSource.pendingDeletes(entity)
                 if (pending.isNotEmpty()) {
                     val acked = LinkedHashSet<String>()
-                    pending.forEach { (slot, _) ->
+                    pending.forEach { (slot, deletedAt) ->
                         if (!slot.startsWith("$entity|")) return@forEach
                         acked += slot
-                        // 删除记录之后又重新存在：以当前库为准，不产生墓碑
-                        if (slot in current) return@forEach
+                        // 已确认的删除说明用户确实删过；若快照里还有记录，只有它的时间晚于删除时间
+                        // 才说明是删除后重新收藏/重新加入历史（以当前库为准，不产生墓碑）。
+                        // 快照可能拍在删除之前，此时条目时间早于（或等于）删除时间，仍必须生成 DEL，
+                        // 不能把过期快照当成「删除后重新存在」而消费掉记录。
+                        if (entity == SyncEntity.HISTORY) {
+                            val currentTime = historyTimes[slot]
+                            if (currentTime != null && currentTime > deletedAt) return@forEach
+                        } else if (slot in current) {
+                            return@forEach
+                        }
                         newOps += SyncOp(
                             seq = seq++,
                             dev = deviceId,
@@ -228,6 +241,12 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
     }
 
     companion object {
+        private fun payloadTime(payload: Map<String, Any?>?): Long? = when (val value = payload?.get("time")) {
+            is Number -> value.toLong()
+            is String -> value.toLongOrNull()
+            else -> null
+        }
+
         /**
          * 只比内容，不比格式：键排序后拼起来，用来判断「这条真的变了没」。
          *

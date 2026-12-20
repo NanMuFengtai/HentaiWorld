@@ -92,6 +92,7 @@ object AppLog {
 
     /** 设置页切换日志开关时立即生效：关闭时丢弃未镜像缓冲并停掉定时刷新。 */
     fun onLoggingEnabledChanged(enabled: Boolean) {
+        DeviceLogGate.setLogEnabled(enabled)
         if (!enabled) {
             discardDisabled()
         } else if (ready) {

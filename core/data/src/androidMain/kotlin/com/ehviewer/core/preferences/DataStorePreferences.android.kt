@@ -1,6 +1,5 @@
 package com.ehviewer.core.preferences
 
-import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.SharedPreferencesMigration
@@ -8,6 +7,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.ehviewer.core.util.logcat
+import logcat.LogPriority
 import splitties.init.appCtx
 
 internal actual fun getDateStore(name: String?): DataStore<Preferences> {
@@ -34,7 +35,9 @@ private const val TAG = "DataStoreCorruption"
 internal object DataStoreCorruption {
     /** 记日志；测试里替换成捕获。 */
     internal var logger: (name: String, cause: Throwable) -> Unit = { name, cause ->
-        Log.w(TAG, "preferences corrupted, reset to defaults: $name", cause)
+        logcat(TAG, LogPriority.WARN) {
+            "preferences corrupted, reset to defaults: $name (${cause.javaClass.simpleName})"
+        }
     }
 
     /** 返回空设置：App 还能起来，只是用户设置回默认。 */

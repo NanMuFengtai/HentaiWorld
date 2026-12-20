@@ -30,13 +30,20 @@ class HistorySyncDeletionTest {
     ) : SyncSource, SyncDeleteSource {
         val pending = LinkedHashMap<String, Long>()
         val consumed = mutableListOf<String>()
+        var failPendingRead: Boolean = false
+        var onPendingRead: (() -> Unit)? = null
 
         override suspend fun snapshot(entity: String): Map<String, Map<String, Any?>> {
             if (failRead) error("database read failed")
             return snapshotData
         }
 
-        override suspend fun pendingDeletes(entity: String): Map<String, Long> = pending.filterKeys { it.startsWith("$entity|") }
+        override suspend fun pendingDeletes(entity: String): Map<String, Long> {
+            onPendingRead?.invoke()
+            onPendingRead = null
+            if (failPendingRead) error("pending delete read failed")
+            return pending.filterKeys { it.startsWith("$entity|") }
+        }
 
         override suspend fun consumeDeletes(entity: String, slots: Collection<String>) {
             for (slot in slots) pending.remove(slot)
@@ -121,7 +128,7 @@ class HistorySyncDeletionTest {
     }
 
     @Test
-    fun `显式删除后当前仍存在的记录不生成墓碑但仍确认记录`() = runTest {
+    fun `显式删除后重新出现且时间晚于删除的记录不生成墓碑但仍确认`() = runTest {
         val store = InMemorySyncLogStore()
         val log = SyncLocalLog(store)
         val source = FakeHistorySource(historyData(5))
@@ -129,9 +136,60 @@ class HistorySyncDeletionTest {
 
         val slot = syncSlot(SyncEntity.HISTORY, "eh", 2)
         source.pending[slot] = 9_999L
+        // 删除后又重新加入历史：新条目时间晚于删除时间
+        source.snapshotData = historyData(5) + (slot to mapOf("time" to 10_000L))
         val second = log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 5, now = 2_000L)
-        assertTrue(second.isEmpty())
+        assertTrue(second.none { it.isDelete }, "删除后重新存在的记录不能生成 DEL：${second.map { it.k }}")
+        val readd = second.single()
+        assertEquals(SyncOpType.SET, readd.op)
+        assertEquals("eh:2", readd.k)
         assertTrue(source.pending.isEmpty())
         assertTrue(store.loadOps(deviceId).none { it.isDelete })
+    }
+
+    @Test
+    fun `快照拍完后完成的已确认删除仍生成墓碑并消费`() = runTest {
+        val store = InMemorySyncLogStore()
+        val log = SyncLocalLog(store)
+        val source = FakeHistorySource(historyData(5))
+        log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 0, now = 1_000L)
+
+        val slot = syncSlot(SyncEntity.HISTORY, "eh", 1)
+        // 同步已经拍完含该条目的 HISTORY 快照；随后用户删除并提交，再读取 pending。
+        source.onPendingRead = {
+            source.snapshotData = historyData(5) - slot
+            source.pending[slot] = 2_000L
+        }
+        val second = log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 5, now = 2_000L)
+
+        val del = second.single()
+        assertEquals(SyncOpType.DEL, del.op)
+        assertEquals("eh:1", del.k)
+        assertTrue(source.pending.isEmpty(), "已确认删除生成 DEL 后应消费")
+        val saved = store.loadOps(deviceId)
+        assertEquals(1, saved.count { it.isDelete })
+        assertTrue(source.consumed.contains(slot))
+
+        // 下一轮快照已没有该条目：历史隐式缺失跳过，不再重复生成 DEL
+        val third = log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 6, now = 3_000L)
+        assertTrue(third.isEmpty())
+        assertEquals(1, store.loadOps(deviceId).count { it.isDelete })
+    }
+
+    @Test
+    fun `待同步删除读取失败中止且不保存状态`() = runTest {
+        val store = InMemorySyncLogStore()
+        val log = SyncLocalLog(store)
+        val source = FakeHistorySource(historyData(5))
+        log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 0, now = 1_000L)
+        val savedBefore = store.loadOps(deviceId)
+        val stateBefore = store.loadState(deviceId)
+
+        source.failPendingRead = true
+        assertFailsWith<IllegalStateException> {
+            log.collectLocalChanges(source, options, deviceId, knownMaxSeq = 5, now = 2_000L)
+        }
+        assertEquals(savedBefore, store.loadOps(deviceId))
+        assertEquals(stateBefore, store.loadState(deviceId))
     }
 }

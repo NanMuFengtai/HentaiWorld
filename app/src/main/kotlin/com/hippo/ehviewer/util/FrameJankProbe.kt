@@ -1,7 +1,7 @@
 package com.hippo.ehviewer.util
 
-import android.util.Log
 import android.view.Choreographer
+import com.ehviewer.core.util.logcat
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.coroutineScope
@@ -78,10 +78,7 @@ object FrameJankProbe {
             launch {
                 while (true) {
                     delay(DUMP_INTERVAL_MS)
-                    Log.d(
-                        TAG,
-                        "tick cardComp=${cardCompositions.get()} chapterRead=${chapterReads.get()} | ${stats()}",
-                    )
+                    logcat(TAG) { "tick cardComp=${cardCompositions.get()} chapterRead=${chapterReads.get()} | ${stats()}" }
                 }
             }
             suspendCancellableCoroutine<Unit> { cont ->

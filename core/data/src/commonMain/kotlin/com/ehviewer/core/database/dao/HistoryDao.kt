@@ -45,6 +45,9 @@ interface HistoryDao {
     @Query("SELECT COUNT(*) FROM HISTORY WHERE SITE = :site")
     suspend fun countBySite(site: String): Int
 
+    @Query("SELECT COUNT(*) FROM HISTORY WHERE SITE = :site AND GID = :gid")
+    suspend fun countByKey(site: String, gid: Long): Int
+
     @Query("SELECT COUNT(*) FROM HISTORY")
     suspend fun countAll(): Int
 }
