@@ -64,7 +64,12 @@ internal suspend fun resetReadingProgress(targets: Collection<ReadingProgressTar
         }
     }
     try {
-        ProgressStore.flush()
+        if (ProgressStore.flush() == ProgressStore.FlushResult.FAILED) {
+            if (firstFailure == null) {
+                firstFailure = IllegalStateException("ProgressStore flush failed")
+            }
+            AppLog.w(TAG, "reset progress flush failed")
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {

@@ -1,8 +1,15 @@
 package com.hippo.ehviewer.progress
 
+import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +34,22 @@ class ProgressStoreTest {
         ProgressStore.resetForTest()
         ProgressStore.bind(file)
     }
+
+    @After
+    fun cleanup() {
+        ProgressStore.resetForTest()
+        file.delete()
+        file.parentFile?.listFiles()?.forEach { leftover ->
+            if (leftover.name.startsWith(file.name + ".corrupt-") || leftover.name == file.name + ".tmp") {
+                leftover.delete()
+            }
+        }
+    }
+
+    private fun corruptBackups(): List<File> = file.parentFile
+        ?.listFiles()
+        ?.filter { it.name.startsWith(file.name + ".corrupt-") }
+        .orEmpty()
 
     /** 写了就能读到，总页数也一起存。 */
     @Test
@@ -151,9 +174,14 @@ class ProgressStoreTest {
         ProgressStore.flush()
         val parsed = kotlinx.serialization.json.Json.parseToJsonElement(file.readText())
         assertTrue(parsed is kotlinx.serialization.json.JsonObject)
+        val finalPages = (0 until 5).map { id -> ProgressStore.pageOf("eh", id.toString()) }
         for (id in 0 until 5) {
             val page = ProgressStore.pageOf("eh", id.toString())
             assertTrue("page $page out of range", page != null && page in 0..149)
+        }
+        ProgressStore.bind(file)
+        for (id in 0 until 5) {
+            assertEquals("disk page for id=$id", finalPages[id], ProgressStore.pageOf("eh", id.toString()))
         }
         assertTrue(!Files.exists(file.toPath().resolveSibling(file.name + ".tmp")))
     }
@@ -171,5 +199,288 @@ class ProgressStoreTest {
         assertNull(ProgressStore.pageOf("eh", "1"))
         assertEquals(7, ProgressStore.pageOf("eh", "2"))
         assertEquals(3, ProgressStore.pageOf("hitomi", "1"))
+    }
+
+    @Test
+    fun flushWithoutReadingOrChangesDoesNotTouchExistingFile() {
+        val original = "{\n  \"version\": 1,\n  \"entries\": {\"eh:1\": {\"page\": 4, \"total\": 10}}\n}"
+        file.writeText(original)
+        file.setLastModified(1_600_000_000_000L)
+        val beforeMtime = file.lastModified()
+        val beforeBytes = file.readBytes()
+
+        ProgressStore.bind(file)
+        assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
+        assertTrue(beforeBytes.contentEquals(file.readBytes()))
+        assertEquals(beforeMtime, file.lastModified())
+
+        assertEquals(4, ProgressStore.pageOf("eh", "1"))
+        assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
+        assertTrue(beforeBytes.contentEquals(file.readBytes()))
+        assertEquals(beforeMtime, file.lastModified())
+        assertTrue(corruptBackups().isEmpty())
+    }
+
+    @Test
+    fun flushOnNewOrEmptyFileDoesNotCreateSnapshot() {
+        ProgressStore.bind(file)
+        assertFalse(file.exists())
+        assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
+        assertFalse(file.exists())
+
+        file.writeBytes(ByteArray(0))
+        file.setLastModified(1_500_000_000_000L)
+        val beforeMtime = file.lastModified()
+        ProgressStore.bind(file)
+        assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
+        assertTrue(file.exists())
+        assertEquals(0L, file.length())
+        assertEquals(beforeMtime, file.lastModified())
+
+        assertNull(ProgressStore.pageOf("eh", "9"))
+        assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
+        assertEquals(0L, file.length())
+        assertEquals(beforeMtime, file.lastModified())
+        assertTrue(corruptBackups().isEmpty())
+    }
+
+    @Test
+    fun corruptFileIsQuarantinedAndBackupSurvivesNewWrites() {
+        val raw = byteArrayOf(0x7b, 0x22, 0x76, 0x22, 0x3a, 0x31, 0x2c, 0x7b)
+        file.writeBytes(raw)
+        ProgressStore.bind(file)
+
+        assertNull(ProgressStore.pageOf("eh", "1"))
+        val backups = corruptBackups()
+        assertEquals(1, backups.size)
+        assertTrue(raw.contentEquals(backups.single().readBytes()))
+        assertFalse(file.exists())
+
+        assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
+        assertEquals(1, corruptBackups().size)
+        assertTrue(raw.contentEquals(backups.single().readBytes()))
+
+        ProgressStore.set("eh", "2", 3, 8)
+        val result = ProgressStore.flush()
+        assertTrue(result != ProgressStore.FlushResult.FAILED)
+        assertTrue(file.exists())
+        assertEquals(3, ProgressStore.pageOf("eh", "2"))
+
+        ProgressStore.bind(file)
+        assertEquals(3, ProgressStore.pageOf("eh", "2"))
+        assertEquals(1, corruptBackups().size)
+        assertTrue(raw.contentEquals(corruptBackups().single().readBytes()))
+    }
+
+    @Test
+    fun writeFailureKeepsDirtyAndRetrySucceeds() {
+        val fail = AtomicBoolean(true)
+        val attempts = AtomicInteger(0)
+        ProgressStore.writeTextForTest = { target, text ->
+            attempts.incrementAndGet()
+            if (fail.get()) false else AtomicFiles.writeText(target, text)
+        }
+
+        ProgressStore.set("eh", "1", 6, 12)
+        assertEquals(ProgressStore.FlushResult.FAILED, ProgressStore.flush())
+        assertFalse(file.exists())
+
+        fail.set(false)
+        val attemptsBeforeRetry = attempts.get()
+        assertEquals(ProgressStore.FlushResult.WRITTEN, ProgressStore.flush())
+        assertTrue(attempts.get() > attemptsBeforeRetry)
+        assertTrue(file.exists())
+
+        ProgressStore.bind(file)
+        assertEquals(6, ProgressStore.pageOf("eh", "1"))
+    }
+
+    @Test
+    fun bindDuringInFlightDrainDoesNotWriteOldSnapshotToNewFile() {
+        val newFile = File(file.parentFile, file.name + ".new-${System.nanoTime()}")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val oldDone = CountDownLatch(1)
+        ProgressStore.writeTextForTest = { target, text ->
+            if (target == file) {
+                started.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                val ok = AtomicFiles.writeText(target, text)
+                oldDone.countDown()
+                ok
+            } else {
+                AtomicFiles.writeText(target, text)
+            }
+        }
+        try {
+            ProgressStore.set("eh", "1", 3, 10)
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+
+            ProgressStore.bind(newFile)
+            assertFalse(newFile.exists())
+            release.countDown()
+            assertTrue(oldDone.await(5, TimeUnit.SECONDS))
+            assertFalse(newFile.exists())
+
+            ProgressStore.set("eh", "2", 7, 10)
+            val result = ProgressStore.flush()
+            assertTrue(result != ProgressStore.FlushResult.FAILED)
+            assertTrue(newFile.exists())
+
+            ProgressStore.bind(file)
+            assertEquals(3, ProgressStore.pageOf("eh", "1"))
+            assertNull(ProgressStore.pageOf("eh", "2"))
+
+            ProgressStore.bind(newFile)
+            assertEquals(7, ProgressStore.pageOf("eh", "2"))
+            assertNull(ProgressStore.pageOf("eh", "1"))
+        } finally {
+            release.countDown()
+            oldDone.await(5, TimeUnit.SECONDS)
+            ProgressStore.resetForTest()
+            newFile.delete()
+        }
+    }
+
+    @Test
+    fun resetForTestDetachesWithoutTouchingFiles() {
+        ProgressStore.set("eh", "5", 1, 2)
+        ProgressStore.flush()
+        assertTrue(file.exists())
+        val beforeBytes = file.readBytes()
+
+        ProgressStore.resetForTest()
+        assertTrue(file.exists())
+        assertTrue(beforeBytes.contentEquals(file.readBytes()))
+
+        assertEquals(ProgressStore.FlushResult.NO_CHANGES, ProgressStore.flush())
+        assertTrue(file.exists())
+        assertTrue(beforeBytes.contentEquals(file.readBytes()))
+    }
+
+    @Test
+    fun concurrentFlushWaitsForInFlightWriteAndReportsSuccess() {
+        runConcurrentFlushWait(failSecondWrite = false)
+    }
+
+    @Test
+    fun concurrentFlushWaitsForInFlightWriteAndReportsFailure() {
+        runConcurrentFlushWait(failSecondWrite = true)
+    }
+
+    /**
+     * 线程 A 的 flush 已 prepare 并阻塞在写盘；线程 B 的 flush 必须等它结束，
+     * 不能趁 dirty=false 就提前返回 NO_CHANGES/WRITTEN。
+     */
+    private fun runConcurrentFlushWait(failSecondWrite: Boolean) {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val secondStarted = CountDownLatch(1)
+        val releaseSecond = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        val failSecond = AtomicBoolean(failSecondWrite)
+        ProgressStore.writeTextForTest = { target, text ->
+            when (calls.incrementAndGet()) {
+                1 -> {
+                    firstStarted.countDown()
+                    releaseFirst.await(5, TimeUnit.SECONDS)
+                    AtomicFiles.writeText(target, text)
+                }
+                2 -> {
+                    secondStarted.countDown()
+                    releaseSecond.await(5, TimeUnit.SECONDS)
+                    if (failSecond.get()) false else AtomicFiles.writeText(target, text)
+                }
+                else -> AtomicFiles.writeText(target, text)
+            }
+        }
+        val prepared = AtomicInteger(0)
+        val secondPrepared = CountDownLatch(1)
+        ProgressStore.onWritePreparedForTest = {
+            if (prepared.incrementAndGet() == 2) secondPrepared.countDown()
+        }
+        var threadA: Thread? = null
+        var threadB: Thread? = null
+        try {
+            ProgressStore.set("eh", "w", 3, 10)
+            assertTrue("background drain started", firstStarted.await(5, TimeUnit.SECONDS))
+            ProgressStore.set("eh", "w", 7, 10)
+            val resultA = AtomicReference<ProgressStore.FlushResult>()
+            threadA = thread(name = "flush-A") { resultA.set(ProgressStore.flush()) }
+            assertTrue("flush A prepared", secondPrepared.await(5, TimeUnit.SECONDS))
+            releaseFirst.countDown()
+            assertTrue("flush A reached writer", secondStarted.await(5, TimeUnit.SECONDS))
+
+            val resultB = AtomicReference<ProgressStore.FlushResult>()
+            val bFinished = CountDownLatch(1)
+            threadB = thread(name = "flush-B") {
+                resultB.set(ProgressStore.flush())
+                bFinished.countDown()
+            }
+            assertFalse("flush B must wait for in-flight write", bFinished.await(200, TimeUnit.MILLISECONDS))
+
+            releaseSecond.countDown()
+            val a = threadA
+            val b = threadB
+            a.join(5_000)
+            b.join(5_000)
+            assertFalse("flush A should finish", a.isAlive)
+            assertFalse("flush B should finish", b.isAlive)
+            if (failSecondWrite) {
+                assertEquals(ProgressStore.FlushResult.FAILED, resultA.get())
+                assertEquals(ProgressStore.FlushResult.FAILED, resultB.get())
+                failSecond.set(false)
+                assertEquals(ProgressStore.FlushResult.WRITTEN, ProgressStore.flush())
+            } else {
+                assertEquals(ProgressStore.FlushResult.WRITTEN, resultA.get())
+                assertEquals(ProgressStore.FlushResult.WRITTEN, resultB.get())
+            }
+            ProgressStore.bind(file)
+            assertEquals(7, ProgressStore.pageOf("eh", "w"))
+        } finally {
+            releaseFirst.countDown()
+            releaseSecond.countDown()
+            threadA?.let { runCatching { it.join(5_000) } }
+            threadB?.let { runCatching { it.join(5_000) } }
+        }
+    }
+
+    @Test
+    fun failedDrainReschedulesWhenNewChangeArrivedDuringWrite() {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        ProgressStore.writeTextForTest = { target, text ->
+            if (calls.incrementAndGet() == 1) {
+                firstStarted.countDown()
+                releaseFirst.await(5, TimeUnit.SECONDS)
+                false
+            } else {
+                AtomicFiles.writeText(target, text)
+            }
+        }
+        try {
+            ProgressStore.set("eh", "drain", 2, 10)
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+            // 第一次写盘阻塞期间又改了进度：失败后必须保留 dirty 并自动重排一次。
+            ProgressStore.set("eh", "drain", 6, 10)
+            releaseFirst.countDown()
+            val deadline = System.currentTimeMillis() + 5_000
+            var landed = false
+            while (System.currentTimeMillis() < deadline) {
+                val text = runCatching { if (file.exists()) file.readText() else "" }.getOrDefault("")
+                if (text.contains("\"eh:drain\"") && text.contains("\"page\":6")) {
+                    landed = true
+                    break
+                }
+                Thread.sleep(20)
+            }
+            assertTrue("failed drain should reschedule for change during write", landed)
+            assertTrue("expected a retry write", calls.get() >= 2)
+            ProgressStore.bind(file)
+            assertEquals(6, ProgressStore.pageOf("eh", "drain"))
+        } finally {
+            releaseFirst.countDown()
+        }
     }
 }
