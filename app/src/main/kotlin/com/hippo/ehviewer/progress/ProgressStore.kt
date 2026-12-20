@@ -3,6 +3,7 @@ package com.hippo.ehviewer.progress
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.AtomicFiles
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -37,8 +38,23 @@ private const val TAG = "ProgressStore"
  *   「翻页写进度」和「退出时 flush」互相插队。但序列化与写盘移到锁外，避免写文件时
  *   卡住主线程的翻页回调。
  * - 老的四套机制继续保留（不丢用户已有进度），这里是叠加写入、统一读取。
+ *
+ * 数据安全边界：
+ * - 未成功加载（[loaded] 为 false）或没有改动（[dirty] 为 false）时，[flush] 不序列化、不写盘；
+ * - 读/解析失败先把原文件改名为 `<name>.corrupt-<时间戳>` 保留原字节，再以空表继续；
+ *   改名失败时阻止后续写入，直到能保住原文件为止；
+ * - 写失败不吞：保留 dirty，[flush] 返回 [FlushResult.FAILED]，下一次可重试；
+ * - 每份绑定文件有独立代次与写盘序号，切换文件后旧文件的在途写盘不会写进新文件，
+ *   旧快照也不会盖住新快照。
  */
 object ProgressStore {
+
+    /** [flush] 的结果：无改动/未加载不写、已持久化、写盘失败（已保留 dirty 可重试）。 */
+    enum class FlushResult {
+        NO_CHANGES,
+        WRITTEN,
+        FAILED,
+    }
 
     @Serializable
     data class Entry(
@@ -56,25 +72,58 @@ object ProgressStore {
         val entries: Map<String, Entry> = emptyMap(),
     )
 
+    /** 某次 bind 的独立文件代次：写盘锁与已写序号只属于这一个文件，切文件后互不干扰。 */
+    private class FileState(
+        val file: File,
+        val generation: Long,
+    ) {
+        val writeLock = Any()
+        var writtenSeq = 0L
+    }
+
+    private data class WriteRequest(
+        val fileState: FileState,
+        val generation: Long,
+        val seq: Long,
+        val snapshot: Snapshot,
+    )
+
+    private enum class WriteOutcome {
+        WRITTEN,
+        ALREADY_WRITTEN,
+        FAILED,
+        STALE,
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = false
     }
     private val lock = Any()
 
-    /** 保护写盘顺序：快照在 [lock] 里取号，磁盘写入按号单调，旧快照不能盖住新快照。 */
-    private val fileLock = Any()
     private val io = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "progress-store") }
 
-    private var file: File? = null
+    /** 当前绑定文件与代次；测试 resetForTest 后会为 null。 */
+    private var state: FileState? = null
+    private var generation = 0L
     private var loaded = false
     private val entries = HashMap<String, Entry>()
     private var pendingFlush: ScheduledFuture<*>? = null
+    private var drainToken = 0L
     private var snapshotSeq = 0L
-    private var writtenSeq = 0L
 
     /** 内存里有还没落到磁盘的改动。写盘期间又翻页时靠它决定要不要再写一次。 */
     private var dirty = false
+
+    /** 读失败但原文件还没成功改名备份；在保住证据前拒绝覆盖目标文件。 */
+    private var needsQuarantine = false
+
+    /**
+     * 测试注入的写盘函数（默认走 [AtomicFiles.writeText]）；生产代码始终为 null。
+     * 只用于稳定复现写失败/在途写盘切文件，不改变生产路径。
+     */
+    @Volatile
+    internal var writeTextForTest: ((File, String) -> Boolean)? = null
 
     /** UI 订阅用：每次内存里的进度变了就 +1，详情页据此重读 [entryOf]。 */
     private val _version = MutableStateFlow(0L)
@@ -85,12 +134,16 @@ object ProgressStore {
     /** 绑定文件；App 启动时调用一次，测试里指到临时文件。 */
     fun bind(file: File) {
         synchronized(lock) {
-            this.file = file
+            pendingFlush?.cancel(false)
+            pendingFlush = null
+            drainToken += 1
+            generation += 1
+            state = FileState(file = file, generation = generation)
             loaded = false
             entries.clear()
             dirty = false
             snapshotSeq = 0L
-            synchronized(fileLock) { writtenSeq = 0L }
+            needsQuarantine = false
         }
     }
 
@@ -124,18 +177,23 @@ object ProgressStore {
      */
     fun set(site: String, id: String, page: Int, total: Int = 0, chapter: String? = null) {
         if (id.isBlank() || page < 0) return
-        synchronized(lock) {
+        val changed = synchronized(lock) {
             ensureLoadedLocked()
             val key = keyOf(site, id)
             val old = entries[key]
-            if (old != null && old.page == page && (total <= 0 || old.total == total) && old.chapter == chapter) return
+            if (old != null && old.page == page && (total <= 0 || old.total == total) && old.chapter == chapter) {
+                return@synchronized false
+            }
             entries[key] = Entry(
                 page = page,
                 total = total.takeIf { it > 0 } ?: old?.total ?: 0,
                 chapter = chapter ?: old?.chapter,
                 updatedAt = System.currentTimeMillis(),
             )
+            dirty = true
+            true
         }
+        if (!changed) return
         _version.value += 1
         scheduleFlush()
     }
@@ -144,7 +202,12 @@ object ProgressStore {
     fun remove(site: String, id: String): Boolean {
         val removed = synchronized(lock) {
             ensureLoadedLocked()
-            entries.remove(keyOf(site, id)) != null
+            if (entries.remove(keyOf(site, id)) != null) {
+                dirty = true
+                true
+            } else {
+                false
+            }
         }
         if (removed) {
             _version.value += 1
@@ -153,15 +216,55 @@ object ProgressStore {
         return removed
     }
 
-    /** 立刻落盘（退出阅读器、进后台时用）：把当前内存状态同步写到磁盘。 */
-    fun flush() {
-        val (seq, snapshot) = synchronized(lock) {
-            pendingFlush?.cancel(false)
-            pendingFlush = null
-            dirty = false
-            nextSnapshotLocked()
+    /**
+     * 立刻落盘（退出阅读器、进后台时用）。
+     *
+     * - 尚未加载或没有未落盘改动：不序列化、不碰文件，返回 [FlushResult.NO_CHANGES]；
+     * - 写成功：返回 [FlushResult.WRITTEN]；
+     * - 写失败：保留 dirty，返回 [FlushResult.FAILED]，下一次 flush 会重试；
+     * - 若后台 drain 正在写当前改动，先等它收尾（成功即算已持久化；失败则本方法同步重试）。
+     */
+    fun flush(): FlushResult {
+        var joinedPending = false
+        while (true) {
+            var waitFor: ScheduledFuture<*>? = null
+            var request: WriteRequest? = null
+            synchronized(lock) {
+                if (!loaded) return FlushResult.NO_CHANGES
+                if (!dirty) {
+                    val pending = pendingFlush
+                    if (pending == null) {
+                        return if (joinedPending) FlushResult.WRITTEN else FlushResult.NO_CHANGES
+                    }
+                    waitFor = pending
+                    joinedPending = true
+                } else {
+                    pendingFlush?.cancel(false)
+                    pendingFlush = null
+                    drainToken += 1
+                    if (state == null) return FlushResult.NO_CHANGES
+                    request = prepareWriteLocked()
+                    if (request == null) return FlushResult.FAILED
+                }
+            }
+            val pending = waitFor
+            if (pending != null) {
+                runCatching { pending.get() }
+                synchronized(lock) {
+                    if (pendingFlush === pending && !dirty) pendingFlush = null
+                }
+                continue
+            }
+            val writeRequest = request ?: return FlushResult.NO_CHANGES
+            return when (writeRequest(writeRequest)) {
+                WriteOutcome.WRITTEN, WriteOutcome.ALREADY_WRITTEN -> FlushResult.WRITTEN
+                WriteOutcome.STALE -> FlushResult.NO_CHANGES
+                WriteOutcome.FAILED -> {
+                    restoreDirtyIfLatest(writeRequest)
+                    FlushResult.FAILED
+                }
+            }
         }
-        writeSnapshot(seq, snapshot)
     }
 
     /**
@@ -172,74 +275,202 @@ object ProgressStore {
      */
     private fun scheduleFlush() {
         synchronized(lock) {
-            dirty = true
-            if (pendingFlush != null) return
-            pendingFlush = io.schedule({ drain() }, FLUSH_DELAY_MS, TimeUnit.MILLISECONDS)
+            scheduleFlushLocked()
         }
     }
 
-    private fun drain() {
+    private fun scheduleFlushLocked() {
+        if (!dirty || pendingFlush != null || state == null) return
+        val gen = generation
+        val token = ++drainToken
+        pendingFlush = io.schedule({ drain(gen, token) }, FLUSH_DELAY_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun drain(gen: Long, token: Long) {
         while (true) {
-            val (seq, snapshot) = synchronized(lock) {
-                dirty = false
-                nextSnapshotLocked()
-            }
-            writeSnapshot(seq, snapshot)
-            val more = synchronized(lock) {
-                if (dirty) {
-                    true
-                } else {
+            val request = synchronized(lock) {
+                if (gen != generation || token != drainToken) return
+                if (!dirty) {
                     pendingFlush = null
-                    false
+                    return
                 }
+                if (state == null) {
+                    pendingFlush = null
+                    return
+                }
+                val prepared = prepareWriteLocked()
+                if (prepared == null) {
+                    pendingFlush = null
+                    return
+                }
+                prepared
             }
-            if (!more) return
+            when (writeRequest(request)) {
+                WriteOutcome.WRITTEN, WriteOutcome.ALREADY_WRITTEN -> {
+                    synchronized(lock) {
+                        if (gen != generation || token != drainToken) return
+                        if (dirty) {
+                            return@synchronized
+                        } else {
+                            pendingFlush = null
+                            return
+                        }
+                    }
+                }
+                WriteOutcome.FAILED -> {
+                    synchronized(lock) {
+                        var reschedule = false
+                        if (request.generation == generation && snapshotSeq == request.seq) {
+                            // 写盘期间又有新改动：旧请求失败时仍要保留 dirty，并排一次重试；
+                            // 若没有新改动则等下一次 flush/set 触发，避免磁盘持续失败时空转。
+                            reschedule = dirty
+                            dirty = true
+                        }
+                        if (gen == generation && token == drainToken) {
+                            pendingFlush = null
+                            if (reschedule) scheduleFlushLocked()
+                        }
+                    }
+                    return
+                }
+                WriteOutcome.STALE -> return
+            }
         }
     }
 
     private fun ensureLoadedLocked() {
         if (loaded) return
         loaded = true
-        val target = file ?: return
+        val target = state?.file ?: return
         if (!target.exists()) return
-        runCatching {
+        if (target.isFile && target.length() == 0L) {
+            AppLog.i(TAG, "loaded 0 entries from empty ${target.name}")
+            return
+        }
+        try {
             val snapshot = json.decodeFromString<Snapshot>(target.readText())
             entries.putAll(snapshot.entries)
             AppLog.i(TAG, "loaded ${entries.size} entries from ${target.name}")
-        }.onFailure { AppLog.w(TAG, "read failed, start empty", it) }
+        } catch (t: Throwable) {
+            AppLog.w(TAG, "read failed, preserving ${target.name}", t)
+            needsQuarantine = true
+            quarantineTargetLocked(target)
+        }
     }
 
-    private fun nextSnapshotLocked(): Pair<Long, Snapshot> {
+    /**
+     * 把读不出来的原文件整份移到同目录的 `<name>.corrupt-<时间戳>`。
+     * 移动成功才允许后续新快照写回原路径；移动失败则保留 [needsQuarantine]，
+     * 写入前会再次尝试，保不住原文件就拒绝覆盖。
+     */
+    private fun quarantineTargetLocked(target: File): Boolean {
+        val parent = target.absoluteFile.parentFile
+        val stamp = System.currentTimeMillis()
+        var suffix = 0
+        var backup = File(parent, "${target.name}.corrupt-$stamp")
+        while (backup.exists()) {
+            suffix += 1
+            backup = File(parent, "${target.name}.corrupt-$stamp-$suffix")
+        }
+        val moved = runCatching { Files.move(target.toPath(), backup.toPath()) }.isSuccess
+        val preserved = moved || (!target.exists() && backup.exists())
+        return if (preserved) {
+            needsQuarantine = false
+            AppLog.w(TAG, "preserved unreadable progress as ${backup.name}")
+            true
+        } else {
+            needsQuarantine = true
+            AppLog.w(TAG, "failed to preserve unreadable progress; writes blocked")
+            false
+        }
+    }
+
+    private fun ensureQuarantineLocked(current: FileState): Boolean {
+        if (!needsQuarantine) return true
+        val target = current.file
+        if (!target.exists()) {
+            needsQuarantine = false
+            return true
+        }
+        return quarantineTargetLocked(target)
+    }
+
+    private fun prepareWriteLocked(): WriteRequest? {
+        val current = state ?: return null
+        if (!ensureQuarantineLocked(current)) return null
         snapshotSeq += 1
-        return snapshotSeq to Snapshot(entries = HashMap(entries))
+        val request = WriteRequest(
+            fileState = current,
+            generation = generation,
+            seq = snapshotSeq,
+            snapshot = Snapshot(entries = HashMap(entries)),
+        )
+        dirty = false
+        return request
     }
 
-    private fun writeSnapshot(seq: Long, snapshot: Snapshot) {
-        val target = file ?: return
-        val text = json.encodeToString(snapshot)
-        synchronized(fileLock) {
-            // 两个写者（flush 与 drain）可能乱序拿到 fileLock：序号小的晚到了就跳过。
-            if (seq <= writtenSeq) return
-            if (AtomicFiles.writeText(target, text)) {
-                writtenSeq = seq
-            } else {
-                AppLog.w(TAG, "write failed")
+    private fun writeRequest(request: WriteRequest): WriteOutcome {
+        val fileState = request.fileState
+        val activeBeforeEncode = synchronized(lock) {
+            request.generation == generation && state === fileState
+        }
+        if (!activeBeforeEncode) return WriteOutcome.STALE
+        val text = try {
+            json.encodeToString(request.snapshot)
+        } catch (t: Throwable) {
+            AppLog.w(TAG, "encode failed", t)
+            return WriteOutcome.FAILED
+        }
+        synchronized(fileState.writeLock) {
+            val active = synchronized(lock) {
+                request.generation == generation && state === fileState
+            }
+            if (!active) return WriteOutcome.STALE
+            if (request.seq <= fileState.writtenSeq) return WriteOutcome.ALREADY_WRITTEN
+            val ok = try {
+                writeTextForTest?.invoke(fileState.file, text) ?: AtomicFiles.writeText(fileState.file, text)
+            } catch (t: Throwable) {
+                AppLog.w(TAG, "write failed for ${fileState.file.name}", t)
+                return WriteOutcome.FAILED
+            }
+            if (!ok) {
+                AppLog.w(TAG, "write failed for ${fileState.file.name}")
+                return WriteOutcome.FAILED
+            }
+            fileState.writtenSeq = request.seq
+            return WriteOutcome.WRITTEN
+        }
+    }
+
+    private fun restoreDirtyIfLatest(request: WriteRequest) {
+        synchronized(lock) {
+            if (request.generation == generation && snapshotSeq == request.seq) {
+                dirty = true
             }
         }
     }
 
-    /** 测试用：清空内存与磁盘，别把上一个用例的数据带进来。 */
+    /**
+     * 测试用：清理所有内存状态、取消待写任务并解绑文件，不删除也不改写磁盘上的文件。
+     * 等已经进入写盘临界区的旧请求收尾，避免它在 cleanup 之后继续写文件。
+     */
     internal fun resetForTest() {
+        var previous: FileState? = null
         synchronized(lock) {
             pendingFlush?.cancel(false)
             pendingFlush = null
+            drainToken += 1
+            generation += 1
+            previous = state
+            state = null
             loaded = false
             entries.clear()
             dirty = false
-            file?.delete()
             snapshotSeq = 0L
-            synchronized(fileLock) { writtenSeq = 0L }
+            needsQuarantine = false
+            writeTextForTest = null
         }
+        previous?.let { synchronized(it.writeLock) { } }
     }
 
     /** 落盘调度延迟（毫秒）。0 = 翻完立刻写，强退窗口只剩一次写盘的时间。 */
