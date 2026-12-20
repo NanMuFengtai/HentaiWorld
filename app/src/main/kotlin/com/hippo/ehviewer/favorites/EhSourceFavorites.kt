@@ -37,6 +37,12 @@ class EhSourceFavorites(
         return store.page(offset = (safePage - 1) * PAGE_SIZE, limit = PAGE_SIZE)
     }
 
+    override suspend fun fetchPage(page: Int): FavoriteBatch {
+        val safePage = page.coerceAtLeast(1)
+        val items = store.page(offset = (safePage - 1) * PAGE_SIZE, limit = PAGE_SIZE)
+        return FavoriteBatch(items = items, hasMore = items.size == PAGE_SIZE)
+    }
+
     companion object {
         /** 本地表没有「每页多少条」的概念，统一按 50 条一页切。 */
         const val PAGE_SIZE = 50

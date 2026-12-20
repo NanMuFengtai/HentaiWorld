@@ -43,7 +43,25 @@ interface SourceFavorites {
 
     /** 站内收藏列表，[page] 从 1 开始。 */
     suspend fun list(page: Int): List<FavoriteItem>
+
+    /**
+     * 一页站内收藏，并带上「站点是否还有下一页」的信号。
+     *
+     * 生产实现按各站真实的分页元数据覆盖它（nhentai 的 `num_pages`、禁漫的 `total`、
+     * 哔咔的 `SourcePage.hasMore`、E 站本地表满 50 条）。默认实现只依赖 [list]：
+     * 只要这一页非空就继续翻，直到空页或同步上限——兼容只实现了 [list] 的调用方/测试。
+     */
+    suspend fun fetchPage(page: Int): FavoriteBatch {
+        val items = list(page)
+        return FavoriteBatch(items = items, hasMore = items.isNotEmpty())
+    }
 }
+
+/** 站内收藏的一页，[hasMore] 为 true 表示站点明确还有下一页。 */
+data class FavoriteBatch(
+    val items: List<FavoriteItem>,
+    val hasMore: Boolean,
+)
 
 /**
  * 站内收藏条目。

@@ -63,6 +63,22 @@ class PicacgSourceFavorites(
         }
     }
 
+    override suspend fun fetchPage(page: Int): FavoriteBatch {
+        requireSignedIn()
+        val safePage = page.coerceAtLeast(1)
+        val result = call { gateway.pageInfo(safePage) }
+        return FavoriteBatch(
+            items = result.items.map { (id, title) ->
+                FavoriteItem(
+                    galleryId = runCatching { PicacgId.toLongGid(id) }.getOrDefault(0L),
+                    title = title,
+                    extra = id,
+                )
+            },
+            hasMore = result.hasMore ?: result.items.isNotEmpty(),
+        )
+    }
+
     private suspend fun idOf(galleryId: Long, extra: String?): String {
         extra?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
         gidText(galleryId)?.takeIf { it.isNotBlank() }?.let { return it }
@@ -96,7 +112,19 @@ interface PicacgFavoritesGateway {
 
     /** @return (完整 id, 标题)，[page] 从 1 开始 */
     suspend fun page(page: Int): List<Pair<String, String>>
+
+    /**
+     * 带结束信号的一页。默认实现复用 [page] 但 `hasMore = null`（未知），
+     * 由调用方按「非空即可能还有」兜底；生产实现用 `SourcePage.hasMore` 给出准确值。
+     */
+    suspend fun pageInfo(page: Int): PicacgFavoritesPage = PicacgFavoritesPage(items = page(page), hasMore = null)
 }
+
+/** 哔咔收藏的一页；[hasMore] 为 null 表示网关没提供结束信号。 */
+data class PicacgFavoritesPage(
+    val items: List<Pair<String, String>>,
+    val hasMore: Boolean?,
+)
 
 object LivePicacgFavoritesGateway : PicacgFavoritesGateway {
 
@@ -108,4 +136,12 @@ object LivePicacgFavoritesGateway : PicacgFavoritesGateway {
 
     /** 接口是 0 基页号，这里统一吃 1 基。 */
     override suspend fun page(page: Int): List<Pair<String, String>> = PicacgRepository.source().favorites(page - 1).galleries.map { it.id to it.title }
+
+    override suspend fun pageInfo(page: Int): PicacgFavoritesPage {
+        val sourcePage = PicacgRepository.source().favorites(page - 1)
+        return PicacgFavoritesPage(
+            items = sourcePage.galleries.map { it.id to it.title },
+            hasMore = sourcePage.hasMore,
+        )
+    }
 }
