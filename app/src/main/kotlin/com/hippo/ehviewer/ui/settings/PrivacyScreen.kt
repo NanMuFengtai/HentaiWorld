@@ -25,6 +25,7 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.isAuthenticationSupported
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.screen.ClearSearchHistoryDialog
+import com.hippo.ehviewer.ui.screen.loadSearchHistory
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -82,7 +83,7 @@ fun AnimatedVisibilityScope.PrivacyScreen(navigator: DestinationsNavigator) = Sc
             ) {
                 launch {
                     clearCount = withContext(Dispatchers.IO) {
-                        runCatching { searchDatabase.searchDao().list(Int.MAX_VALUE).size }.getOrDefault(0)
+                        runCatching { searchDatabase.searchDao().loadSearchHistory().size }.getOrDefault(0)
                     }
                     showClearDialog = true
                 }

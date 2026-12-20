@@ -1,8 +1,11 @@
 package com.hippo.ehviewer.ui.screen
 
+import com.ehviewer.core.database.dao.SearchDao
+import com.ehviewer.core.database.model.Search
 import com.ehviewer.core.model.SiteKey
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.nhentai.NhentaiApi
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -141,4 +144,84 @@ class SearchPageUiStateTest {
         assertEquals(history, removeSearchHistoryAt(history, 99))
         assertEquals(history, removeSearchHistoryAt(history, -1))
     }
+
+    @Test
+    fun `清空确认数量取全部历史，空表与 60 条边界一致`() = runBlocking {
+        val empty = FakeSearchHistoryDao()
+        val emptyHistory = empty.loadSearchHistory()
+        assertEquals(emptyList<String>(), emptyHistory)
+        assertEquals(0, searchHistoryClearCount(emptyHistory))
+
+        val sixty = FakeSearchHistoryDao((1..60).map { "q$it" })
+        val loaded60 = sixty.loadSearchHistory()
+        assertEquals(60, loaded60.size)
+        assertEquals(60, searchHistoryClearCount(loaded60))
+        sixty.clear()
+        assertEquals(0, searchHistoryClearCount(sixty.loadSearchHistory()))
+    }
+
+    @Test
+    fun `超过 60 条时确认数量不再被截断，清空后全部消失`() = runBlocking {
+        val dao = FakeSearchHistoryDao((1..75).map { "q$it" })
+        val history = dao.loadSearchHistory()
+        assertEquals(75, history.size)
+        // 折叠只影响默认展示前 9 条；展开计数与清空确认数量都取全部 75 条
+        assertEquals(9, visibleSearchHistory(history, expanded = false).size)
+        assertEquals(75, visibleSearchHistory(history, expanded = true).size)
+        assertEquals(75, searchHistoryClearCount(history))
+
+        // 搜索框里输入关键词只影响 suggestions 前缀查询，不缩窄历史列表与清空范围
+        assertEquals(listOf("q7", "q70", "q71"), dao.suggestions("q7", 3))
+        assertEquals(75, searchHistoryClearCount(dao.loadSearchHistory()))
+
+        dao.clear()
+        assertEquals(emptyList<String>(), dao.loadSearchHistory())
+        assertEquals(0, searchHistoryClearCount(dao.loadSearchHistory()))
+    }
+
+    @Test
+    fun `旧库重复搜索词按页面可见条目计数，清空仍清掉整表`() = runBlocking {
+        // 旧库可能有同一 query 的多行；列表按去重搜索词展示，确认数量也应与可见条目一致
+        val dao = FakeSearchHistoryDao((1..70).map { "q$it" } + listOf("q1", "q1", "q2"))
+        val history = dao.loadSearchHistory()
+        assertEquals(70, history.size)
+        assertEquals(70, searchHistoryClearCount(history))
+        assertEquals(73, dao.count())
+
+        dao.clear()
+        assertEquals(emptyList<String>(), dao.loadSearchHistory())
+        assertEquals(0, dao.count())
+    }
+}
+
+/** 按 SearchDao 的 SQL 口径模拟：list/rawSuggestions 对 query 去重并按 date 倒序，clear 清掉整表所有行。 */
+private class FakeSearchHistoryDao(preload: List<String> = emptyList()) : SearchDao {
+    private val rows = mutableListOf<Search>()
+    private var nextId = 1
+
+    init {
+        preload.forEachIndexed { index, query -> rows += Search(10_000L - index, query, nextId++) }
+    }
+
+    override suspend fun clear() {
+        rows.clear()
+    }
+
+    override suspend fun deleteQuery(query: String) {
+        rows.removeAll { it.query == query }
+    }
+
+    override suspend fun rawSuggestions(prefix: String, limit: Int): List<String> = suggestions(prefix, limit)
+
+    override suspend fun list(limit: Int): List<String> = ordered().take(limit)
+
+    override suspend fun count(): Int = rows.size
+
+    override suspend fun insert(search: Search) {
+        rows += search.copy(id = nextId++)
+    }
+
+    private fun suggestions(prefix: String, limit: Int): List<String> = ordered().filter { it.startsWith(prefix, ignoreCase = true) }.take(limit)
+
+    private fun ordered(): List<String> = rows.sortedByDescending { it.date }.distinctBy { it.query }.map { it.query }
 }

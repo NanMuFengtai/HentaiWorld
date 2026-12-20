@@ -1,10 +1,29 @@
 package com.hippo.ehviewer.ui.screen
 
+import com.ehviewer.core.database.dao.SearchDao
 import com.ehviewer.core.model.SiteKey
 import com.hippo.ehviewer.ui.screen.research.SearchFilterOptions
 
 /** 历史搜索折叠前显示的条数。 */
 const val SEARCH_HISTORY_PREVIEW = 9
+
+/** 搜索页历史列表一次加载的条数：全部，避免列表/展开计数被截断后与清空范围不一致。 */
+const val SEARCH_HISTORY_LOAD_LIMIT = Int.MAX_VALUE
+
+/**
+ * 搜索页和设置隐私页共用的历史读取口径：加载全部去重搜索词。
+ *
+ * 搜索页历史列表、「展开全部 N 条」和「清空」确认框的「共 N 条」都基于这一份数据，
+ * 对应 DAO.clear() 清除的全部搜索历史。之前只取最近 60 条，确认框按最多 60 条显示，
+ * 实际却清掉整表，超过 60 条时文案与清除范围不一致。
+ */
+suspend fun SearchDao.loadSearchHistory(): List<String> = list(SEARCH_HISTORY_LOAD_LIMIT)
+
+/**
+ * 清空确认框显示的条数：加载到的全部搜索历史条数（按去重后的搜索词计，与页面列表同口径）。
+ * 清空不受搜索框当前关键词影响，所以这里也不看关键词。
+ */
+fun searchHistoryClearCount(history: List<String>): Int = history.size
 
 /** 搜索页当前目标的筛选表单（全部源时不使用）。 */
 data class SearchFilterValues(

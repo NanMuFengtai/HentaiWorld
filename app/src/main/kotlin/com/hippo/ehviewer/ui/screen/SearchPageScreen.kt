@@ -209,7 +209,7 @@ fun AnimatedVisibilityScope.SearchPageScreen(
     val advancedCount = advancedFilterCount(siteKey, filters)
 
     suspend fun reloadHistory() {
-        history = withContext(Dispatchers.IO) { runCatching { dao.list(60) }.getOrDefault(emptyList()) }
+        history = withContext(Dispatchers.IO) { runCatching { dao.loadSearchHistory() }.getOrDefault(emptyList()) }
     }
 
     suspend fun <T> writeHistory(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
@@ -759,7 +759,7 @@ fun AnimatedVisibilityScope.SearchPageScreen(
 
     if (showClearHistoryDialog) {
         ClearSearchHistoryDialog(
-            count = history.size,
+            count = searchHistoryClearCount(history),
             onDismiss = { showClearHistoryDialog = false },
             onConfirm = { confirmClearHistory() },
         )
