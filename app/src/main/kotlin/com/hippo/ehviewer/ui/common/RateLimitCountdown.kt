@@ -89,6 +89,17 @@ fun isRateLimitRetryAction(action: ErrorAction): Boolean = when (action) {
     else -> false
 }
 
+/**
+ * 倒计时状态的 remember key：除了秒数/开关，还必须包含每次新错误的唯一标识，
+ * 否则连续两次同秒数限流（常见固定 30 秒兜底）会停在旧截止时刻。
+ */
+fun rateLimitCountdownKey(
+    retryAfterSeconds: Long?,
+    enabled: Boolean,
+    approximate: Boolean,
+    resetKey: Any?,
+): List<Any?> = listOf(retryAfterSeconds, enabled, approximate, resetKey)
+
 @Stable
 class RateLimitCountdownState internal constructor(
     val deadlineElapsedMs: Long,
@@ -110,6 +121,7 @@ class RateLimitCountdownState internal constructor(
  *
  * 截止时刻在首次组合时按收到的秒数固定下来，后续重组不会重置；
  * 每秒按注入的 [clock] 重算剩余秒数，归零后不再自动触发任何请求。
+ * [resetKey] 变化（例如新的 [UiError.token]）会重建倒计时，即使秒数相同。
  * [clock] 可注入用于平台/测试。
  */
 @Composable
@@ -117,11 +129,13 @@ fun rememberRateLimitCountdown(
     retryAfterSeconds: Long?,
     enabled: Boolean = true,
     approximate: Boolean = retryAfterSeconds == null,
+    resetKey: Any? = Unit,
     clock: () -> Long = { SystemClock.elapsedRealtime() },
 ): RateLimitCountdownState {
     val currentClock by rememberUpdatedState(clock)
     val waitSeconds = if (enabled) rateLimitWaitSeconds(retryAfterSeconds) else 0L
-    val state = remember(retryAfterSeconds, enabled, approximate) {
+    val key = rateLimitCountdownKey(retryAfterSeconds, enabled, approximate, resetKey)
+    val state = remember(key) {
         val now = currentClock()
         val deadline = rateLimitDeadlineElapsedMs(now, waitSeconds)
         RateLimitCountdownState(
@@ -155,11 +169,22 @@ fun rateLimitCountdownText(label: RateLimitCountdownLabel?): String? {
  * 供错误区之外的刷新按钮、下拉刷新和自动翻页入口做同样的禁用，避免绕过错误区按钮。
  */
 @Composable
-fun rememberRateLimitRetryBlocked(error: UiError?): Boolean {
-    val rateLimited = error?.rateLimited == true
+fun rememberRateLimitRetryBlocked(error: UiError?): Boolean = rememberRateLimitRetryBlocked(
+    retryAfterSeconds = error?.retryAfterSeconds,
+    enabled = error?.rateLimited == true,
+    resetKey = error?.token ?: 0L,
+)
+
+@Composable
+fun rememberRateLimitRetryBlocked(
+    retryAfterSeconds: Long?,
+    enabled: Boolean,
+    resetKey: Any? = Unit,
+): Boolean {
     val countdown = rememberRateLimitCountdown(
-        retryAfterSeconds = error?.retryAfterSeconds,
-        enabled = rateLimited,
+        retryAfterSeconds = retryAfterSeconds,
+        enabled = enabled,
+        resetKey = resetKey,
     )
-    return rateLimited && countdown.active
+    return enabled && countdown.active
 }

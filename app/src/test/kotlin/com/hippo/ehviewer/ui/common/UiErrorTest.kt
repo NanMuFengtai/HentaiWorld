@@ -7,6 +7,7 @@ import com.hippo.ehviewer.error.ErrorKind
 import com.hippo.ehviewer.error.ErrorMapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,5 +98,22 @@ class UiErrorTest {
         assertEquals(33L, message.classification.retryAfterSeconds)
         assertEquals("请求太频繁，稍后重试", message.titleText)
         assertEquals("请求太频繁，稍后重试", message.classification.technicalDetail)
+    }
+
+    @Test
+    fun `同秒数连续两次限流拿到不同token和倒计时key`() {
+        val first = SourceException.RateLimited(30L).toUiError("请求太频繁，稍后重试")
+        val second = SourceException.RateLimited(30L).toUiError("请求太频繁，稍后重试")
+
+        assertEquals(first.message, second.message)
+        assertEquals(first.rateLimited, second.rateLimited)
+        assertEquals(first.retryAfterSeconds, second.retryAfterSeconds)
+        assertNotEquals(first.token, second.token)
+
+        val firstKey = rateLimitCountdownKey(30L, true, false, first.token)
+        val secondKey = rateLimitCountdownKey(30L, true, false, second.token)
+        assertNotEquals(firstKey, secondKey)
+        assertEquals(firstKey, rateLimitCountdownKey(30L, true, false, first.token))
+        assertEquals(first.token, first.copy(message = "改写").token)
     }
 }

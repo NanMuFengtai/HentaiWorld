@@ -203,6 +203,7 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                         raw = failure.message,
                         rateLimited = failure.rateLimited,
                         retryAfterSeconds = failure.retryAfterSeconds,
+                        rateLimitKey = failure,
                         onRetry = { vm.reload() },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = switchTitle.isNotBlank(),

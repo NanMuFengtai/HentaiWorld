@@ -62,6 +62,7 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
     fun loadMore() {
         if (loading || endReached) return
         loading = true
+        error = null
         viewModelScope.launch {
             com.hippo.ehviewer.ui.main.sectionRequest("jm-home", page + 1)
             runCatching { JmApi.list(page + 1, category, order, query) }

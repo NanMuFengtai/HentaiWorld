@@ -175,6 +175,7 @@ fun LocalizedErrorNotice(
     hasOfflineDownloads: Boolean = false,
     rateLimited: Boolean = false,
     retryAfterSeconds: Long? = null,
+    rateLimitKey: Any? = null,
     actionHandlers: Map<ErrorAction, () -> Unit> = emptyMap(),
     actions: List<ErrorAction>? = null,
     actionLabels: Map<ErrorAction, Int> = emptyMap(),
@@ -201,5 +202,6 @@ fun LocalizedErrorNotice(
         darkBackground = darkBackground,
         showDetails = showDetails,
         titleText = message.titleText,
+        rateLimitKey = rateLimitKey,
     )
 }

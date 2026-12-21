@@ -20,6 +20,7 @@ data class PicacgAccountState(
     val checking: Boolean = false,
     val rateLimited: Boolean = false,
     val retryAfterSeconds: Long? = null,
+    val errorToken: Long = 0L,
 )
 
 /**
@@ -122,6 +123,7 @@ object PicacgRepository {
                 error = picacgErrorText(e),
                 rateLimited = classification.kind == ErrorKind.RATE_LIMITED,
                 retryAfterSeconds = classification.retryAfterSeconds,
+                errorToken = state.errorToken + 1L,
             )
         }
     }

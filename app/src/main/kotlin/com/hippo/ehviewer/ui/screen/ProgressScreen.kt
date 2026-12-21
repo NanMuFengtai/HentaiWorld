@@ -113,12 +113,14 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
     var error by rememberSaveable { mutableStateOf("") }
     var errorRateLimited by rememberSaveable { mutableStateOf(false) }
     var errorRetryAfterSeconds by rememberSaveable { mutableStateOf(-1L) }
+    var errorToken by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(error) {
         if (error.isEmpty()) {
             if (invalidParams) {
                 error = wrong
                 errorRateLimited = false
                 errorRetryAfterSeconds = -1L
+                errorToken += 1L
             } else {
                 runSuspendCatching {
                     EhEngine.getGalleryToken(gid, token, page)
@@ -132,6 +134,7 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
                     error = ui.message
                     errorRateLimited = ui.rateLimited
                     errorRetryAfterSeconds = ui.retryAfterSeconds ?: -1L
+                    errorToken += 1L
                 }
             }
         }
@@ -156,6 +159,7 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
                     onLogin = errorLoginHandler(navigator, SiteKey.EH),
                 ),
                 actions = progressErrorActions(notice.classification, invalidParams),
+                rateLimitKey = errorToken,
                 modifier = Modifier.padding(24.dp),
             )
         } else {

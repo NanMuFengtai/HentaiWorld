@@ -132,6 +132,7 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
             hasMore = false
             error = null
         }
+        error = null
         loading = true
         job = viewModelScope.launch {
             try {

@@ -37,6 +37,7 @@ fun LoadStateIndicator(
             ),
             actions = pageErrorActions(classification, hasSwitchSourceQuery = onSwitchSource != null),
             compact = true,
+            rateLimitKey = state.error,
             modifier = modifier.fillMaxWidth().padding(12.dp),
         )
     }

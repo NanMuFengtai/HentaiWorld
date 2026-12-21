@@ -75,6 +75,7 @@ private class FavoritePages : androidx.lifecycle.ViewModel() {
         val user = JmAuth.user
         val next = if (reset) 1 else page + 1
         loading = true
+        error = null
         viewModelScope.launch {
             try {
                 com.hippo.ehviewer.ui.main.sectionRequest("jm-favorites", next)
@@ -168,6 +169,7 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
                             raw = error.message,
                             rateLimited = error.rateLimited,
                             retryAfterSeconds = error.retryAfterSeconds,
+                            rateLimitKey = error,
                             onRetry = { vm.load(reset = true) },
                             onBack = if (hostPadding == null) ({ navigator.popBackStack() }) else null,
                             onLogin = errorLoginHandler(navigator, SiteKey.JM),

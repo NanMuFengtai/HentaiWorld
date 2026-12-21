@@ -61,16 +61,46 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.exception.NoHitsFoundException
 import com.hippo.ehviewer.coil.PrefetchAround
 import com.hippo.ehviewer.collectAsState
+import com.hippo.ehviewer.error.ErrorClassification
+import com.hippo.ehviewer.error.ErrorKind
 import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ktbuilder.imageRequest
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.pageErrorActions
 import com.hippo.ehviewer.ui.common.pageErrorHandlers
+import com.hippo.ehviewer.ui.common.rateLimitWaitSeconds
+import com.hippo.ehviewer.ui.common.rememberRateLimitRetryBlocked
 import com.hippo.ehviewer.ui.screen.collectDetailSizeAsState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** 从分页 refresh/append 错误里选出等待最久的限流错误；普通错误返回 null。 */
+internal fun slowestRateLimitError(errors: List<Throwable?>): Pair<Throwable, ErrorClassification>? = errors.filterNotNull().mapNotNull { error ->
+    val classification = ErrorMapper.classify(error)
+    if (classification.kind == ErrorKind.RATE_LIMITED) error to classification else null
+}.maxByOrNull { rateLimitWaitSeconds(it.second.retryAfterSeconds) }
+
+/**
+ * E 站 Paging 列表的限流门禁：refresh 或 append 任一处是限流错误且倒计时未结束时为 true。
+ * 供下拉刷新、搜索栏刷新、快捷菜单的随机/刷新/跳页/末页统一判断，避免绕过错误区按钮。
+ * 用原始 Throwable 作为重置标识：新的异常实例即使同为 30 秒也会重新开始倒计时。
+ */
+@Composable
+fun rememberGalleryListRateLimitBlocked(data: LazyPagingItems<*>): Boolean {
+    val rateLimited = slowestRateLimitError(
+        listOf(
+            (data.loadState.refresh as? LoadState.Error)?.error,
+            (data.loadState.append as? LoadState.Error)?.error,
+        ),
+    )
+    return rememberRateLimitRetryBlocked(
+        retryAfterSeconds = rateLimited?.second?.retryAfterSeconds,
+        enabled = rateLimited != null,
+        resetKey = rateLimited?.first,
+    )
+}
 
 @Composable
 context(_: CoroutineScope, _: Context)
@@ -95,6 +125,7 @@ fun GalleryList(
 ) {
     val marginH = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h)
     val marginV = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v)
+    val rateLimitBlocked = rememberGalleryListRateLimitBlocked(data)
 
     var isRefreshing by remember { mutableStateOf(false) }
     val refreshState = rememberPullToRefreshState()
@@ -102,10 +133,14 @@ fun GalleryList(
         modifier = modifier.pullToRefresh(
             isRefreshing = isRefreshing,
             state = refreshState,
-            enabled = data.loadState.refresh is LoadState.NotLoading,
+            enabled = data.loadState.refresh is LoadState.NotLoading && !rateLimitBlocked,
         ) {
             isRefreshing = true
             launch {
+                if (rateLimitBlocked) {
+                    isRefreshing = false
+                    return@launch
+                }
                 if (data.loadState.prepend.endOfPaginationReached) {
                     onRefresh()
                 } else {
@@ -151,7 +186,7 @@ fun GalleryList(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         LoadStateIndicator(
                             state = data.loadState.append,
-                            retry = { data.retry() },
+                            retry = { if (!rateLimitBlocked) data.retry() },
                             onLogin = errorLogin,
                             onSwitchSource = errorSwitchSource,
                             onViewDownloads = errorViewDownloads,
@@ -185,7 +220,7 @@ fun GalleryList(
                     item(span = StaggeredGridItemSpan.FullLine) {
                         LoadStateIndicator(
                             state = data.loadState.append,
-                            retry = { data.retry() },
+                            retry = { if (!rateLimitBlocked) data.retry() },
                             onLogin = errorLogin,
                             onSwitchSource = errorSwitchSource,
                             onViewDownloads = errorViewDownloads,
@@ -223,13 +258,14 @@ fun GalleryList(
                         ErrorNotice(
                             classification = classification,
                             actionHandlers = pageErrorHandlers(
-                                onRetry = { data.retry() },
+                                onRetry = { if (!rateLimitBlocked) data.retry() },
                                 onBack = errorBack,
                                 onLogin = errorLogin,
                                 onSwitchSource = errorSwitchSource,
                                 onViewDownloads = errorViewDownloads,
                             ),
                             actions = pageErrorActions(classification, hasSwitchSourceQuery = errorSwitchSource != null),
+                            rateLimitKey = state.error,
                             modifier = Modifier.padding(24.dp),
                         )
                     }

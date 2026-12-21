@@ -226,6 +226,7 @@ fun PagerItem(
                 ErrorNotice(
                     classification = notice.classification,
                     titleText = notice.titleText,
+                    rateLimitKey = state,
                     actionHandlers = handlers,
                     actions = errorNoticeActionsWith(notice.classification.actions, listOf(ErrorAction.BACK)),
                     actionLabels = mapOf(ErrorAction.BACK to R.string.reader_back_to_list),

@@ -176,6 +176,7 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
                         raw = error.message,
                         rateLimited = error.rateLimited,
                         retryAfterSeconds = error.retryAfterSeconds,
+                        rateLimitKey = error,
                         onRetry = { vm.reload() },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = title.isNotBlank(),

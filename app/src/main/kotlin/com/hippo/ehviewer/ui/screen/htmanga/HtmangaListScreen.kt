@@ -199,6 +199,7 @@ fun AnimatedVisibilityScope.HtmangaListScreen(
                         raw = failure.message,
                         rateLimited = failure.rateLimited,
                         retryAfterSeconds = failure.retryAfterSeconds,
+                        rateLimitKey = failure,
                         onRetry = {
                             headerReset.request()
                             vm.reload()

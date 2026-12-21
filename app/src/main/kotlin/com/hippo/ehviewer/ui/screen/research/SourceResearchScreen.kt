@@ -194,6 +194,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
     val refreshCountdown = rememberRateLimitCountdown(
         retryAfterSeconds = refreshRateLimit?.retryAfterSeconds,
         enabled = refreshRateLimit != null,
+        resetKey = refreshRateLimit,
     )
     val refreshBlocked = refreshRateLimit != null && refreshCountdown.active
 
@@ -385,6 +386,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                         raw = state.firstError?.message,
                         rateLimited = state.firstError?.rateLimited == true,
                         retryAfterSeconds = state.firstError?.retryAfterSeconds,
+                        rateLimitKey = state.firstError,
                         onRetry = { vm.reload(current) },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = query.isNotBlank(),
@@ -522,6 +524,7 @@ private fun JmOnlyGrid(
                 raw = jm.firstError?.message,
                 rateLimited = jm.firstError?.rateLimited == true,
                 retryAfterSeconds = jm.firstError?.retryAfterSeconds,
+                rateLimitKey = jm.firstError,
                 onRetry = { vm.reloadJm() },
                 onBack = { navigator.popBackStack() },
                 hasSwitchSourceQuery = queryText.isNotBlank(),
@@ -1019,6 +1022,7 @@ private fun SourceStatusRow(
     val failureCountdown = rememberRateLimitCountdown(
         retryAfterSeconds = failureNotice?.classification?.retryAfterSeconds,
         enabled = failureRateLimited && phase == SourcePhase.FailedFirst,
+        resetKey = rawError?.token ?: 0L,
     )
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -1139,6 +1143,7 @@ private fun PageErrorFooter(
     val countdown = rememberRateLimitCountdown(
         retryAfterSeconds = message?.classification?.retryAfterSeconds,
         enabled = rateLimited,
+        resetKey = rawError?.token ?: 0L,
     )
     val handlers = buildMap {
         put(ErrorAction.RETRY, onRetry)

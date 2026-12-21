@@ -138,6 +138,7 @@ import com.hippo.ehviewer.gallery.PagePrefetchCache
 import com.hippo.ehviewer.gallery.PageStatus
 import com.hippo.ehviewer.gallery.shouldPrefetchNextChapter
 import com.hippo.ehviewer.gallery.status
+import com.hippo.ehviewer.gallery.statusObserved
 import com.hippo.ehviewer.gallery.unblock
 import com.hippo.ehviewer.gallery.useArchivePageLoader
 import com.hippo.ehviewer.gallery.useEhPageLoader
@@ -154,6 +155,9 @@ import com.hippo.ehviewer.ui.common.QuickActionBar
 import com.hippo.ehviewer.ui.common.QuickActionId
 import com.hippo.ehviewer.ui.common.buildQuickActions
 import com.hippo.ehviewer.ui.common.errorNoticeActionsWith
+import com.hippo.ehviewer.ui.common.rateLimitCountdownLabel
+import com.hippo.ehviewer.ui.common.rateLimitCountdownText
+import com.hippo.ehviewer.ui.common.rememberRateLimitCountdown
 import com.hippo.ehviewer.ui.destinations.DownloadScreenDestination
 import com.hippo.ehviewer.ui.destinations.DownloadsScreenDestination
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
@@ -440,6 +444,7 @@ fun AnimatedVisibilityScope.ReaderScreen(args: ReaderScreenArgs, navigator: Dest
                         classification = classification,
                         actionHandlers = handlers,
                         actions = actions,
+                        rateLimitKey = result.value,
                         modifier = Modifier.padding(24.dp),
                         darkBackground = bgColor.luminance() < 0.5f,
                     )
@@ -976,6 +981,22 @@ fun ReaderScreen(
                             sheetState = state,
                             contentWindowInsets = { WindowInsets() },
                         ) {
+                            val status = page.statusObserved
+                            val pageError = status as? PageStatus.Error
+                            val retryRateLimited = pageError?.rateLimited == true
+                            val retryCountdown = rememberRateLimitCountdown(
+                                retryAfterSeconds = pageError?.retryAfterSeconds,
+                                enabled = retryRateLimited,
+                                resetKey = status,
+                            )
+                            val retryBlocked = retryRateLimited && retryCountdown.active
+                            val retryLabel = if (retryBlocked) {
+                                rateLimitCountdownText(
+                                    rateLimitCountdownLabel(retryCountdown.remainingSeconds, retryCountdown.approximate),
+                                )
+                            } else {
+                                null
+                            }
                             ReaderPageSheetMeta(
                                 retry = { pageLoader.retryPage(page.index) },
                                 retryOrigin = { pageLoader.retryPage(page.index, true) },
@@ -985,6 +1006,8 @@ fun ReaderScreen(
                                 saveTo = { launchIO { with(pageLoader) { saveTo(page) } } },
                                 showAds = { page.unblock() }.takeIf { blocked },
                                 dismiss = { launch { state.hide().also { dispose() } } },
+                                retryEnabled = !retryBlocked,
+                                retryLabel = retryLabel,
                             )
                         }
                     }

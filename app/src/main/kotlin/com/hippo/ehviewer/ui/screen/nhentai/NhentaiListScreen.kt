@@ -317,6 +317,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                             raw = error.message,
                             rateLimited = error.rateLimited,
                             retryAfterSeconds = error.retryAfterSeconds,
+                            rateLimitKey = error,
                             onRetry = {
                                 headerReset.request()
                                 vm.reload()
@@ -385,6 +386,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                                         raw = error.message,
                                         rateLimited = error.rateLimited,
                                         retryAfterSeconds = error.retryAfterSeconds,
+                                        rateLimitKey = error,
                                         onRetry = { vm.retryLoadMore() },
                                         hasSwitchSourceQuery = switchQuery.isNotBlank(),
                                         onLogin = errorLoginHandler(navigator, SiteKey.NHENTAI),
@@ -516,6 +518,7 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
                         raw = failure.message,
                         rateLimited = failure.rateLimited,
                         retryAfterSeconds = failure.retryAfterSeconds,
+                        rateLimitKey = failure,
                         onRetry = { reloadKey++ },
                         compact = true,
                         modifier = Modifier.padding(16.dp),

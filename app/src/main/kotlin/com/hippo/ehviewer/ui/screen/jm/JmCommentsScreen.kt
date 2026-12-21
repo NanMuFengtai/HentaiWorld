@@ -85,6 +85,7 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
         if (loading || !hasMore) return
         if (error?.rateLimited == true) return
         loading = true
+        error = null
         try {
             val batch = mutableListOf<JmApi.JmComment>()
             while (batch.size < BATCH_SIZE && hasMore) {
@@ -169,6 +170,7 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
                         raw = error?.message,
                         rateLimited = error?.rateLimited == true,
                         retryAfterSeconds = error?.retryAfterSeconds,
+                        rateLimitKey = error,
                         onRetry = ::retryLoad,
                         compact = true,
                         modifier = Modifier.padding(24.dp),
@@ -208,6 +210,7 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
                                     raw = error?.message,
                                     rateLimited = error?.rateLimited == true,
                                     retryAfterSeconds = error?.retryAfterSeconds,
+                                    rateLimitKey = error,
                                     onRetry = ::retryLoad,
                                     compact = true,
                                 )

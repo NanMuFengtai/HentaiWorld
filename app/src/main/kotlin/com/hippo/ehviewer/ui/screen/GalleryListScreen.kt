@@ -123,6 +123,7 @@ import com.hippo.ehviewer.ui.main.LocalQuickPageActions
 import com.hippo.ehviewer.ui.main.LocalSourcePager
 import com.hippo.ehviewer.ui.main.QuickMenuItem
 import com.hippo.ehviewer.ui.main.SearchFilter
+import com.hippo.ehviewer.ui.main.rememberGalleryListRateLimitBlocked
 import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -204,14 +205,17 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     val searchBarHint by rememberUpdatedState(if (EhUtils.isExHentai) exHint else ehHint)
     val suitableTitle = getSuitableTitleForUrlBuilder(urlBuilder)
     val data = viewModel.data.collectAsLazyPagingItems()
+    val rateLimitBlocked = rememberGalleryListRateLimitBlocked(data)
     val headerReset = com.hippo.ehviewer.ui.main.rememberHeaderRefreshReset()
     // 下拉指示器只跟「用户拉过」走，不直接绑 loadState；带 8 秒上限，卡住的源不会一直转。
     val pullRefresh = rememberPullRefresh(
         isLoading = { data.loadState.refresh is LoadState.Loading },
         onRefresh = {
-            headerReset.request()
-            urlBuilder.setRange(0)
-            data.refresh()
+            if (!rateLimitBlocked) {
+                headerReset.request()
+                urlBuilder.setRange(0)
+                data.refresh()
+            }
         },
     )
     ReportDrawnWhen { data.loadState.refresh !is LoadState.Loading }
@@ -506,8 +510,10 @@ fun AnimatedVisibilityScope.GalleryListScreen(
 
     SearchBarScreen(
         onRefresh = {
-            headerReset.request()
-            pullRefresh.refresh()
+            if (!rateLimitBlocked) {
+                headerReset.request()
+                pullRefresh.refresh()
+            }
         },
         isRefreshing = pullRefresh.isRefreshing,
         onApplySearch = ::onApplySearch,
@@ -597,9 +603,11 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             },
             searchBarOffsetY = { searchBarOffsetY },
             onRefresh = {
-                headerReset.request()
-                urlBuilder.setRange(0)
-                data.refresh()
+                if (!rateLimitBlocked) {
+                    headerReset.request()
+                    urlBuilder.setRange(0)
+                    data.refresh()
+                }
             },
             onLoading = {
                 searchBarOffsetY = 0
@@ -636,45 +644,51 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     // 空列表时「随机」没有意义（避免点了没反应却看起来可用）；「末页」在榜单已到末页时同理。
     val hasItems = data.itemCount > 0
     val currentPage = urlBuilder.page
-    LaunchedEffect(urlBuilder.mode, isTopList, hasItems, currentPage) {
+    LaunchedEffect(urlBuilder.mode, isTopList, hasItems, currentPage, rateLimitBlocked) {
         quickActions.value = buildList {
             if (urlBuilder.mode in arrayOf(MODE_NORMAL, MODE_UPLOADER, MODE_TAG)) {
                 add(
-                    QuickMenuItem(Icons.Default.Shuffle, quickRandom, enabled = hasItems) {
-                        quickScope.launch {
-                            headerReset.request()
-                            urlBuilder.setRange(Random.nextInt(100))
-                            data.refresh()
+                    QuickMenuItem(Icons.Default.Shuffle, quickRandom, enabled = hasItems && !rateLimitBlocked) {
+                        if (!rateLimitBlocked) {
+                            quickScope.launch {
+                                headerReset.request()
+                                urlBuilder.setRange(Random.nextInt(100))
+                                data.refresh()
+                            }
                         }
                     },
                 )
             }
             add(
-                QuickMenuItem(Icons.Default.Refresh, quickRefresh) {
-                    quickScope.launch {
-                        headerReset.request()
-                        urlBuilder.setRange(0)
-                        data.refresh()
+                QuickMenuItem(Icons.Default.Refresh, quickRefresh, enabled = !rateLimitBlocked) {
+                    if (!rateLimitBlocked) {
+                        quickScope.launch {
+                            headerReset.request()
+                            urlBuilder.setRange(0)
+                            data.refresh()
+                        }
                     }
                 },
             )
             if (urlBuilder.mode != MODE_WHATS_HOT) {
                 add(
-                    QuickMenuItem(EhIcons.Default.GoTo, quickGoTo) {
-                        quickScope.launch {
-                            if (isTopList) {
-                                val hint = string(R.string.go_to_hint, urlBuilder.page, TOPLIST_PAGES)
-                                val text = awaitInputText(title = gotoTitle, hint = hint, isNumber = true) { oriText ->
-                                    val goto = ensureNotNull(oriText.trim().toIntOrNull()) { invalidNum }
-                                    ensure(goto in 1..TOPLIST_PAGES) { outOfRange }
+                    QuickMenuItem(EhIcons.Default.GoTo, quickGoTo, enabled = !rateLimitBlocked) {
+                        if (!rateLimitBlocked) {
+                            quickScope.launch {
+                                if (isTopList) {
+                                    val hint = string(R.string.go_to_hint, urlBuilder.page, TOPLIST_PAGES)
+                                    val text = awaitInputText(title = gotoTitle, hint = hint, isNumber = true) { oriText ->
+                                        val goto = ensureNotNull(oriText.trim().toIntOrNull()) { invalidNum }
+                                        ensure(goto in 1..TOPLIST_PAGES) { outOfRange }
+                                    }
+                                    urlBuilder.page = text.trim().toInt()
+                                } else {
+                                    val date = awaitSelectDate()
+                                    urlBuilder.setSeek(date)
                                 }
-                                urlBuilder.page = text.trim().toInt()
-                            } else {
-                                val date = awaitSelectDate()
-                                urlBuilder.setSeek(date)
+                                headerReset.request()
+                                data.refresh()
                             }
-                            headerReset.request()
-                            data.refresh()
                         }
                     },
                 )
@@ -682,16 +696,18 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                     QuickMenuItem(
                         Icons.AutoMirrored.Default.LastPage,
                         quickLast,
-                        enabled = !isTopList || currentPage < TOPLIST_PAGES,
+                        enabled = !rateLimitBlocked && (!isTopList || currentPage < TOPLIST_PAGES),
                     ) {
-                        quickScope.launch {
-                            headerReset.request()
-                            if (isTopList) {
-                                urlBuilder.page = TOPLIST_PAGES
-                            } else {
-                                urlBuilder.setIndex("1", false)
+                        if (!rateLimitBlocked) {
+                            quickScope.launch {
+                                headerReset.request()
+                                if (isTopList) {
+                                    urlBuilder.page = TOPLIST_PAGES
+                                } else {
+                                    urlBuilder.setIndex("1", false)
+                                }
+                                data.refresh()
                             }
-                            data.refresh()
                         }
                     },
                 )

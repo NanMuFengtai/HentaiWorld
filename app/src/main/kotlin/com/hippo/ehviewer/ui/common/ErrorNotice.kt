@@ -81,6 +81,8 @@ fun ErrorNotice(
     titleText: String? = null,
     /** 页面自己持有的倒计时（如更新页还需禁用页内其它重试按钮）；不传则由错误区自行计时。 */
     countdown: RateLimitCountdownState? = null,
+    /** 本次错误的新实例标识（如 UiError.token / Throwable）；变化时重建内部倒计时，同秒数也不复用旧截止时刻。 */
+    rateLimitKey: Any? = null,
 ) {
     val technicalDetail = classification.technicalDetail?.takeIf { it.isNotBlank() }
     val availableActions = errorNoticeActions(actions, actionHandlers.keys)
@@ -107,6 +109,7 @@ fun ErrorNotice(
         retryAfterSeconds = classification.retryAfterSeconds,
         enabled = rateLimited && countdown == null,
         approximate = classification.retryAfterSeconds == null,
+        resetKey = rateLimitKey ?: Unit,
     )
     val effectiveCountdown = if (rateLimited) countdown ?: ownedCountdown else null
     val waiting = effectiveCountdown?.active == true

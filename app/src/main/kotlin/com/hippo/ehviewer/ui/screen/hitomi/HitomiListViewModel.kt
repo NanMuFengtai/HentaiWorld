@@ -93,6 +93,7 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
     private fun fetch(next: Int) {
         if (loading) return
         loading = true
+        error = null
         job = viewModelScope.launch {
             try {
                 com.hippo.ehviewer.ui.main.sectionRequest(if (args.mode == HITOMI_MODE_POPULAR) "hitomi-popular" else "hitomi-home", next + 1)

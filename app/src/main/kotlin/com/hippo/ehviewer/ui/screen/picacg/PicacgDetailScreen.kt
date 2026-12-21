@@ -205,6 +205,7 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                         raw = error.message,
                         rateLimited = error.rateLimited,
                         retryAfterSeconds = error.retryAfterSeconds,
+                        rateLimitKey = error,
                         onRetry = { vm.load() },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = switchTitle.isNotBlank(),

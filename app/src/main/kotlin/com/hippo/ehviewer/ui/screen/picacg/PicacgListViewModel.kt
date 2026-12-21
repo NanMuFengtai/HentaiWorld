@@ -175,6 +175,7 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
     private fun fetch(next: Int) {
         if (loading) return
         loading = true
+        error = null
         job = viewModelScope.launch {
             try {
                 val section = when (args.mode) {

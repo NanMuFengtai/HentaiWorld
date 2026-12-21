@@ -54,6 +54,7 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
     val errorCountdown = rememberRateLimitCountdown(
         retryAfterSeconds = error?.retryAfterSeconds,
         enabled = errorRateLimited,
+        resetKey = error?.token ?: 0L,
     )
     val loginBlocked = errorRateLimited && errorCountdown.active
     val countdownLabel = if (loginBlocked) {
@@ -137,6 +138,7 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
                 ErrorNotice(
                     classification = notice.classification,
                     titleText = notice.titleText,
+                    rateLimitKey = failure,
                     modifier = Modifier.fillMaxWidth(),
                     actionHandlers = emptyMap(),
                     actions = emptyList(),

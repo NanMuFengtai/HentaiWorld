@@ -70,6 +70,7 @@ fun AnimatedVisibilityScope.PicacgAccountScreen(navigator: DestinationsNavigator
     val errorCountdown = rememberRateLimitCountdown(
         retryAfterSeconds = state.retryAfterSeconds,
         enabled = !state.checking && !state.signedIn && errorRateLimited,
+        resetKey = state.errorToken,
     )
     val loginBlocked = errorRateLimited && errorCountdown.active
     val countdownLabel = if (loginBlocked) {
@@ -168,6 +169,7 @@ fun AnimatedVisibilityScope.PicacgAccountScreen(navigator: DestinationsNavigator
                     ErrorNotice(
                         classification = notice.classification,
                         titleText = notice.titleText,
+                        rateLimitKey = state.errorToken,
                         modifier = Modifier.fillMaxWidth(),
                         actionHandlers = emptyMap(),
                         actions = emptyList(),
