@@ -15,8 +15,11 @@
     两者必须与当前 HEAD、文件名版本/versionCode 及待发布 APK 完全对应；
   - 本地校验（APK 实际版本、BuildConfig、Git HEAD、归档包与构建输出哈希、工作树）
     与只读远端校验（远端 TargetBranch HEAD、tag/Release 不存在）全部通过后才会写 GitHub；
-  - 先创建草稿 Release（目标 TargetBranch、不设 Latest），再把 tag 固定到本地 HEAD（若
-    GitHub 草稿阶段已自动建 tag 则校验其指向本地 HEAD），回读草稿（draft=true、资产
+  - 远端已有草稿/Release 只能用分页 Release 列表按 tag_name 精确发现（/releases/tags 对
+    尚未建 tag 的草稿不可靠）；同 tag 多于一个 Release 时拒绝继续；
+  - 先创建草稿 Release（目标本地 HEAD、不设 Latest），记录列表返回的 release id，再把
+    tag 固定到本地 HEAD（若 GitHub 草稿阶段已自动建 tag 或并发方已建则校验其指向本地 HEAD），
+    回读草稿（draft=true、资产
     name/size/digest、tag ref 指向本地 HEAD）通过后才用 --draft=false --latest 发布，
     最后回读公开发布态、tag、Latest、唯一附件和正文三行；
   - 发布前（草稿阶段）失败只清理本次脚本创建的草稿与 tag，不会触碰已有 tag/Release；
@@ -104,13 +107,36 @@ function Test-Gh404([string]$Text) {
 
 function Get-ReleaseByTag {
     param([string]$Tag)
-    $escaped = [uri]::EscapeDataString($Tag)
-    $r = Invoke-Gh -Arguments @('api', "repos/$Repo/releases/tags/$escaped")
-    if ($r.ExitCode -eq 0) {
-        return (Convert-GhJson -Text $r.Text -What "releases/tags/$Tag")
+    # /releases/tags/{tag} 只可靠发现已发布 Release：草稿不创建 Git tag，未建 tag 前会 404。
+    # 与 .github/workflows/releases.yml 一致：翻完整 Release 列表（含草稿）按 tag_name 精确过滤。
+    $r = Invoke-Gh -Arguments @('api', '--paginate', '--slurp', "repos/$Repo/releases?per_page=100")
+    if ($r.ExitCode -ne 0) {
+        throw "查询远端 Release 列表失败（exit $($r.ExitCode)）：$($r.Text)"
     }
-    if (Test-Gh404 $r.Text) { return $null }
-    throw "查询远端 Release $Tag 失败（exit $($r.ExitCode)）：$($r.Text)"
+    if ([string]::IsNullOrWhiteSpace($r.Text)) {
+        throw "查询远端 Release 列表返回为空（$Repo）"
+    }
+    try {
+        $parsed = $r.Text | ConvertFrom-Json
+    } catch {
+        throw "解析远端 Release 列表失败（$Repo）：$($_.Exception.Message)"
+    }
+    $matchedReleases = New-Object System.Collections.Generic.List[object]
+    foreach ($entry in @($parsed)) {
+        if ($null -eq $entry) { continue }
+        # `--slurp` 把各页数组再包进一个数组；也兼容直接返回 Release 数组的测试/旧形态。
+        foreach ($rel in @($entry)) {
+            if ($null -eq $rel) { continue }
+            if ([string]$rel.tag_name -ceq $Tag) { $matchedReleases.Add($rel) }
+        }
+    }
+    if ($matchedReleases.Count -gt 1) {
+        throw "远端有 $($matchedReleases.Count) 个 Release 共用 tag $Tag，无法确定草稿/发布状态；拒绝继续：$Repo"
+    }
+    if ($matchedReleases.Count -eq 1) {
+        return $matchedReleases[0]
+    }
+    return $null
 }
 
 function Get-TagRefObject {
@@ -430,7 +456,7 @@ $releaseCreateArgs = @(
     '--repo', $Repo,
     '--title', $Title,
     '--notes-file', $notesOut,
-    '--target', $TargetBranch,
+    '--target', $localHead,
     '--draft',
     '--latest=false'
 )
@@ -472,6 +498,12 @@ try {
         throw "草稿 Release 创建失败（exit $($createResult.ExitCode)）：$($createResult.Text)"
     }
     $draftCreatedByUs = $true
+    $phase = 'locate-draft'
+    # 在创建后立刻从分页列表记下本次 Release 的 id：后面即使 tag 创建失败也能按 id 清理并核验。
+    $draft = Get-ReleaseByTag -Tag $tag
+    if ($null -eq $draft) { throw "草稿创建后在 Release 列表中找不到 $tag" }
+    $draftId = ([string]$draft.id).Trim()
+    if ([string]::IsNullOrWhiteSpace($draftId)) { throw "草稿 Release 缺少 id：$tag" }
     $phase = 'ensure-tag'
 
     # 2) 把 tag 固定到已校验的本地 HEAD：GitHub 对草稿可能等发布时才建 tag，
@@ -479,7 +511,7 @@ try {
     $tagCreate = Invoke-Gh -Arguments $tagCreateArgs
     if ($tagCreate.ExitCode -eq 0) {
         $tagCreatedByUs = $true
-    } elseif ($tagCreate.Text -match 'already exists|Reference already exists|HTTP 422') {
+    } elseif ($tagCreate.Text -match 'already exists|Reference already exists|HTTP 409|HTTP 422') {
         # 兼容 GitHub 在草稿阶段已自动建 tag 的情况：必须是本地 HEAD，否则不接管。
         $refNowCommit = Get-TagCommitSha -Tag $tag
         if ($refNowCommit -ne $localHead) {
@@ -492,9 +524,10 @@ try {
     $phase = 'draft-readback'
 
     $draft = Get-ReleaseByTag -Tag $tag
-    if ($null -eq $draft) { throw "草稿创建后读不到 Release $tag" }
-    $draftId = ([string]$draft.id).Trim()
-    if ([string]::IsNullOrWhiteSpace($draftId)) { throw "草稿 Release 缺少 id：$tag" }
+    if ($null -eq $draft) { throw "草稿校验时读不到 Release $tag" }
+    if (([string]$draft.id).Trim() -ne $draftId) {
+        throw "草稿 Release id 发生变化（$draftId -> $($draft.id)）：$tag"
+    }
     if (-not [bool]$draft.draft) { throw "新建 Release 不是草稿态（draft=$($draft.draft)）：$tag" }
     if ([bool]$draft.prerelease) { throw "草稿 Release 被标记为 prerelease：$tag" }
     if ([string]$draft.tag_name -ne $tag) { throw "草稿 tag_name=$($draft.tag_name) 与 $tag 不一致" }
@@ -587,15 +620,23 @@ try {
                     Write-Warning "发现草稿 Release $tag，但无法确认由本次脚本创建；不自动删除草稿或 tag，保留现场，请人工核对。"
                 } else {
                     $foundId = ([string]$state.id).Trim()
-                    if ([string]::IsNullOrWhiteSpace($draftId) -and -not [string]::IsNullOrWhiteSpace($foundId)) { $draftId = $foundId }
                     if ([string]::IsNullOrWhiteSpace($draftId)) {
                         $blockTagCleanup = $true
-                        Write-Warning "草稿 Release 缺少 id，无法安全自动清理；保留草稿与 tag 现场，请手工处理 $tag。"
+                        Write-Warning "未记录到本次创建的草稿 Release id，无法安全自动清理；保留草稿与 tag 现场，请手工处理 $tag。"
+                    } elseif ($foundId -ne $draftId) {
+                        $blockTagCleanup = $true
+                        Write-Warning "远端同 tag 草稿 id=$foundId 与本次记录的 $draftId 不一致；不自动删除，保留现场，请人工核对。"
                     } else {
                         $delRelease = Invoke-Gh -Arguments @('api', '-X', 'DELETE', "repos/$Repo/releases/$draftId")
                         if ($delRelease.ExitCode -eq 0) {
-                            Write-Host "已清理本次创建的草稿 Release：id=$draftId tag=$tag" -ForegroundColor Yellow
-                            $draftCreatedByUs = $false
+                            $verifyDelete = Invoke-Gh -Arguments @('api', "repos/$Repo/releases/$draftId")
+                            if ($verifyDelete.ExitCode -ne 0 -and (Test-Gh404 $verifyDelete.Text)) {
+                                Write-Host "已清理并核验本次创建的草稿 Release：id=$draftId tag=$tag" -ForegroundColor Yellow
+                                $draftCreatedByUs = $false
+                            } else {
+                                $blockTagCleanup = $true
+                                Write-Warning "草稿删除命令已返回成功，但回读未确认删除（id=$draftId）；保留 tag 现场，请人工核对：$($verifyDelete.Text)"
+                            }
                         } else {
                             $blockTagCleanup = $true
                             Write-Warning "清理草稿 Release 失败（id=$draftId）；保留 tag 现场，请手工处理：$($delRelease.Text)"
