@@ -3,19 +3,24 @@ package com.hippo.ehviewer.updater
 import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.EhApplication.Companion.ktorClient
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.client.executeAndParseAs
+import com.hippo.ehviewer.client.executeSafely
+import com.hippo.ehviewer.client.parseAs
+import com.hippo.ehviewer.error.HttpRateLimitException
 import com.hippo.ehviewer.spider.timeoutBySpeed
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import com.hippo.ehviewer.update.Updater
+import com.hippo.ehviewer.update.gitHubRateLimitException
 import com.hippo.ehviewer.update.isRateLimitFailure
 import com.hippo.ehviewer.util.AppConfig
+import com.hippo.ehviewer.util.bodyAsUtf8Text
 import com.hippo.ehviewer.util.copyTo
+import com.hippo.ehviewer.util.ensureSuccess
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.accept
 import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.HttpStatement
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
-import java.io.IOException
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -42,11 +47,11 @@ object AppUpdater {
         Settings.lastUpdateAttemptTime = now
         val result = try {
             if (Settings.useCIUpdateChannel.value) {
-                val runs = ghStatement("$API_URL/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100").executeAndParseAs<GithubWorkflowRuns>()
+                val runs = ghStatement("$API_URL/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100").executeGitHubParseAs<GithubWorkflowRuns>()
                 findSnapshotUpdate(BuildConfig.COMMIT_SHA, BuildConfig.REPO_NAME, runs.runs, AppConfig::matchVariant, { id ->
-                    ghStatement("$API_URL/actions/runs/$id/artifacts?per_page=100").executeAndParseAs<GithubArtifacts>()
+                    ghStatement("$API_URL/actions/runs/$id/artifacts?per_page=100").executeGitHubParseAs<GithubArtifacts>()
                 }) { from, to ->
-                    ghStatement("$API_URL/compare/$from...$to").executeAndParseAs<GithubCommitComparison>()
+                    ghStatement("$API_URL/compare/$from...$to").executeGitHubParseAs<GithubCommitComparison>()
                 }
             } else {
                 checkStableRelease()
@@ -69,7 +74,7 @@ object AppUpdater {
         val outcomes = mutableListOf<StableRepoOutcome>()
         for (repo in Updater.TRANSITION_REPOS) {
             val outcome = try {
-                val releases = ghStatement(releasesUrl(repo)).executeAndParseAs<List<GithubRelease>>()
+                val releases = ghStatement(releasesUrl(repo)).executeGitHubParseAs<List<GithubRelease>>()
                 val picked = pickStableRelease(releases)
                 if (picked == null) {
                     StableRepoOutcome(repo)
@@ -137,10 +142,13 @@ internal fun shouldCheckForUpdate(
     return !failedRecently
 }
 
-private fun translateRateLimit(t: Throwable): Throwable = if (isRateLimitFailure(t)) {
-    IOException(GITHUB_RATE_LIMIT_MESSAGE).apply { initCause(t) }
-} else {
-    t
+private fun translateRateLimit(t: Throwable): Throwable = when {
+    t is HttpRateLimitException -> t
+    isRateLimitFailure(t) -> HttpRateLimitException(
+        retryAfterSeconds = null,
+        message = GITHUB_RATE_LIMIT_MESSAGE,
+    ).apply { initCause(t) }
+    else -> t
 }
 
 private val stableVersionPattern = Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)""")
@@ -234,6 +242,21 @@ private suspend inline fun ghStatement(
     builder: HttpRequestBuilder.() -> Unit = {},
 ) = ktorClient.prepareGet(url) {
     apply(builder)
+}
+
+/**
+ * GitHub 更新检查的响应解析：403/429 在 `ensureSuccess` 之前读取限流头，
+ * 把可解析的等待秒数带进 [HttpRateLimitException]；其它状态保持原行为。
+ */
+private suspend inline fun <reified T> HttpStatement.executeGitHubParseAs(): T = executeSafely { response ->
+    gitHubRateLimitException(
+        status = response.status.value,
+        retryAfter = response.headers["Retry-After"],
+        rateLimitReset = response.headers["X-RateLimit-Reset"],
+        nowEpochSeconds = Clock.System.now().epochSeconds,
+    )?.let { throw it }
+    response.status.ensureSuccess()
+    response.bodyAsUtf8Text().parseAs<T>()
 }
 
 data class Release(

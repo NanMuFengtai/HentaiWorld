@@ -1,5 +1,6 @@
 package com.ehviewer.core.source.picacg
 
+import com.ehviewer.core.source.RateLimit
 import com.ehviewer.core.source.SourceException
 import com.ehviewer.core.source.SourceHttp
 import com.ehviewer.core.source.SourceSession
@@ -56,7 +57,12 @@ internal class PicacgApi(
             http.get(url, headers)
         }
         val text = response.text()
-        PicacgErrors.check(response.status, text, url)
+        val retryAfterSeconds = if (response.status == 429) {
+            RateLimit.parseHeaders(response.headers, clock() / 1000)
+        } else {
+            null
+        }
+        PicacgErrors.check(response.status, text, url, retryAfterSeconds)
         val envelope = runCatching {
             json.decodeFromString<PicacgEnvelope<JsonElement>>(text)
         }.getOrElse { e ->

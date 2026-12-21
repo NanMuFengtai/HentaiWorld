@@ -1,7 +1,10 @@
 package com.hippo.ehviewer.jm
 
+import com.ehviewer.core.source.RateLimit
+import com.hippo.ehviewer.error.HttpRateLimitException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.time.Clock
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,13 +29,14 @@ object JmHttp {
         val code: Int,
         val body: ByteArray,
         val setCookies: List<String>,
+        val headers: Map<String, String> = emptyMap(),
     )
 
     fun getText(url: String, headers: Map<String, String>): String = getBytes(url, headers).toString(Charsets.UTF_8)
 
     fun getBytes(url: String, headers: Map<String, String>): ByteArray {
         val result = request(url, headers)
-        if (result.code !in 200..299) throw IOException("HTTP ${result.code}")
+        if (result.code !in 200..299) throw errorFor(result)
         return result.body
     }
 
@@ -52,11 +56,31 @@ object JmHttp {
             builder.post(body.build())
         }
         client.newCall(builder.build()).execute().use { response ->
+            val mapped = buildMap {
+                response.headers.names().forEach { name ->
+                    put(name.lowercase(), response.header(name).orEmpty())
+                }
+            }
             return Result(
                 code = response.code,
                 body = response.body.bytes(),
                 setCookies = response.headers("Set-Cookie"),
+                headers = mapped,
             )
         }
+    }
+
+    /** 429 尽量带 `Retry-After` / `X-RateLimit-Reset` 的等待秒数；其它状态保持原 IOException。 */
+    internal fun errorFor(
+        result: Result,
+        nowEpochSeconds: Long = Clock.System.now().toEpochMilliseconds() / 1000,
+    ): IOException {
+        if (result.code == 429) {
+            return HttpRateLimitException(
+                retryAfterSeconds = RateLimit.parseHeaders(result.headers, nowEpochSeconds),
+                message = "HTTP 429",
+            )
+        }
+        return IOException("HTTP ${result.code}")
     }
 }

@@ -42,6 +42,19 @@ class PicacgErrorsTest {
     }
 
     @Test
+    fun rateLimitedKeepsParsedWaitSeconds() {
+        val e = assertFailsWith<SourceException.RateLimited> {
+            PicacgErrors.check(
+                429,
+                """{"code":429,"message":"too many"}""",
+                "https://x",
+                retryAfterSeconds = 42L,
+            )
+        }
+        assertEquals(42L, e.retryAfterSeconds)
+    }
+
+    @Test
     fun serverErrorFallsBackToHttpWithStatus() {
         val e = check(502, "<html>bad gateway</html>")
         assertTrue(e is SourceException.Http)

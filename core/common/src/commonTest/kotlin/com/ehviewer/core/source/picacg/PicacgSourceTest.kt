@@ -312,4 +312,37 @@ class PicacgSourceTest {
         val error = assertFailsWith<SourceException.Http> { source(http).signIn("a@b.c", "x") }
         assertTrue(error.message!!.contains("1029"))
     }
+
+    @Test
+    fun rateLimitedCarriesRetryAfterHeaderSeconds() = runPicacgTest {
+        val http = FakeHttp { _, _, _, _ ->
+            SourceResponse(
+                status = 429,
+                body = """{"code":429,"message":"too many"}""".encodeToByteArray(),
+                headers = mapOf("retry-after" to "12"),
+            )
+        }
+        val error = assertFailsWith<SourceException.RateLimited> { source(http).list(SourceQuery(QueryMode.LATEST)) }
+        assertEquals(12L, error.retryAfterSeconds)
+    }
+
+    @Test
+    fun rateLimitedParsesHttpDateAndResetHeaders() = runPicacgTest {
+        // FIXED_NOW_MS = 1_700_000_000_000 → epoch 1700000000（2023-11-14 22:13:20 GMT）
+        val dateHttp = FakeHttp { _, _, _, _ ->
+            SourceResponse(429, ByteArray(0), mapOf("retry-after" to "Tue, 14 Nov 2023 22:13:45 GMT"))
+        }
+        val dateError = assertFailsWith<SourceException.RateLimited> {
+            source(dateHttp).list(SourceQuery(QueryMode.LATEST))
+        }
+        assertEquals(25L, dateError.retryAfterSeconds)
+
+        val resetHttp = FakeHttp { _, _, _, _ ->
+            SourceResponse(429, ByteArray(0), mapOf("x-ratelimit-reset" to "1700000030"))
+        }
+        val resetError = assertFailsWith<SourceException.RateLimited> {
+            source(resetHttp).list(SourceQuery(QueryMode.LATEST))
+        }
+        assertEquals(30L, resetError.retryAfterSeconds)
+    }
 }

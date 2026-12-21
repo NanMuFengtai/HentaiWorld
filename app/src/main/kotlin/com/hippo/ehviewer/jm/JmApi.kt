@@ -213,7 +213,7 @@ object JmApi {
                 val result = withContext(Dispatchers.IO) {
                     JmHttp.request("https://$host$path", headers, form)
                 }
-                if (result.code !in 200..299) throw IOException("HTTP ${result.code}")
+                if (result.code !in 200..299) throw JmHttp.errorFor(result)
                 val text = result.body.toString(Charsets.UTF_8)
                 val data = envelopePayload(text) ?: throw IOException("禁漫接口返回空数据")
                 return decrypt(data, ts)
@@ -367,6 +367,7 @@ object JmApi {
                         form = mapOf("username" to username, "password" to password),
                     )
                 }
+                if (result.code == 429) throw JmHttp.errorFor(result)
                 val text = result.body.toString(Charsets.UTF_8)
                 val payload = envelopePayload(text)
                 if (payload.isNullOrBlank()) {

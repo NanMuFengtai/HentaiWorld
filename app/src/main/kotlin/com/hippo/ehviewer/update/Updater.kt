@@ -9,12 +9,15 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.ehviewer.core.source.RateLimit
 import com.hippo.ehviewer.BuildConfig
+import com.hippo.ehviewer.error.HttpRateLimitException
 import com.hippo.ehviewer.util.AppLog
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -29,6 +32,20 @@ import tachiyomi.data.release.requirePublicApk
 internal const val GITHUB_RATE_LIMIT_MESSAGE = "GitHub 接口限流，请稍后再试"
 
 internal fun isGitHubRateLimitStatus(code: Int): Boolean = code == 403 || code == 429
+
+/** GitHub 403/429 的限流异常：尽量从 `Retry-After` / `X-RateLimit-Reset` 带入等待秒数。 */
+internal fun gitHubRateLimitException(
+    status: Int,
+    retryAfter: String?,
+    rateLimitReset: String?,
+    nowEpochSeconds: Long,
+): HttpRateLimitException? {
+    if (!isGitHubRateLimitStatus(status)) return null
+    return HttpRateLimitException(
+        retryAfterSeconds = RateLimit.parseHeaders(retryAfter, rateLimitReset, nowEpochSeconds),
+        message = GITHUB_RATE_LIMIT_MESSAGE,
+    )
+}
 
 private val RATE_LIMIT_MESSAGE_PATTERN = Regex(
     listOf(
@@ -166,7 +183,12 @@ object Updater {
         client.newCall(request).execute().use { response ->
             val text = response.body.string()
             if (response.code == 404) return@withContext null
-            if (isGitHubRateLimitStatus(response.code)) throw IOException(GITHUB_RATE_LIMIT_MESSAGE)
+            gitHubRateLimitException(
+                status = response.code,
+                retryAfter = response.header("Retry-After"),
+                rateLimitReset = response.header("X-RateLimit-Reset"),
+                nowEpochSeconds = Clock.System.now().epochSeconds,
+            )?.let { throw it }
             if (!response.isSuccessful) throw IOException("GitHub ${response.code}")
             val releases = json.decodeFromString<List<ApiRelease>>(text)
             val picked = pickNewest(releases) ?: return@withContext null

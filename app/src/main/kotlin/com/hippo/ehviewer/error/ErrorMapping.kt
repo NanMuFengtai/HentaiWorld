@@ -2,7 +2,10 @@ package com.hippo.ehviewer.error
 
 import androidx.annotation.StringRes
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.source.RateLimit
+import com.ehviewer.core.source.RetryAfterProvider
 import com.ehviewer.core.source.SourceException
+import com.hippo.ehviewer.client.exception.IpBannedException
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
 import com.hippo.ehviewer.update.isRateLimitMessage
 import com.hippo.ehviewer.util.LowSpeedException
@@ -104,6 +107,7 @@ enum class ErrorAction(@StringRes val labelRes: Int) {
  * @property reasonRes 可选的第二行原因/建议（如「检查网络连接后再试」）
  * @property actions 建议显示的操作（48dp 按钮；顺序即建议顺序）
  * @property technicalDetail 原始异常栈/错误信息原文，只给折叠的「错误详情」和复制按钮
+ * @property retryAfterSeconds 限流时服务端给出的等待秒数；未知或非限流类别为 null
  */
 data class ErrorClassification(
     val kind: ErrorKind,
@@ -111,6 +115,7 @@ data class ErrorClassification(
     @StringRes val reasonRes: Int?,
     val actions: List<ErrorAction>,
     val technicalDetail: String?,
+    val retryAfterSeconds: Long? = null,
 )
 
 /**
@@ -202,13 +207,14 @@ object ErrorMapper {
         if (throwable == null) {
             return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail)
         }
+        val retryAfterSeconds = retryAfterSecondsOf(throwable)
         // 证书校验失败（Trust anchor / CertificateException / SSLPeerUnverifiedException 等）
         // 不是连接被中断，保持未知兜底；必须在遍历 cause 前先排除，避免外层 SSLException 被误判。
         if (chainHasCertificateFailure(throwable)) {
-            return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail)
+            return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail, retryAfterSeconds)
         }
         if (chainHasTlsInterruption(throwable)) {
-            return build(ErrorKind.CONNECTION_INTERRUPTED, context, hasOfflineDownloads, detail)
+            return build(ErrorKind.CONNECTION_INTERRUPTED, context, hasOfflineDownloads, detail, retryAfterSeconds)
         }
         val seen = HashSet<Throwable>()
         var current: Throwable? = throwable
@@ -216,26 +222,26 @@ object ErrorMapper {
         while (current != null && seen.add(current)) {
             val message = current.message.orEmpty()
             if (context == ErrorContext.UPDATE && isRateLimitMessage(message)) {
-                return build(ErrorKind.RATE_LIMITED, context, hasOfflineDownloads, detail)
+                return build(ErrorKind.RATE_LIMITED, context, hasOfflineDownloads, detail, retryAfterSeconds)
             }
             statusOf(current)?.let { status ->
                 httpKind(status, context)?.let { kind ->
-                    return build(kind, context, hasOfflineDownloads, detail)
+                    return build(kind, context, hasOfflineDownloads, detail, retryAfterSeconds)
                 }
             }
             kindOfType(current, context)?.let { kind ->
-                return build(kind, context, hasOfflineDownloads, detail)
+                return build(kind, context, hasOfflineDownloads, detail, retryAfterSeconds)
             }
             kindOfStrictMessage(message, context)?.let { kind ->
-                return build(kind, context, hasOfflineDownloads, detail)
+                return build(kind, context, hasOfflineDownloads, detail, retryAfterSeconds)
             }
             if (current is SourceException.Network) networkFallback = true
             current = current.cause
         }
         if (networkFallback) {
-            return build(ErrorKind.OFFLINE, context, hasOfflineDownloads, detail)
+            return build(ErrorKind.OFFLINE, context, hasOfflineDownloads, detail, retryAfterSeconds)
         }
-        return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail)
+        return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail, retryAfterSeconds)
     }
 
     /** 只有错误字符串（旧状态/日志摘要）时的保守分类；不认识的普通文本落 Unknown。 */
@@ -252,18 +258,22 @@ object ErrorMapper {
             return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, null)
         }
         val message = raw.trim()
+        val retryAfterSeconds = RateLimit.parseEhentaiBanSeconds(message)
+        if (RateLimit.isEhentaiBanMessage(message)) {
+            return build(ErrorKind.RATE_LIMITED, context, hasOfflineDownloads, detail, retryAfterSeconds)
+        }
         if (context == ErrorContext.UPDATE && (isRateLimitMessage(message) || message == GITHUB_RATE_LIMIT_MESSAGE)) {
-            return build(ErrorKind.RATE_LIMITED, context, hasOfflineDownloads, detail)
+            return build(ErrorKind.RATE_LIMITED, context, hasOfflineDownloads, detail, retryAfterSeconds)
         }
         strictStatusOf(message)?.let { status ->
             httpKind(status, context)?.let { kind ->
-                return build(kind, context, hasOfflineDownloads, detail)
+                return build(kind, context, hasOfflineDownloads, detail, retryAfterSeconds)
             }
         }
         kindOfStrictMessage(message, context)?.let { kind ->
-            return build(kind, context, hasOfflineDownloads, detail)
+            return build(kind, context, hasOfflineDownloads, detail, retryAfterSeconds)
         }
-        return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail)
+        return build(ErrorKind.UNKNOWN, context, hasOfflineDownloads, detail, retryAfterSeconds)
     }
 
     /** 已知 HTTP 状态码（例如接口返回 403 但只有状态、没有异常对象）时的分类。 */
@@ -290,6 +300,7 @@ object ErrorMapper {
         context: ErrorContext,
         hasOfflineDownloads: Boolean,
         technicalDetail: String?,
+        retryAfterSeconds: Long? = null,
     ): ErrorClassification = ErrorClassification(
         kind = kind,
         titleRes = when (kind) {
@@ -347,6 +358,7 @@ object ErrorMapper {
             ErrorKind.LOCAL_FILE_MISSING -> listOf(ErrorAction.REDOWNLOAD)
         },
         technicalDetail = technicalDetail?.takeIf { it.isNotBlank() },
+        retryAfterSeconds = retryAfterSeconds?.takeIf { kind == ErrorKind.RATE_LIMITED }?.coerceAtLeast(0L),
     )
 
     private fun statusOf(error: Throwable): Int? = when (error) {
@@ -372,6 +384,7 @@ object ErrorMapper {
     }
 
     private fun kindOfType(error: Throwable, context: ErrorContext): ErrorKind? = when (error) {
+        is IpBannedException -> ErrorKind.RATE_LIMITED
         is SourceException.RateLimited -> ErrorKind.RATE_LIMITED
         is SourceException.Unauthorized -> ErrorKind.AUTH_EXPIRED
         is SourceException.NotFound -> ErrorKind.NOT_FOUND
@@ -397,6 +410,7 @@ object ErrorMapper {
     private fun kindOfStrictMessage(message: String, context: ErrorContext): ErrorKind? {
         val text = message.trim()
         if (text.isEmpty()) return null
+        if (RateLimit.isEhentaiBanMessage(text)) return ErrorKind.RATE_LIMITED
         if (text == GITHUB_RATE_LIMIT_MESSAGE) return ErrorKind.RATE_LIMITED
         strictStatusOf(text)?.let { status -> httpKind(status, context)?.let { return it } }
         for (match in errorCodeToken.findAll(text)) {
@@ -434,6 +448,24 @@ object ErrorMapper {
             return ErrorKind.RATE_LIMITED
         }
         return null
+    }
+
+    /** 从异常链里取已解析好的等待秒数（优先）或 E-Hentai ban 文本里的时长。 */
+    private fun retryAfterSecondsOf(start: Throwable): Long? {
+        val seen = HashSet<Throwable>()
+        var current: Throwable? = start
+        var fromText: Long? = null
+        while (current != null && seen.add(current)) {
+            val direct = when (current) {
+                is SourceException.RateLimited -> current.retryAfterSeconds
+                is RetryAfterProvider -> current.retryAfterSeconds
+                else -> null
+            }
+            if (direct != null) return direct.coerceAtLeast(0L)
+            if (fromText == null) fromText = RateLimit.parseEhentaiBanSeconds(current.message)
+            current = current.cause
+        }
+        return fromText
     }
 
     private fun fileMissingKind(message: String?, context: ErrorContext): ErrorKind = if (context == ErrorContext.DOWNLOAD && hasStoragePermissionMarker(message)) {

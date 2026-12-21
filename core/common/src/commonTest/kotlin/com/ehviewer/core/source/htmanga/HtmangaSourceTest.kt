@@ -354,4 +354,33 @@ class HtmangaSourceTest {
         }
         assertEquals(SourceCapability.SEARCH, error.capability)
     }
+
+    @Test
+    fun rateLimitedCarriesHeaderSecondsAndDefaultsNull() = runHtmangaTest {
+        val withHeader = FakeHttp {
+            SourceResponse(429, ByteArray(0), mapOf("retry-after" to "9"))
+        }
+        val error = assertFailsWith<SourceException.RateLimited> {
+            HtmangaSource(withHeader, BASE).list(SourceQuery(mode = QueryMode.LATEST))
+        }
+        assertEquals(9L, error.retryAfterSeconds)
+
+        val withoutHeader = assertFailsWith<SourceException.RateLimited> {
+            HtmangaSource(FakeHttp { SourceResponse(429, ByteArray(0)) }, BASE)
+                .list(SourceQuery(mode = QueryMode.LATEST))
+        }
+        assertNull(withoutHeader.retryAfterSeconds)
+    }
+
+    @Test
+    fun rateLimitedParsesHttpDateWithInjectedClock() = runHtmangaTest {
+        val http = FakeHttp {
+            SourceResponse(429, ByteArray(0), mapOf("retry-after" to "Tue, 14 Nov 2023 22:13:45 GMT"))
+        }
+        val error = assertFailsWith<SourceException.RateLimited> {
+            HtmangaSource(http, BASE, clock = { 1_700_000_000L })
+                .list(SourceQuery(mode = QueryMode.LATEST))
+        }
+        assertEquals(25L, error.retryAfterSeconds)
+    }
 }

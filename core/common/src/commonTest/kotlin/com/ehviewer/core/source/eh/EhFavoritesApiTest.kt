@@ -131,6 +131,20 @@ class EhFavoritesApiTest {
     }
 
     @Test
+    fun rateLimited429CarriesParsedRetryAfterSeconds() = runBlocking {
+        val http = object : SourceHttp {
+            override suspend fun get(url: String, headers: Map<String, String>, range: LongRange?) = SourceResponse(429, "slow down".encodeToByteArray(), mapOf("retry-after" to "6"))
+
+            override suspend fun post(url: String, headers: Map<String, String>, body: ByteArray) = SourceResponse(429, "slow down".encodeToByteArray(), mapOf("retry-after" to "6"))
+        }
+        val api = EhFavoritesApi(http = http, origin = origin, clock = { 1_000L })
+        val error = assertFailsWith<SourceException.RateLimited> {
+            api.modifyFavorites(galleryId, token, dstCat = 0)
+        }
+        assertEquals(6L, error.retryAfterSeconds)
+    }
+
+    @Test
     fun batchAddWaitsOneSecondBetweenItems() = runBlocking {
         val recorder = Recorder()
         val sleeps = mutableListOf<Long>()

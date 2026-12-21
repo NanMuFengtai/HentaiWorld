@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -375,6 +376,49 @@ class HitomiSourceTest {
         assertEquals(listOf(4380647L), index.idsForTerm("language:chinese", "all"))
         assertTrue(requested.any { it.endsWith("/n/artist/fei-all.nozomi") })
         assertTrue(requested.any { it.endsWith("/n/index-chinese.nozomi") })
+    }
+
+    @Test
+    fun rateLimitedCarriesRetryAfterHeaderSeconds() = runHitomiTest {
+        val sleeps = mutableListOf<Long>()
+        val http = FakeHttp { _, _, _ -> response(429, headers = mapOf("retry-after" to "7")) }
+        val api = HitomiApi(http, sleep = { sleeps += it })
+        val error = assertFailsWith<SourceException.RateLimited> {
+            api.request("https://ltn.$DOMAIN/gg.js", emptyMap())
+        }
+        assertEquals(7L, error.retryAfterSeconds)
+        assertEquals(3, http.calls)
+        assertEquals(listOf(7000L, 7000L), sleeps)
+    }
+
+    @Test
+    fun rateLimitedParsesHttpDateResetAndMissingHeader() = runHitomiTest {
+        val nowMs = 1_700_000_000_000L
+        val sleeps = mutableListOf<Long>()
+        val dateHttp = FakeHttp { _, _, _ ->
+            response(429, headers = mapOf("retry-after" to "Tue, 14 Nov 2023 22:13:45 GMT"))
+        }
+        val dateError = assertFailsWith<SourceException.RateLimited> {
+            HitomiApi(dateHttp, clock = { nowMs }, sleep = { sleeps += it })
+                .request("https://ltn.$DOMAIN/gg.js", emptyMap())
+        }
+        assertEquals(25L, dateError.retryAfterSeconds)
+        assertEquals(listOf(15_000L, 15_000L), sleeps)
+
+        val resetHttp = FakeHttp { _, _, _ ->
+            response(429, headers = mapOf("x-ratelimit-reset" to "1700000040"))
+        }
+        val resetError = assertFailsWith<SourceException.RateLimited> {
+            HitomiApi(resetHttp, clock = { nowMs }, sleep = {})
+                .request("https://ltn.$DOMAIN/gg.js", emptyMap())
+        }
+        assertEquals(40L, resetError.retryAfterSeconds)
+
+        val noHeader = assertFailsWith<SourceException.RateLimited> {
+            HitomiApi(FakeHttp { _, _, _ -> response(429) }, sleep = {})
+                .request("https://ltn.$DOMAIN/gg.js", emptyMap())
+        }
+        assertNull(noHeader.retryAfterSeconds)
     }
 }
 
