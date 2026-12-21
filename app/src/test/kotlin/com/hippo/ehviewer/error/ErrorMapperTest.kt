@@ -4,6 +4,7 @@ import com.ehviewer.core.i18n.R
 import com.ehviewer.core.source.SourceException
 import com.hippo.ehviewer.client.exception.IpBannedException
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
+import com.hippo.ehviewer.update.gitHubDownloadFailure
 import com.hippo.ehviewer.update.gitHubRateLimitException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.io.EOFException
@@ -331,6 +332,33 @@ class ErrorMapperTest {
         val provider = ErrorMapper.classify(HttpRateLimitException(33L, "HTTP 429"))
         assertEquals(ErrorKind.RATE_LIMITED, provider.kind)
         assertEquals(33L, provider.retryAfterSeconds)
+    }
+
+    @Test
+    fun updateDownloadRateLimitKeepsHeaderSecondsThroughErrorMapper() {
+        val now = 1_700_000_000L
+        val withHeader = ErrorMapper.classify(
+            gitHubDownloadFailure(429, "6", null, now),
+            ErrorContext.UPDATE,
+        )
+        assertEquals(ErrorKind.RATE_LIMITED, withHeader.kind)
+        assertEquals(6L, withHeader.retryAfterSeconds)
+        assertEquals(R.string.error_update_rate_limit_title, withHeader.titleRes)
+        assertEquals(listOf(ErrorAction.RETRY_LATER), withHeader.actions)
+
+        val noHeader = ErrorMapper.classify(
+            gitHubDownloadFailure(403, null, null, now),
+            ErrorContext.UPDATE,
+        )
+        assertEquals(ErrorKind.RATE_LIMITED, noHeader.kind)
+        assertNull(noHeader.retryAfterSeconds)
+
+        val server = ErrorMapper.classify(
+            gitHubDownloadFailure(500, "6", null, now),
+            ErrorContext.UPDATE,
+        )
+        assertTrue(server.kind != ErrorKind.RATE_LIMITED)
+        assertNull(server.retryAfterSeconds)
     }
 
     @Test

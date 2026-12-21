@@ -47,6 +47,18 @@ internal fun gitHubRateLimitException(
     )
 }
 
+/**
+ * `Updater.download` 非成功响应的最终异常：GitHub 403/429 保留响应头里的等待秒数，
+ * 其它状态码仍抛原来的 `下载失败：HTTP <code>`（不改下载成功路径/校验/权限门禁）。
+ */
+internal fun gitHubDownloadFailure(
+    status: Int,
+    retryAfter: String?,
+    rateLimitReset: String?,
+    nowEpochSeconds: Long,
+): IOException = gitHubRateLimitException(status, retryAfter, rateLimitReset, nowEpochSeconds)
+    ?: IOException("下载失败：HTTP $status")
+
 private val RATE_LIMIT_MESSAGE_PATTERN = Regex(
     listOf(
         """\bHTTP(?:\s+status)?\s+(?:403|429)\b""",
@@ -354,7 +366,14 @@ object Updater {
             .header("User-Agent", "EhViewer-Update/${BuildConfig.COMMIT_SHA}")
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("下载失败：HTTP ${response.code}")
+            if (!response.isSuccessful) {
+                throw gitHubDownloadFailure(
+                    status = response.code,
+                    retryAfter = response.header("Retry-After"),
+                    rateLimitReset = response.header("X-RateLimit-Reset"),
+                    nowEpochSeconds = Clock.System.now().epochSeconds,
+                )
+            }
             val total = response.body.contentLength().takeIf { it > 0 } ?: release.apkSize
             response.body.byteStream().use { input ->
                 target.outputStream().use { output ->

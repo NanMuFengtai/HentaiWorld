@@ -1,6 +1,8 @@
 package com.hippo.ehviewer.updater
 
+import com.hippo.ehviewer.error.HttpRateLimitException
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
+import com.hippo.ehviewer.update.gitHubDownloadFailure
 import com.hippo.ehviewer.update.gitHubRateLimitException
 import com.hippo.ehviewer.update.isGitHubRateLimitStatus
 import com.hippo.ehviewer.update.isRateLimitFailure
@@ -92,5 +94,27 @@ class UpdateRetryTest {
         assertNull(gitHubRateLimitException(403, null, null, now)!!.retryAfterSeconds)
         assertNull(gitHubRateLimitException(404, "12", null, now))
         assertNull(gitHubRateLimitException(500, "12", null, now))
+    }
+
+    @Test
+    fun downloadRateLimitFailureCarriesHeaderSecondsAndKeepsOtherStatusMessage() {
+        val now = 1_700_000_000L
+        val retryAfter = gitHubDownloadFailure(429, "6", null, now) as HttpRateLimitException
+        assertEquals(6L, retryAfter.retryAfterSeconds)
+        assertEquals(GITHUB_RATE_LIMIT_MESSAGE, retryAfter.message)
+
+        val reset = gitHubDownloadFailure(429, null, (now + 90).toString(), now) as HttpRateLimitException
+        assertEquals(90L, reset.retryAfterSeconds)
+
+        val forbidden = gitHubDownloadFailure(403, "6", null, now) as HttpRateLimitException
+        assertEquals(6L, forbidden.retryAfterSeconds)
+        assertNull((gitHubDownloadFailure(429, null, null, now) as HttpRateLimitException).retryAfterSeconds)
+
+        val server = gitHubDownloadFailure(500, "6", null, now)
+        assertEquals("下载失败：HTTP 500", server.message)
+        assertFalse(server is HttpRateLimitException)
+        val notFound = gitHubDownloadFailure(404, null, null, now)
+        assertEquals("下载失败：HTTP 404", notFound.message)
+        assertFalse(notFound is HttpRateLimitException)
     }
 }
