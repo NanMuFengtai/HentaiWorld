@@ -3,6 +3,7 @@ package com.ehviewer.core.sync
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -95,6 +96,7 @@ private class InMemoryDav(
 /** 假的「库」：sink 写回 source，模拟落库后本地就有了。 */
 private class FakeStore : SyncSource, SyncSink, SyncDeleteSource {
     val data = mutableMapOf<String, MutableMap<String, Map<String, Any?>>>()
+    val suppressed = mutableMapOf<String, MutableSet<String>>()
     var applied = 0
     val pendingDeletes = mutableMapOf<String, Long>()
     private val snapshotCounts = mutableMapOf<String, Int>()
@@ -112,9 +114,13 @@ private class FakeStore : SyncSource, SyncSink, SyncDeleteSource {
         return data[entity].orEmpty().toMap()
     }
 
+    override suspend fun suppressedSlots(entity: String): Set<String> = suppressed[entity].orEmpty()
+
     override suspend fun apply(entity: String, live: Map<String, SyncOp>, tombstones: Map<String, SyncOp>) {
         val table = data.getOrPut(entity) { mutableMapOf() }
         live.forEach { (slot, op) ->
+            // 模拟 EhDB.syncPutFavorite：本地隐藏条目不被远端 SET 复活
+            if (slot in suppressed[entity].orEmpty()) return@forEach
             table[slot] = op.d?.entries?.associate { it.key to it.value.toString().trim('"') }.orEmpty()
             applied++
         }
@@ -150,6 +156,14 @@ private class FakeStore : SyncSource, SyncSink, SyncDeleteSource {
         val slot = syncSlot(SyncEntity.HISTORY, site, gid)
         data[SyncEntity.HISTORY]?.remove(slot)
         pendingDeletes[slot] = 1_000_000L
+    }
+
+    fun suppressFavorite(site: String, gid: Long) {
+        suppressed.getOrPut(SyncEntity.FAVORITE) { mutableSetOf() } += syncSlot(SyncEntity.FAVORITE, site, gid)
+    }
+
+    fun unsuppressFavorite(site: String, gid: Long) {
+        suppressed[SyncEntity.FAVORITE]?.remove(syncSlot(SyncEntity.FAVORITE, site, gid))
     }
 }
 
@@ -965,6 +979,49 @@ class SyncEngineTest {
                 "完整同步周期不得出现重复 base path：${dav.requests.map { it.url }}",
             )
         }
+    }
+
+    @Test
+    fun `隐藏收藏在 WebDAV 同步不生成 DEL 且不影响另一设备并可恢复`() = runTest {
+        val options = SyncOptions(entities = listOf(SyncEntity.FAVORITE))
+        val slot = syncSlot(SyncEntity.FAVORITE, "nhentai", 1L)
+        val dav = InMemoryDav()
+        val client = client(dav)
+        val logA = InMemorySyncLogStore()
+        val logB = InMemorySyncLogStore()
+        val a = FakeStore().apply { put(SyncEntity.FAVORITE, "nhentai", 1, mapOf("time" to 100L)) }
+        val b = FakeStore().apply { put(SyncEntity.FAVORITE, "nhentai", 1, mapOf("time" to 100L)) }
+
+        val a1 = engineWithLog(client, a, a, "devA", logA, options).sync(knownMaxSeq = 0)
+        val b1 = engineWithLog(client, b, b, "devB", logB, options).sync(knownMaxSeq = 0)
+        assertTrue(a.has(SyncEntity.FAVORITE, "nhentai", 1))
+        assertTrue(b.has(SyncEntity.FAVORITE, "nhentai", 1))
+
+        // A 仅移除本地并隐藏：本地行删掉，隐藏槽位不参与差异
+        a.remove(SyncEntity.FAVORITE, "nhentai", 1)
+        a.suppressFavorite("nhentai", 1)
+        val a2 = engineWithLog(client, a, a, "devA", logA, options).sync(knownMaxSeq = a1.maxSeq)
+        assertEquals(0, a2.pushedOps, "隐藏后不能生成 SET/DEL 新 op")
+        assertFalse(a.has(SyncEntity.FAVORITE, "nhentai", 1), "旧 SET 被远端重新合并也不能复活本机隐藏条目")
+        assertTrue(logA.loadOps("devA").none { it.isDelete && it.slot == slot }, "本机日志不应出现隐藏槽位的 DEL")
+
+        val b2 = engineWithLog(client, b, b, "devB", logB, options).sync(knownMaxSeq = b1.maxSeq)
+        assertTrue(b.has(SyncEntity.FAVORITE, "nhentai", 1), "A 隐藏不能删掉 B 的本地收藏")
+        assertEquals(0, b2.tombstones)
+
+        // A 清隐藏标记并重新收藏：生成更高 seq 的 SET，B 收到更新恢复/刷新
+        a.unsuppressFavorite("nhentai", 1)
+        a.put(SyncEntity.FAVORITE, "nhentai", 1, mapOf("time" to 5_000L))
+        val a3 = engineWithLog(client, a, a, "devA", logA, options).sync(knownMaxSeq = a2.maxSeq)
+        assertEquals(1, a3.pushedOps)
+        assertTrue(a.has(SyncEntity.FAVORITE, "nhentai", 1))
+        val newestA = logA.loadOps("devA").filter { it.slot == slot }.maxOf { it.seq }
+        assertTrue(newestA > a1.maxSeq)
+
+        val b3 = engineWithLog(client, b, b, "devB", logB, options).sync(knownMaxSeq = b2.maxSeq)
+        assertEquals(0, b3.tombstones)
+        assertTrue(b.has(SyncEntity.FAVORITE, "nhentai", 1))
+        assertEquals("5000", b.data.getValue(SyncEntity.FAVORITE).getValue(slot)["time"].toString())
     }
 
     private fun op(seq: Long) = SyncOp(

@@ -8,6 +8,14 @@ package com.ehviewer.core.sync
 interface SyncSource {
     /** 当前库里该同步的全部记录，key 是 [SyncOp.slot]，value 是载荷。 */
     suspend fun snapshot(entity: String): Map<String, Map<String, Any?>>
+
+    /**
+     * 本地有意排除、不参与同步比较的槽位（`entity|site:gid`）。
+     *
+     * 这些槽位既不能生成 SET，也不能因为从上次快照里消失而生成 DEL（例如仅在本机隐藏的收藏）。
+     * 只影响本机差异生成与 [SyncLocalLog.remember] 的状态记录；默认没有排除项。
+     */
+    suspend fun suppressedSlots(entity: String): Set<String> = emptySet()
 }
 
 /** 应用侧：把合并结果写回库。 */

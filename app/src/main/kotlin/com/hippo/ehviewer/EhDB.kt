@@ -886,6 +886,11 @@ object EhDB {
     suspend fun syncFavoriteRows() = db.localFavoritesDao().list()
         .filterNot { FavoriteHiddenMarks.isHidden(it.site, it.gid) }
 
+    /** 隐藏收藏的同步槽位（`favorite|site:gid`）；供 WebDAV 同步抑制其 SET/DEL 差异。 */
+    suspend fun syncSuppressedFavoriteSlots(): Set<String> = FavoriteHiddenMarks.hiddenKeys().mapTo(HashSet()) { key ->
+        syncSlot(SyncEntity.FAVORITE, key.site, key.gid)
+    }
+
     suspend fun syncHistoryRows() = db.historyDao().list()
 
     suspend fun syncProgressRows() = db.progressDao().list()

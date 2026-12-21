@@ -156,9 +156,16 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
                 pendingByEntity[entity] = deleteSource.pendingDeletes(entity)
             }
         }
+        // 本机有意排除的槽位（如隐藏收藏）：不参与 SET/DEL 差异生成与状态记录。
+        val suppressedByEntity = LinkedHashMap<String, Set<String>>()
+        options.entities.forEach { entity ->
+            suppressedByEntity[entity] = source.suppressedSlots(entity)
+        }
 
         options.entities.forEach { entity ->
+            val suppressed = suppressedByEntity[entity].orEmpty()
             source.snapshot(entity).forEach { (slot, payload) ->
+                if (slot in suppressed) return@forEach
                 val canonical = canonicalPayload(payload)
                 current[slot] = canonical
                 if (entity == SyncEntity.HISTORY) {
@@ -185,6 +192,7 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
             val entity = slot.substringBefore('|')
             if (entity !in options.entities) return@forEach
             if (entity == SyncEntity.HISTORY) return@forEach
+            if (slot in suppressedByEntity[entity].orEmpty()) return@forEach
             newOps += SyncOp(
                 seq = seq++,
                 dev = deviceId,
@@ -203,6 +211,7 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
                     val acked = LinkedHashMap<String, SyncDeleteRecord>()
                     pending.forEach { (slot, delete) ->
                         if (!slot.startsWith("$entity|")) return@forEach
+                        if (slot in suppressedByEntity[entity].orEmpty()) return@forEach
                         acked[slot] = delete
                         // 已确认的删除在快照之前已完成（pending 先于快照读取）。快照里还有记录时，
                         // 只有条目时间晚于删除时间才视为删除后重新加入；时间不晚于删除时间
@@ -253,8 +262,14 @@ class SyncLocalLog(private val store: SyncLogStore = InMemorySyncLogStore()) {
         merged: MergeResult? = null,
     ) {
         val state = LinkedHashMap<String, String>()
+        val suppressedByEntity = LinkedHashMap<String, Set<String>>()
         options.entities.forEach { entity ->
+            suppressedByEntity[entity] = source.suppressedSlots(entity)
+        }
+        options.entities.forEach { entity ->
+            val suppressed = suppressedByEntity[entity].orEmpty()
             source.snapshot(entity).forEach { (slot, payload) ->
+                if (slot in suppressed) return@forEach
                 val canonical = canonicalPayload(payload)
                 // 本轮合并结果没有覆盖到的 HISTORY 行（例如同步期间重新加入、或被墓碑保护跳过删除）
                 // 不能记成「已同步」，否则下一轮 collectLocalChanges 会认为没变化而永久不推 SET。
