@@ -32,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -380,11 +379,6 @@ private fun UnifiedFavoriteRemoveDialog(
     val plan = remember(target.site) { unifiedFavoriteRemoveDialogPlan(target.site) }
     val title = target.title?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.unified_favorites_untitled)
-    val safeFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(target.site, target.gid) {
-        withFrameNanos { }
-        runCatching { safeFocusRequester.requestFocus() }
-    }
     AlertDialog(
         onDismissRequest = { if (!removing) onDismiss() },
         title = { Text(text = stringResource(R.string.unified_favorites_remove_dialog_title)) },
@@ -415,6 +409,12 @@ private fun UnifiedFavoriteRemoveDialog(
             }
         },
         confirmButton = {
+            // 请求焦点必须发生在弹窗自己的 Dialog 组合里：放在调用方组合的 LaunchedEffect
+            // 只等到一帧，无法保证 confirmButton 的 FocusRequester 已经挂载。
+            val safeFocusRequester = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                safeFocusRequester.requestFocus()
+            }
             Button(
                 onClick = onLocalOnly,
                 enabled = !removing,
