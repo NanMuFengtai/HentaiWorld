@@ -94,7 +94,6 @@ import com.hippo.ehviewer.util.OSUtils
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import logcat.AndroidLogcatLogger
 import logcat.LogPriority
@@ -157,11 +156,9 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
             LogcatLogger.loggers += GatedLogcatLogger(AndroidLogcatLogger(LogPriority.VERBOSE)) {
                 DeviceLogGate.logcatAllowed()
             }
-            combine(Settings.logEnabled.valueFlow(), Settings.saveCrashLog.valueFlow()) { logEnabled, saveCrashLog ->
-                logEnabled to saveCrashLog
-            }.collect { (logEnabled, saveCrashLog) ->
-                DeviceLogGate.update(logEnabled, saveCrashLog)
-                if (LogPolicy.logcatAllowed(logEnabled, saveCrashLog)) {
+            Settings.logEnabled.valueFlow().collect { logEnabled ->
+                DeviceLogGate.update(logEnabled)
+                if (LogPolicy.logcatAllowed(logEnabled)) {
                     LogcatLogger.install()
                 } else {
                     LogcatLogger.uninstall()

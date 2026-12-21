@@ -28,10 +28,12 @@ import splitties.init.appCtx
  * 2. 用户在设置里自选的文件夹（SAF 目录树），选了就把同一份内容同步过去，
  *    方便直接用文件管理器把日志发出来。
  *
- * 日志开关关闭后：不写 Logcat / 内存环 / pending / 内部文件 / 外部镜像 / crash 日志；
- * 关闭时丢弃尚未镜像的缓冲并停掉镜像定时刷新，重新打开也不会补写关闭期间的内容。
+ * 普通日志（log_enabled）：Logcat / 内存环 / pending / 内部文件 / 外部镜像（SAF 目录）。
+ * 关闭后不写这些，并丢弃尚未镜像的缓冲、停掉镜像定时刷新，重新打开也不会补写关闭期间的内容。
  *
- * 未捕获异常额外写一份 `crash-<时间>.log`（含设备信息和最近日志），内外部各一份。
+ * 崩溃诊断（save_crash_log，独立于 log_enabled）：未捕获异常时写应用内 `crash-<时间>.log`
+ * （含设备信息和异常栈；RecentLog 仅在 log_enabled 开启时附上），外部 crash 文件与 OOM hprof
+ * 由 CrashHandler 写。SAF 镜像目录按普通日志输出处理：只在 log_enabled 开启时才写镜像。
  */
 object AppLog {
     private const val TAG = "AppLog"
@@ -88,11 +90,11 @@ object AppLog {
         i("AppLog", "start v${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) sdk=${Build.VERSION.SDK_INT} ${Build.MANUFACTURER} ${Build.MODEL}")
     }
 
-    fun isEnabled(): Boolean = runCatching { Settings.logEnabled.value }.getOrDefault(true)
+    fun isEnabled(): Boolean = runCatching { Settings.logEnabled.value }.getOrDefault(false)
 
     /** 设置页切换日志开关时立即生效：关闭时丢弃未镜像缓冲并停掉定时刷新。 */
     fun onLoggingEnabledChanged(enabled: Boolean) {
-        DeviceLogGate.setLogEnabled(enabled)
+        DeviceLogGate.update(enabled)
         if (!enabled) {
             discardDisabled()
         } else if (ready) {
@@ -113,10 +115,9 @@ object AppLog {
      */
     fun crash(throwable: Throwable, thread: Thread? = null) {
         runCatching {
-            if (!isEnabled()) {
-                discardDisabled()
-                return
-            }
+            val saveCrashLog = runCatching { Settings.saveCrashLog.value }.getOrDefault(false)
+            if (!LogPolicy.crashLogAllowed(saveCrashLog)) return
+            val logEnabled = isEnabled()
             val stamp = stampFormat.get()!!.format(Date())
             val text = buildString {
                 append("======== Crash ========\n")
@@ -129,16 +130,26 @@ object AppLog {
                 append("======== CrashInfo ========\n")
                 append(throwable.stackTraceToString())
                 append('\n')
-                append("======== RecentLog ========\n")
-                append(recent(200))
-                append('\n')
+                if (logEnabled) {
+                    // 只读内存快照，不走 recent() 的开关/清理路径，避免读日志失败把崩溃诊断搭进去
+                    val recent = runCatching { memorySnapshot(200) }.getOrNull()
+                    if (recent != null) {
+                        append("======== RecentLog ========\n")
+                        append(recent)
+                        append('\n')
+                    }
+                }
             }
-            File(internalDir, "crash-$stamp.log").writeText(text, Charsets.UTF_8)
-            // 把还在缓冲里的行立刻刷出去，否则崩溃现场最后几行会丢
-            flushNow()
-            if (mirrorDir() != null) {
-                mirrorFile("crash-$stamp.log", text)
-                appendMirror(text)
+            // 应用内崩溃诊断固定落到 files/crash/（backupDir，和普通日志目录分开）
+            File(backupDir, "crash-$stamp.log").writeText(text, Charsets.UTF_8)
+            // SAF 镜像目录属于普通日志输出：只在 log_enabled 开启时刷新/镜像，崩溃文件本身不受它控制
+            if (logEnabled) {
+                // 把还在缓冲里的行立刻刷出去，否则崩溃现场最后几行会丢
+                runCatching { flushNow() }
+                if (mirrorDir() != null) {
+                    mirrorFile("crash-$stamp.log", text)
+                    appendMirror(text)
+                }
             }
         }
     }
@@ -149,10 +160,13 @@ object AppLog {
             discardDisabled()
             return ""
         }
-        return synchronized(lock) {
-            val count = lines.coerceIn(1, MEMORY_LINES).coerceAtMost(memory.size)
-            if (count == 0) "" else memory.subList(memory.size - count, memory.size).joinToString("\n")
-        }
+        return memorySnapshot(lines)
+    }
+
+    /** 只读内存里的最近日志；不读设置、不触发清理，供崩溃诊断安全调用。 */
+    private fun memorySnapshot(lines: Int): String = synchronized(lock) {
+        val count = lines.coerceIn(1, MEMORY_LINES).coerceAtMost(memory.size)
+        if (count == 0) "" else memory.subList(memory.size - count, memory.size).joinToString("\n")
     }
 
     /** 应用内日志占用（KB）。 */

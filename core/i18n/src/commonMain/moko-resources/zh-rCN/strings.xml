@@ -401,7 +401,7 @@
     <string name="settings_advanced_save_parse_error_body">解析失败时保存页面内容</string>
     <string name="settings_advanced_save_parse_error_body_summary">页面内容可能含有隐私敏感信息</string>
     <string name="settings_advanced_save_crash_log">应用崩溃时保存错误日志</string>
-    <string name="settings_advanced_save_crash_log_summary">错误日志可以帮助开发者修正问题</string>
+    <string name="settings_advanced_save_crash_log_summary">崩溃时单独保存诊断记录，不受应用日志开关影响</string>
     <string name="settings_advanced_dump_logcat">导出日志</string>
     <string name="settings_advanced_dump_logcat_summary">保存日志至外置存储器</string>
     <string name="settings_advanced_dump_logcat_failed">导出日志失败</string>
@@ -811,7 +811,7 @@
     <!-- 日志 -->
     <string name="settings_logs">日志</string>
     <string name="logs_enabled">记录日志到文件</string>
-    <string name="logs_enabled_summary">保留文本日志，崩了或者报错时可以直接发出来</string>
+    <string name="logs_enabled_summary">保留应用运行和网络文本日志，方便排查问题</string>
     <string name="logs_folder">日志文件夹</string>
     <string name="logs_folder_none">未选择（只保存在应用内）</string>
     <string name="logs_folder_set">日志将保存到 %1$s</string>
@@ -835,7 +835,7 @@
     <string name="logs_clear_summary">删除应用内的日志文件</string>
     <string name="logs_clear_confirm">删除应用内所有日志文件？已经同步到你文件夹里的那份不会被删。</string>
     <string name="logs_cleared">日志已清空</string>
-    <string name="logs_hint">日志会自动写进你选的文件夹，闪退时也会存一份崩溃报告。应用自己退出后，去那个文件夹把最新的 hentaiworld-*.log 或 crash-*.log 发过来就行。</string>
+    <string name="logs_hint">开启日志后会自动写入你选的文件夹。崩溃报告由高级设置里的独立开关另外保存。应用自己退出后，去那个文件夹或在这里导出日志包，把最新的 hentaiworld-*.log 或 crash-*.log 发过来就行。</string>
 
     <string name="export_conflict_title">同名文件处理</string>
     <string name="export_conflict_skip">跳过</string>

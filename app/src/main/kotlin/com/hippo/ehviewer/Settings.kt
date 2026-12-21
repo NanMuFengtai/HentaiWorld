@@ -179,7 +179,7 @@ object Settings : DataStorePreferences(null) {
     val hitomiDomain = stringPref("hitomi_domain", "")
 
     // Logs
-    val logEnabled = boolPref("log_enabled", true)
+    val logEnabled = boolPref("log_enabled", false)
     val logFolderUri = stringPref("log_folder_uri", "")
     val logFolderName = stringPref("log_folder_name", "")
 
@@ -234,7 +234,7 @@ object Settings : DataStorePreferences(null) {
 
     // Advanced
     val saveParseErrorBody = boolPref("save_parse_error_body", true)
-    val saveCrashLog = boolPref("save_crash_log", true)
+    val saveCrashLog = boolPref("save_crash_log", false)
     val readCacheSize = intPref("read_cache_size_2", 640)
     val enableCronet = boolPref("enable_cronet", true)
     val enableQuic = boolPref("enable_quic", true)

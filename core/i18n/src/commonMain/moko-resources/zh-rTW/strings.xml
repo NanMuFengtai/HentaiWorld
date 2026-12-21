@@ -360,7 +360,7 @@
     <string name="settings_advanced_save_parse_error_body">解析失敗時儲存網頁的內容</string>
     <string name="settings_advanced_save_parse_error_body_summary">網頁內容可能含有敏感的隱私資料</string>
     <string name="settings_advanced_save_crash_log">應用程式崩潰時儲存錯誤日誌</string>
-    <string name="settings_advanced_save_crash_log_summary">錯誤日誌可以幫助開發者修正問題</string>
+    <string name="settings_advanced_save_crash_log_summary">崩潰時單獨儲存診斷記錄，不受應用日誌開關影響</string>
     <string name="settings_advanced_dump_logcat">傾印記錄檔</string>
     <string name="settings_advanced_dump_logcat_summary">將紀錄檔儲存至外接儲存裝置</string>
     <string name="settings_advanced_dump_logcat_failed">無法傾印紀錄檔</string>
@@ -1069,7 +1069,7 @@
     <string name="nhentai_continue_short">繼續 %1$d/%2$d</string>
     <string name="settings_logs">日誌</string>
     <string name="logs_enabled">記錄日誌到檔案</string>
-    <string name="logs_enabled_summary">保留文字日誌，崩了或者報錯時可以直接發出來</string>
+    <string name="logs_enabled_summary">保留應用程式運作與網路文字日誌，方便排查問題</string>
     <string name="logs_folder">日誌資料夾</string>
     <string name="logs_folder_none">未選擇（只儲存在應用內）</string>
     <string name="logs_folder_set">日誌將儲存到 %1$s</string>
@@ -1093,7 +1093,7 @@
     <string name="logs_clear_summary">刪除應用內的日誌檔案</string>
     <string name="logs_clear_confirm">刪除應用內所有日誌檔案？已經同步到你資料夾裡的那份不會被刪。</string>
     <string name="logs_cleared">日誌已清空</string>
-    <string name="logs_hint">日誌會自動寫入你選取的資料夾，閃退時也會存一份崩潰報告。如果應用程式自行關閉，請開啟該資料夾，把最新的 hentaiworld-*.log 或 crash-*.log 檔案傳過來。</string>
+    <string name="logs_hint">開啟日誌後會自動寫入你選取的資料夾。崩潰報告由進階設定裡的獨立開關另外儲存。應用程式自行關閉後，請開啟該資料夾或在這裡匯出日誌包，把最新的 hentaiworld-*.log 或 crash-*.log 檔案傳過來。</string>
     <string name="export_conflict_title">同名檔案處理</string>
     <string name="export_conflict_skip">跳過</string>
     <string name="export_conflict_overwrite">覆蓋</string>

@@ -22,7 +22,7 @@ object CrashHandler {
             // 先写文件日志：用户的日志目录 + 应用内 crash 目录都会各留一份
             runCatching { AppLog.crash(e, t) }
             val externalCrashAllowed = runCatching {
-                LogPolicy.externalCrashAllowed(Settings.logEnabled.value, Settings.saveCrashLog.value)
+                LogPolicy.externalCrashAllowed(Settings.saveCrashLog.value)
             }.getOrDefault(false)
             if (externalCrashAllowed) {
                 runCatching { saveCrashLog(e) }

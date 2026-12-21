@@ -420,7 +420,7 @@
     <string name="settings_advanced_save_parse_error_body">Save HTML content when parsing error</string>
     <string name="settings_advanced_save_parse_error_body_summary">Html content may be privacy-sensitive</string>
     <string name="settings_advanced_save_crash_log">Save crash log when app crashes</string>
-    <string name="settings_advanced_save_crash_log_summary">Crash logs help developers fix bugs</string>
+    <string name="settings_advanced_save_crash_log_summary">Saves crash diagnostics separately, independent of the app log switch</string>
     <string name="settings_advanced_dump_logcat">Dump logcat</string>
     <string name="settings_advanced_dump_logcat_summary">Save logcat to external storage</string>
     <string name="settings_advanced_dump_logcat_failed">Dump logcat failed</string>
@@ -829,7 +829,7 @@
     <!-- Logs -->
     <string name="settings_logs">Logs</string>
     <string name="logs_enabled">Write logs to file</string>
-    <string name="logs_enabled_summary">Keeps a plain-text log so a crash or network error can be handed over</string>
+    <string name="logs_enabled_summary">Keeps a plain-text activity log for app and network troubleshooting</string>
     <string name="logs_folder">Log folder</string>
     <string name="logs_folder_none">Not selected (kept inside the app only)</string>
     <string name="logs_folder_set">Logs will be saved to %1$s</string>
@@ -853,7 +853,7 @@
     <string name="logs_clear_summary">Delete logs kept inside the app</string>
     <string name="logs_clear_confirm">Delete every log file kept inside the app? Files already synced to your folder stay.</string>
     <string name="logs_cleared">Logs cleared</string>
-    <string name="logs_hint">Logs are written to the selected folder automatically, and crash reports are saved there too. If the app closes by itself, open that folder and send the newest hentaiworld-*.log or crash-*.log file.</string>
+    <string name="logs_hint">While logging is enabled, logs are written to the selected folder automatically. Crash reports are saved separately by the crash-log switch in Advanced settings. After an unexpected exit, open that folder or export the log bundle and send the newest hentaiworld-*.log or crash-*.log file.</string>
 
     <string name="export_conflict_title">If the file already exists</string>
     <string name="export_conflict_skip">Skip</string>
