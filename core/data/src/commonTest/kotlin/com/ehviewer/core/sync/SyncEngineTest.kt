@@ -491,8 +491,44 @@ class SyncEngineTest {
 
         val error = assertFailsWith<DavException> { sync.sync(0) }
         assertEquals(DavException.Kind.PROTOCOL, error.kind)
+        assertEquals(DavException.Detail.REMOTE_LOG_CORRUPT, error.detail)
         assertEquals(putsBefore, dav.putCount, "远端日志损坏时绝不能上传覆盖")
         assertTrue(dav.files.getValue(self).contentEquals(broken), "远端损坏现场必须原样保留")
+    }
+
+    @Test
+    fun `远端日志大小与声明不一致时中止写入并带协议细节`() = runTest {
+        val dav = InMemoryDav()
+        val store = FakeStore().apply {
+            put(SyncEntity.FAVORITE, "eh", 100, mapOf("time" to 111))
+        }
+        val self = "/ehviewer-pro/devices/devA/ops.jsonl"
+        val sync = engine(store, dav, "devA")
+        sync.sync(0)
+
+        val putsBefore = dav.putCount
+        val declared = dav.files.getValue(self).size + 10
+        dav.onRequest = { request ->
+            if (request.method == "PROPFIND" && request.url.endsWith("/devices/devA/ops.jsonl")) {
+                val p = request.url.removePrefix("https://dav/x")
+                val row = "<d:response><d:href>$p</d:href><d:propstat><d:prop>" +
+                    "<d:resourcetype/><d:getcontentlength>$declared</d:getcontentlength>" +
+                    "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                DavResponse(
+                    207,
+                    emptyMap(),
+                    ("<d:multistatus xmlns:d=\"DAV:\">$row</d:multistatus>").encodeToByteArray(),
+                )
+            } else {
+                null
+            }
+        }
+        store.put(SyncEntity.FAVORITE, "eh", 101, mapOf("time" to 222))
+
+        val error = assertFailsWith<DavException> { sync.sync(0) }
+        assertEquals(DavException.Kind.PROTOCOL, error.kind)
+        assertEquals(DavException.Detail.REMOTE_LOG_SIZE_MISMATCH, error.detail)
+        assertEquals(putsBefore, dav.putCount, "大小不一致时绝不能上传覆盖")
     }
 
     @Test

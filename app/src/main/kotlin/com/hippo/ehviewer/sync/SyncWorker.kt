@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.download.DownloadManager
+import kotlinx.coroutines.CancellationException
 
 /**
  * 一次性同步任务。
@@ -39,25 +40,26 @@ class SyncWorker(
             return Result.retry()
         }
 
-        return runCatching { SyncRunner.run() }.fold(
-            onSuccess = {
-                markAutoSyncSucceeded()
-                Result.success()
-            },
-            onFailure = { error ->
-                // 同步失败时把原因写进 App 日志：WorkManager 的日志默认是关的，
-                // 用户报「同步失败」时只有这一行能定位问题。
-                com.hippo.ehviewer.util.AppLog.e("SYNC", "同步失败：${error.javaClass.simpleName}: ${error.message}", error)
-                // 网络/服务端问题可以重试；配置不全（没填地址之类）重试也没用
-                if (error is IllegalArgumentException || error is IllegalStateException) {
-                    markAutoSyncFailed()
-                    Result.failure()
-                } else {
-                    markAutoSyncFailed()
-                    Result.retry()
-                }
-            },
-        )
+        return try {
+            SyncRunner.run()
+            Settings.webDavLastFailure.value = null
+            markAutoSyncSucceeded()
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (error: Throwable) {
+            val classified = SyncFailure.classify(error)
+            val failure = classified.failure
+            // 只持久化错误码 + HTTP 状态码；地址、账号、令牌、正文和异常原文都不进 outputData/设置/日志。
+            Settings.webDavLastFailure.value = failure.encode()
+            // WorkManager 日志默认关；这里只记稳定错误码、状态码与异常类型，不打印消息与堆栈。
+            com.hippo.ehviewer.util.AppLog.e(
+                "SYNC",
+                "同步失败：${failure.code}（HTTP ${failure.httpStatus ?: "-"}），异常 ${error.javaClass.name}",
+            )
+            markAutoSyncFailed()
+            if (classified.retriable) Result.retry() else Result.failure(failure.toData())
+        }
     }
 
     /** 自动那次成功后：记时间、清失败计数、有冲突才提示。 */

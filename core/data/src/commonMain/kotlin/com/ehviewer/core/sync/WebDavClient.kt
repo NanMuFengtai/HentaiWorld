@@ -51,6 +51,11 @@ class DavException(
     val status: Int? = null,
     message: String,
     cause: Throwable? = null,
+    /**
+     * 协议类错误的机器细分（远端日志损坏/大小不一致/上传回读不一致/响应解析失败等）。
+     * 给 Worker/UI 出稳定失败原因用；不改变 [kind]、[retriable] 或重试行为。
+     */
+    val detail: Detail? = null,
 ) : Exception(message, cause) {
     enum class Kind {
         /** 401/403：密码错或权限不够，重试只会让服务端封 IP */
@@ -82,6 +87,26 @@ class DavException(
 
         /** 协议层面不对：比如传上去的字节和读回来的不一致 */
         PROTOCOL,
+    }
+
+    enum class Detail {
+        /** SyncEngine：PROPFIND 声明的大小与实际 GET 到的字节数不一致 */
+        REMOTE_LOG_SIZE_MISMATCH,
+
+        /** SyncEngine：远端本机日志含无法解析的行 */
+        REMOTE_LOG_CORRUPT,
+
+        /** WebDavClient：PUT 后 GET 回来字节与提交内容不一致 */
+        UPLOAD_VERIFY_MISMATCH,
+
+        /** WebDavClient：PROPFIND 响应 XML 无法解析 */
+        PROPFIND_UNPARSEABLE,
+
+        /** WebDavClient：207 响应里没有目标资源 */
+        PROPFIND_TARGET_MISSING,
+
+        /** WebDavClient：重定向次数超限 */
+        TOO_MANY_REDIRECTS,
     }
 
     val retriable: Boolean
@@ -187,6 +212,7 @@ class WebDavClient(
                         DavException.Kind.PROTOCOL,
                         207,
                         "PROPFIND 没有返回目标资源：$path（远端状态未知，不能当文件不存在）",
+                        detail = DavException.Detail.PROPFIND_TARGET_MISSING,
                     )
             }
             in 200..299 -> DavResource(
@@ -212,6 +238,7 @@ class WebDavClient(
             response.status,
             "PROPFIND 响应解析失败：$path",
             e,
+            detail = DavException.Detail.PROPFIND_UNPARSEABLE,
         )
     }
 
@@ -287,6 +314,7 @@ class WebDavClient(
                     DavException.Kind.PROTOCOL,
                     null,
                     "上传校验失败：写 ${bytes.size}B、读回 ${readBack.size}B（服务端可能截断了）",
+                    detail = DavException.Detail.UPLOAD_VERIFY_MISMATCH,
                 )
             }
         }
@@ -365,6 +393,7 @@ class WebDavClient(
                     response.status,
                     "${request.method} 连续重定向超过 ${DavUrl.MAX_REDIRECTS} 次：" +
                         "服务器可能把请求导到了登录页，检查地址与权限",
+                    detail = DavException.Detail.TOO_MANY_REDIRECTS,
                 )
             }
             current = current.copy(url = DavUrl.resolve(current.url, location))

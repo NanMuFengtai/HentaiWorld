@@ -26,10 +26,21 @@ object SyncClientFactory {
     suspend fun create(transport: com.ehviewer.core.sync.DavTransport = OkHttpDavTransport()): WebDavClient {
         val snapshot = Settings.snapshot()
         val url = snapshot[Settings.webDavUrl].trim()
-        if (url.isEmpty()) error("请先填写 WebDAV 服务器地址")
+        if (url.isEmpty()) {
+            throw SyncConfigException(SyncFailure.Code.CONFIG_EMPTY_URL, "请先填写 WebDAV 服务器地址")
+        }
         val user = snapshot[Settings.webDavUser].trim()
         val password = SyncSecretStore.load()
-        if (user.isNotEmpty() && password == null) error("密码没有保存成功，请重新填写")
+        if (user.isNotEmpty() && password == null) {
+            throw SyncConfigException(SyncFailure.Code.CONFIG_MISSING_PASSWORD, "密码没有保存成功，请重新填写")
+        }
+        // 与 WebDavClient 的 require 同一条件，提前抛带错误码的配置异常（Worker 据此给出人话原因）
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            throw SyncConfigException(
+                SyncFailure.Code.CONFIG_INVALID_URL,
+                "WebDAV 地址必须以 http:// 或 https:// 开头",
+            )
+        }
         return WebDavClient(
             baseUrl = url,
             transport = transport,

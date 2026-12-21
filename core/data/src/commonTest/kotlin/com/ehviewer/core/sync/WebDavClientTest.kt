@@ -123,6 +123,7 @@ class WebDavClientTest {
         }
         val error = runCatching { client(transport).put("/a.bin", payload, verify = true) }.exceptionOrNull()
         assertEquals(DavException.Kind.PROTOCOL, (error as DavException).kind)
+        assertEquals(DavException.Detail.UPLOAD_VERIFY_MISMATCH, error.detail)
     }
 
     @Test
