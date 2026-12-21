@@ -141,6 +141,9 @@ object Settings : DataStorePreferences(null) {
     /** 上一次同步的一句话结果，给设置页直接显示 */
     val webDavLastResult = stringOrNullPref("webdav_last_result")
 
+    /** 上一次同步失败的结构化原因（`错误码|HTTP 状态码`，不含地址/账号/正文），同步成功后清空 */
+    val webDavLastFailure = stringOrNullPref("webdav_last_failure")
+
     /** 上一次同步的冲突列表（JSON），给设置页展示并逐个处理 */
     val webDavConflicts = stringOrNullPref("webdav_conflicts")
 

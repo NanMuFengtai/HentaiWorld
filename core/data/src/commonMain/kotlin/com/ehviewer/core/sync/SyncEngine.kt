@@ -115,6 +115,7 @@ class SyncEngine(
                     DavException.Kind.PROTOCOL,
                     null,
                     "远端日志大小与 PROPFIND 不一致（声明 ${remoteSize}B、实际 ${fetched.size}B）：已中止写入",
+                    detail = DavException.Detail.REMOTE_LOG_SIZE_MISMATCH,
                 )
             }
             val decoded = SyncCodec.decodeAll(fetched.decodeToString())
@@ -123,6 +124,7 @@ class SyncEngine(
                     DavException.Kind.PROTOCOL,
                     null,
                     "远端日志有 ${decoded.corruptLines} 行无法解析：已中止写入，保留远端与本地数据",
+                    detail = DavException.Detail.REMOTE_LOG_CORRUPT,
                 )
             }
             val localKeys = ownOps.mapTo(HashSet()) { Triple(it.slot, it.seq, it.dev) }

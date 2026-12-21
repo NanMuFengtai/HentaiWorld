@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.sync.DavAddress
+import com.hippo.ehviewer.sync.SyncFailure
 import com.hippo.ehviewer.sync.SyncWizardActions
 import com.hippo.ehviewer.sync.SyncWizardState
 import com.hippo.ehviewer.sync.SyncWizardState.Step
@@ -93,7 +94,10 @@ fun SyncWizardDialog(onDismiss: () -> Unit) {
                     "合并 ${report.appliedRecords} 条（共 ${report.devices} 台设备）",
             )
         } else {
-            state.synced(false, "同步失败：${result.exceptionOrNull()?.message}")
+            val reason = result.exceptionOrNull()
+                ?.let { SyncFailure.classify(it).failure.describe() }
+                ?: SyncFailure(SyncFailure.Code.UNKNOWN).describe()
+            state.synced(false, "同步失败：$reason")
         }
     }
 

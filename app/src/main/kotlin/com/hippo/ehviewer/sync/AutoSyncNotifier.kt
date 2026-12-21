@@ -96,17 +96,22 @@ object AutoSyncNotifier {
     fun notifyRepeatedFailure(streak: Int) {
         val context = appCtx
         val manager = ensureChannel(context)
-        val last = Settings.webDavLastResult.value?.takeIf { it.isNotBlank() }
+        val reason = repeatedFailureText(Settings.webDavLastFailure.value)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setAutoCancel(true)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("自动同步连续失败 $streak 次")
-            .setContentText(last ?: "检查服务器地址与网络；点开可手动同步一次看具体原因")
+            .setContentText(reason)
             .setStyle(NotificationCompat.BigTextStyle())
             .setContentIntent(contentIntent(context))
             .build()
         post(context, manager, NOTIFY_FAILURE, notification)
     }
+
+    /**
+     * 通知正文与设置页共用 [SyncFailure] 的原因来源；没有结构化原因（旧版本/未知）时保留原通用提示。
+     */
+    internal fun repeatedFailureText(lastFailure: String?): String = SyncFailure.parse(lastFailure)?.describe() ?: "检查服务器地址与网络；点开可手动同步一次看具体原因"
 
     /**
      * `webdav_conflicts` 存的是冲突数组 JSON。读不出来的当 0——

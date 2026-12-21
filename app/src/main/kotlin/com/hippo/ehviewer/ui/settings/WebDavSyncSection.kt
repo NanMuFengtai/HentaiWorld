@@ -33,6 +33,7 @@ import com.hippo.ehviewer.sync.AutoSyncScheduler
 import com.hippo.ehviewer.sync.SyncClientFactory
 import com.hippo.ehviewer.sync.SyncConflictAction
 import com.hippo.ehviewer.sync.SyncDevices
+import com.hippo.ehviewer.sync.SyncFailure
 import com.hippo.ehviewer.sync.SyncSecretStore
 import com.hippo.ehviewer.sync.SyncTestConnection
 import com.hippo.ehviewer.sync.SyncWorker
@@ -128,13 +129,20 @@ fun WebDavSyncSection(modifier: Modifier = Modifier) {
             val info = infos.lastOrNull() ?: return@collect
             busy = !info.state.isFinished
             when (info.state) {
-                androidx.work.WorkInfo.State.ENQUEUED -> status = "等待网络…"
+                androidx.work.WorkInfo.State.ENQUEUED -> {
+                    // runAttemptCount>0 才是「上一次尝试失败后排队重试」；新排的队不显示旧原因。
+                    val reason = if (info.runAttemptCount > 0) syncFailureReason(info) else null
+                    status = if (reason != null) "上次同步失败：$reason；稍后自动重试…" else "等待网络…"
+                }
                 androidx.work.WorkInfo.State.RUNNING -> status = "正在同步…"
                 androidx.work.WorkInfo.State.SUCCEEDED -> {
                     status = "同步完成"
                     reloadSummary()
                 }
-                androidx.work.WorkInfo.State.FAILED -> status = "同步失败：检查地址、账号和目录权限"
+                androidx.work.WorkInfo.State.FAILED -> {
+                    val reason = syncFailureReason(info)
+                    status = if (reason != null) "同步失败：$reason" else "同步失败：检查地址、账号和目录权限"
+                }
                 androidx.work.WorkInfo.State.BLOCKED -> status = "等待前一个任务…"
                 else -> Unit
             }
@@ -461,6 +469,12 @@ private fun formatBytes(bytes: Long?): String = when {
 }
 
 private const val MIN_HANDLING_MILLIS = 700L
+
+/**
+ * 当前 WorkInfo 的失败原因：优先读 Worker 的 outputData；旧版本没有 outputData 时
+ * 回退本机持久化的上次失败，再没有就返回 null 让调用方显示原有通用文案。
+ */
+private fun syncFailureReason(info: androidx.work.WorkInfo): String? = SyncFailure.resolve(info.outputData, Settings.webDavLastFailure.value)?.describe()
 
 /**
  * 把同步摘要里的「N 个冲突待处理」改成剩下的条数。
