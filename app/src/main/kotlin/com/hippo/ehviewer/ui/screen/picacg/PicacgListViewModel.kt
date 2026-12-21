@@ -11,11 +11,17 @@ import com.ehviewer.core.source.QueryMode
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
+import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
+import com.hippo.ehviewer.ui.common.AutoBlockFeed
 import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
+import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
 import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.screen.mergeSourceGalleryPage
+import com.hippo.ehviewer.ui.screen.picacgAutoBlockTags
+import com.hippo.ehviewer.ui.screen.picacgAutoBlockTitle
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -93,6 +99,18 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
 
     private var started = false
     private var job: Job? = null
+    private var filterContinuationPending = false
+    private val blockFeed = AutoBlockFeed(::picacgAutoBlockTitle, ::picacgAutoBlockTags).apply {
+        updateRules(AutoBlockStore.rules.value)
+    }
+
+    init {
+        viewModelScope.launch {
+            AutoBlockStore.rules.collect { rules ->
+                items = blockFeed.updateRules(rules)
+            }
+        }
+    }
 
     fun ensureLoaded() {
         if (started) return
@@ -127,16 +145,28 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
             return
         }
         job?.cancel()
+        blockFeed.clear()
         items = emptyList()
         page = 0
         hasMore = false
         error = null
-        fetch(next = 0)
+        filterContinuationPending = false
+        fetch(startNext = 0)
     }
 
     fun loadMore() {
         if (loading || !hasMore) return
-        fetch(next = page + 1)
+        fetch(startNext = page + 1)
+    }
+
+    /** 下拉刷新：可见项被规则滤空但原始项仍有下一页时，从当前进度有界续载；否则正常重载。 */
+    fun refreshOrContinue() {
+        if (loading) return
+        if (shouldContinueFromCurrentList(items.size, blockFeed.rawItems.size, hasMore && error == null, filterContinuationPending)) {
+            loadMore()
+        } else {
+            reload()
+        }
     }
 
     fun search(text: String) {
@@ -172,11 +202,12 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
         }
     }
 
-    private fun fetch(next: Int) {
+    private fun fetch(startNext: Int) {
         if (loading) return
         loading = true
         error = null
         job = viewModelScope.launch {
+            var next = startNext
             try {
                 val section = when (args.mode) {
                     PICACG_MODE_FAVORITES -> "picacg-favorites"
@@ -184,17 +215,27 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
                     PICACG_MODE_CATEGORY -> "picacg-category"
                     else -> "picacg-home"
                 }
-                com.hippo.ehviewer.ui.main.sectionRequest(section, next + 1)
-                val result = if (args.mode == PICACG_MODE_FAVORITES) {
-                    PicacgRepository.source().favorites(next)
-                } else {
-                    PicacgRepository.source().list(buildQuery(next))
+                var continued = 0
+                while (true) {
+                    com.hippo.ehviewer.ui.main.sectionRequest(section, next + 1)
+                    val result = if (args.mode == PICACG_MODE_FAVORITES) {
+                        PicacgRepository.source().favorites(next)
+                    } else {
+                        PicacgRepository.source().list(buildQuery(next))
+                    }
+                    val incomingVisible = blockFeed.visibleCountIn(result.galleries)
+                    val mergedRaw = mergeSourceGalleryPage(blockFeed.rawItems, result.galleries, reset = next == 0)
+                    items = blockFeed.updateRaw(mergedRaw)
+                    page = next
+                    hasMore = result.hasMore
+                    error = null
+                    AppLog.i(TAG, "page $next loaded ${result.galleries.size} more=${result.hasMore}")
+                    val canContinue = shouldContinueAfterFilteredPage(incomingVisible, result.hasMore, continued)
+                    filterContinuationPending = incomingVisible == 0 && result.hasMore && !canContinue
+                    if (!canContinue) break
+                    continued += 1
+                    next += 1
                 }
-                items = mergeSourceGalleryPage(items, result.galleries, reset = next == 0)
-                page = next
-                hasMore = result.hasMore
-                error = null
-                AppLog.i(TAG, "page $next loaded ${result.galleries.size} more=${result.hasMore}")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {

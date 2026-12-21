@@ -10,11 +10,17 @@ import com.ehviewer.core.source.QueryMode
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
+import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.htmanga.HtmangaRepository
 import com.hippo.ehviewer.htmanga.htmangaErrorText
 import com.hippo.ehviewer.htmanga.mergeCollectionPages
+import com.hippo.ehviewer.ui.common.AutoBlockFeed
 import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
+import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
 import com.hippo.ehviewer.ui.common.toUiError
+import com.hippo.ehviewer.ui.screen.htmangaAutoBlockTags
+import com.hippo.ehviewer.ui.screen.htmangaAutoBlockTitle
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -91,7 +97,19 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
     private var started = false
     private var job: Job? = null
     private var listVersion = 0L
+    private var filterContinuationPending = false
     private val requestGate = HtmangaListRequestGate()
+    private val blockFeed = AutoBlockFeed(::htmangaAutoBlockTitle, ::htmangaAutoBlockTags).apply {
+        updateRules(AutoBlockStore.rules.value)
+    }
+
+    init {
+        viewModelScope.launch {
+            AutoBlockStore.rules.collect { rules ->
+                items = blockFeed.updateRules(rules)
+            }
+        }
+    }
 
     fun ensureLoaded() {
         if (started) return
@@ -107,6 +125,16 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
     fun loadMore() {
         if (loading || !hasMore) return
         startRequest(next = page + 1, reset = false)
+    }
+
+    /** 下拉刷新：可见项被规则滤空但原始项仍有下一页时，从当前进度有界续载；否则正常重载。 */
+    fun refreshOrContinue() {
+        if (loading) return
+        if (shouldContinueFromCurrentList(items.size, blockFeed.rawItems.size, hasMore && error == null, filterContinuationPending)) {
+            loadMore()
+        } else {
+            reload()
+        }
     }
 
     fun search(text: String) {
@@ -127,29 +155,42 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
         job?.cancel()
         val token = requestGate.begin()
         if (reset) {
+            blockFeed.clear()
             items = emptyList()
             page = 0
             hasMore = false
             error = null
+            filterContinuationPending = false
         }
         error = null
         loading = true
         job = viewModelScope.launch {
+            var current = next
             try {
-                val result = HtmangaRepository.list(buildQuery(next))
-                if (!requestGate.isCurrent(token)) return@launch
-                items = mergeHtmangaPage(items, result.galleries, reset = next == 0)
-                page = next
-                hasMore = result.hasMore
-                error = null
-                AppLog.i(TAG, "page $next loaded ${result.galleries.size} more=${result.hasMore}")
-                enrichCollectionsInBackground(result.galleries, listVersion)
+                var continued = 0
+                while (true) {
+                    val result = HtmangaRepository.list(buildQuery(current))
+                    if (!requestGate.isCurrent(token)) return@launch
+                    val incomingVisible = blockFeed.visibleCountIn(result.galleries)
+                    val mergedRaw = mergeHtmangaPage(blockFeed.rawItems, result.galleries, reset = current == 0)
+                    items = blockFeed.updateRaw(mergedRaw)
+                    page = current
+                    hasMore = result.hasMore
+                    error = null
+                    AppLog.i(TAG, "page $current loaded ${result.galleries.size} more=${result.hasMore}")
+                    enrichCollectionsInBackground(result.galleries, listVersion)
+                    val canContinue = shouldContinueAfterFilteredPage(incomingVisible, result.hasMore, continued)
+                    filterContinuationPending = incomingVisible == 0 && result.hasMore && !canContinue
+                    if (!canContinue) break
+                    continued += 1
+                    current += 1
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 if (!requestGate.isCurrent(token)) return@launch
                 error = e.toUiError(htmangaErrorText(e))
-                AppLog.w(TAG, "page $next failed", e)
+                AppLog.w(TAG, "page $current failed", e)
             } finally {
                 if (requestGate.finish(token)) {
                     loading = false
@@ -169,7 +210,7 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
             // 首屏已先出；这里只是后台补页，可以等慢请求回写当前列表，别只停在「N 话」
             val enriched = HtmangaRepository.enrichCollectionPages(galleries, budgetMs = COLLECTION_ENRICH_WAIT_MS)
             if (version != listVersion) return@launch
-            items = mergeCollectionPages(items, enriched)
+            items = blockFeed.updateRaw(mergeCollectionPages(blockFeed.rawItems, enriched))
         }
     }
 

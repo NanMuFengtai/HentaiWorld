@@ -6,11 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDateIndex
+import com.hippo.ehviewer.ui.common.AutoBlockFeed
 import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
+import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
 import com.hippo.ehviewer.ui.common.toUiError
+import com.hippo.ehviewer.ui.screen.nhentaiAutoBlockTags
+import com.hippo.ehviewer.ui.screen.nhentaiAutoBlockTitle
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.LogPolicy
 import kotlinx.coroutines.Job
@@ -69,6 +75,21 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
 
     private var page = 0
     private var job: Job? = null
+    private var filterContinuationPending = false
+    private val blockFeed = AutoBlockFeed(::nhentaiAutoBlockTitle, ::nhentaiAutoBlockTags).apply {
+        updateRules(AutoBlockStore.rules.value)
+    }
+
+    /** 原始（未过滤）已加载条数；供列表区分「时间筛选空页」与「全部被规则屏蔽」。 */
+    val rawItemCount: Int get() = blockFeed.rawItems.size
+
+    init {
+        viewModelScope.launch {
+            AutoBlockStore.rules.collect { rules ->
+                items = blockFeed.updateRules(rules)
+            }
+        }
+    }
 
     /** 应用时间段筛选：列表清空重拉，换算只在需要时做一次。 */
     fun setDateRange(from: Long, to: Long) {
@@ -77,6 +98,7 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
         idRange = null
         pageOffset = 0
         offsetReady = false
+        blockFeed.clear()
         items = emptyList()
         start(reset = true)
     }
@@ -88,6 +110,7 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
         idRange = null
         pageOffset = 0
         offsetReady = false
+        blockFeed.clear()
         items = emptyList()
         start(reset = true)
     }
@@ -171,6 +194,16 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
         start(reset = false)
     }
 
+    /** 下拉刷新：可见项被规则滤空但原始项仍有下一页时，从当前进度有界续载；否则正常重载。 */
+    fun refreshOrContinue() {
+        if (loading) return
+        if (shouldContinueFromCurrentList(items.size, blockFeed.rawItems.size, hasMore, filterContinuationPending)) {
+            loadMore()
+        } else {
+            reload()
+        }
+    }
+
     /** 分页失败后 hasMore 被置为 false；手动重试只重发失败页，不重置已加载内容。 */
     fun retryLoadMore() {
         if (loading) return
@@ -180,6 +213,7 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
 
     fun search(query: String) {
         activeQuery = query
+        blockFeed.clear()
         items = emptyList()
         start(reset = true)
     }
@@ -197,20 +231,37 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
             loading = false
             page = 0
             hasMore = true
+            filterContinuationPending = false
         }
         if (loading) return
         loading = true
         error = null
         val next = page + 1
         job = viewModelScope.launch {
-            runSuspendCatching { fetch(next) }
-                .onSuccess { result ->
+            runSuspendCatching {
+                var target = next
+                var continued = 0
+                var resetPending = reset
+                while (true) {
+                    val result = fetch(target)
+                    val incomingVisible = blockFeed.visibleCountIn(result.items)
+                    val mergedRaw = if (resetPending) {
+                        result.items
+                    } else {
+                        (blockFeed.rawItems + result.items).distinctBy { it.id }
+                    }
+                    items = blockFeed.updateRaw(mergedRaw)
                     page = result.lastPage
-                    val merged = (if (reset) result.items else items + result.items).distinctBy { it.id }
-                    items = merged
                     hasMore = result.hasMore
                     loadedOnce = true
+                    resetPending = false
+                    val canContinue = shouldContinueAfterFilteredPage(incomingVisible, result.hasMore, continued)
+                    filterContinuationPending = incomingVisible == 0 && result.hasMore && !canContinue
+                    if (!canContinue) break
+                    continued += 1
+                    target = result.lastPage + 1
                 }
+            }
                 .onFailure { throwable ->
                     AppLog.e(
                         TAG,

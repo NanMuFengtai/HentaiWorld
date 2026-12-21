@@ -167,7 +167,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
         onRefresh = {
             if (!retryBlocked) {
                 headerReset.request()
-                vm.reload()
+                vm.refreshOrContinue()
             }
         },
     )
@@ -202,7 +202,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
     // 不然用户会看到一个空网格又不知道要下拉
     var emptyRounds by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.items.size, vm.hasMore, vm.loading) {
-        if (!retryBlockedState.value && vm.items.isEmpty() && vm.hasMore && !vm.loading && emptyRounds < 30) {
+        if (!retryBlockedState.value && vm.rawItemCount == 0 && vm.items.isEmpty() && vm.hasMore && !vm.loading && emptyRounds < 30) {
             emptyRounds++
             vm.loadMore()
         }
@@ -211,7 +211,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
     LaunchedEffect(gridState, vm) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (!retryBlockedState.value && last >= vm.items.size - 5) vm.loadMore()
+                if (vm.items.isNotEmpty() && !retryBlockedState.value && last >= vm.items.size - 5) vm.loadMore()
             }
     }
 

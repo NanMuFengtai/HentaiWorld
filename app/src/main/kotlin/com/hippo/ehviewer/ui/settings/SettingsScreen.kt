@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Adb
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
@@ -24,6 +25,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState as collectStateFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -32,6 +34,7 @@ import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.Sites
+import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.nhentai.NhentaiSession
@@ -41,6 +44,7 @@ import com.hippo.ehviewer.ui.destinations.AboutScreenDestination
 import com.hippo.ehviewer.ui.destinations.AccountsScreenDestination
 import com.hippo.ehviewer.ui.destinations.AdvancedScreenDestination
 import com.hippo.ehviewer.ui.destinations.AppearanceScreenDestination
+import com.hippo.ehviewer.ui.destinations.AutoBlockScreenDestination
 import com.hippo.ehviewer.ui.destinations.DownloadScreenDestination
 import com.hippo.ehviewer.ui.destinations.LogScreenDestination
 import com.hippo.ehviewer.ui.destinations.PrivacyScreenDestination
@@ -62,6 +66,7 @@ fun AnimatedVisibilityScope.SettingsScreen(navigator: DestinationsNavigator) = S
     LaunchedEffect(Unit) { JmAuth.load() }
     val ehSignedIn by Settings.hasSignedIn.collectAsState()
     val picacgState = PicacgRepository.state
+    val autoBlockRules by AutoBlockStore.rules.collectStateFlow()
     val signedInCount = listOf(
         ehSignedIn,
         NhentaiSession.isSignedIn,
@@ -118,6 +123,17 @@ fun AnimatedVisibilityScope.SettingsScreen(navigator: DestinationsNavigator) = S
                 title = R.string.settings_item_search_browse,
                 childRoute = SearchBrowseSettingsScreenDestination,
                 navigator = navigator,
+            )
+            PreferenceHeader(
+                icon = Icons.Default.Block,
+                title = R.string.auto_block_title,
+                childRoute = AutoBlockScreenDestination,
+                navigator = navigator,
+                summary = if (autoBlockRules.isEmpty()) {
+                    stringResource(R.string.auto_block_summary_empty)
+                } else {
+                    stringResource(R.string.auto_block_summary_count, autoBlockRules.size)
+                },
             )
 
             SettingsGroupHeader(stringResource(R.string.settings_group_download_storage))

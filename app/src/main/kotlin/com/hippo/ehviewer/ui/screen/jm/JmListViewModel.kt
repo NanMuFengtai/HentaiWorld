@@ -5,9 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.jm.JmApi
+import com.hippo.ehviewer.ui.common.AutoBlockFeed
 import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
+import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
 import com.hippo.ehviewer.ui.common.toUiError
+import com.hippo.ehviewer.ui.screen.jmAutoBlockTags
+import com.hippo.ehviewer.ui.screen.jmAutoBlockTitle
 import kotlinx.coroutines.launch
 
 /** 禁漫列表页状态：分类、排序、搜索、分页都在这里，跟着导航记录存活。 */
@@ -34,6 +40,18 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
     private var page = 0
     private var endReached = false
     private var started = false
+    private var filterContinuationPending = false
+    private val blockFeed = AutoBlockFeed(::jmAutoBlockTitle, ::jmAutoBlockTags).apply {
+        updateRules(AutoBlockStore.rules.value)
+    }
+
+    init {
+        viewModelScope.launch {
+            AutoBlockStore.rules.collect { rules ->
+                items = blockFeed.updateRules(rules)
+            }
+        }
+    }
 
     fun ensureLoaded() {
         if (started) return
@@ -45,34 +63,61 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
         if (loading) return
         loading = true
         error = null
+        filterContinuationPending = false
         viewModelScope.launch {
-            com.hippo.ehviewer.ui.main.sectionRequest("jm-home", 1)
-            runCatching { JmApi.list(1, category, order, query) }
-                .onSuccess {
-                    items = it.content
-                    page = 1
-                    endReached = it.content.isEmpty() || it.content.size < 30 ||
-                        (it.total in 1..9999 && items.size >= it.total)
-                }
-                .onFailure { error = it.toUiError(it.message ?: it.javaClass.simpleName) }
-            loading = false
+            fetchPages(startPage = 1, reset = true)
         }
     }
-
     fun loadMore() {
         if (loading || endReached) return
         loading = true
         error = null
         viewModelScope.launch {
-            com.hippo.ehviewer.ui.main.sectionRequest("jm-home", page + 1)
-            runCatching { JmApi.list(page + 1, category, order, query) }
-                .onSuccess {
-                    page += 1
-                    val seen = items.map { it.id }.toHashSet()
-                    items = items + it.content.filter { item -> seen.add(item.id) }
-                    endReached = it.content.isEmpty()
+            fetchPages(startPage = page + 1, reset = false)
+        }
+    }
+
+    /** 下拉刷新：可见项被规则滤空但原始项仍有下一页时，从当前进度有界续载；否则正常重载。 */
+    fun refreshOrContinue() {
+        if (loading) return
+        if (shouldContinueFromCurrentList(items.size, blockFeed.rawItems.size, !endReached && error == null, filterContinuationPending)) {
+            loadMore()
+        } else {
+            reload()
+        }
+    }
+
+    private suspend fun fetchPages(startPage: Int, reset: Boolean) {
+        var next = startPage
+        var continued = 0
+        var resetPending = reset
+        try {
+            while (true) {
+                com.hippo.ehviewer.ui.main.sectionRequest("jm-home", next)
+                val result = JmApi.list(next, category, order, query)
+                val incomingVisible = blockFeed.visibleCountIn(result.content)
+                val mergedRaw = if (resetPending) {
+                    result.content
+                } else {
+                    val seen = blockFeed.rawItems.map { it.id }.toHashSet()
+                    blockFeed.rawItems + result.content.filter { item -> seen.add(item.id) }
                 }
-                .onFailure { error = it.toUiError(it.message ?: it.javaClass.simpleName) }
+                items = blockFeed.updateRaw(mergedRaw)
+                page = next
+                endReached = result.content.isEmpty() || result.content.size < 30 ||
+                    (result.total in 1..9999 && blockFeed.rawItems.size >= result.total)
+                resetPending = false
+                val canContinue = shouldContinueAfterFilteredPage(incomingVisible, !endReached, continued)
+                filterContinuationPending = incomingVisible == 0 && !endReached && !canContinue
+                if (!canContinue) break
+                continued += 1
+                next += 1
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            error = e.toUiError(e.message ?: e.javaClass.simpleName)
+        } finally {
             loading = false
         }
     }

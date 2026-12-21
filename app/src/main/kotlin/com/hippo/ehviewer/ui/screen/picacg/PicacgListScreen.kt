@@ -106,7 +106,7 @@ fun AnimatedVisibilityScope.PicacgListScreen(
         onRefresh = {
             if (!retryBlocked) {
                 headerReset.request()
-                vm.reload()
+                vm.refreshOrContinue()
             }
         },
     )
@@ -131,7 +131,7 @@ fun AnimatedVisibilityScope.PicacgListScreen(
     LaunchedEffect(gridState, vm) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (!retryBlockedState.value && last >= vm.items.size - 6) vm.loadMore()
+                if (vm.items.isNotEmpty() && !retryBlockedState.value && last >= vm.items.size - 6) vm.loadMore()
             }
     }
 
