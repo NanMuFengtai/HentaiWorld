@@ -1136,6 +1136,17 @@
     <string name="unified_favorites_site_not_removed">The site did not remove the favorite</string>
     <string name="unified_favorites_remove_dialog_title">Remove favorite?</string>
     <string name="unified_favorites_remove_confirm">Remove favorite</string>
+    <string name="unified_favorites_remove_local_only">Remove local only</string>
+    <string name="unified_favorites_remove_local_only_sync_explain">Removes it from this device only. Your site account favorite is kept, and future favorite sync will not bring it back.</string>
+    <string name="unified_favorites_remove_local_only_plain_explain">Removes it from this device only. This source has no site account favorites.</string>
+    <string name="unified_favorites_remove_remote_action">Also remove from %1$s account favorites</string>
+    <string name="unified_favorites_remove_remote_desc">Cancels the favorite in your site account; if that succeeds, the local favorite is removed too.</string>
+    <string name="unified_favorites_removed_local_only">Removed from this device: %1$s (site account favorite kept; sync will not bring it back)</string>
+    <string name="unified_favorites_remove_remote_canceled_local_failed">Site favorite canceled, but local cleanup did not finish: %1$s (list refreshed)</string>
+    <string name="unified_favorites_remove_not_signed_in">Remove failed: not signed in to the site account. Local favorite unchanged.</string>
+    <string name="unified_favorites_remove_request_failed">Remove failed: site request failed. Local favorite unchanged; try again later.</string>
+    <string name="unified_favorites_remove_hidden_mark_failed">Remove failed: could not save the local hidden mark. Local favorite unchanged.</string>
+    <string name="unified_favorites_remove_unsupported">This source does not support removing site account favorites. Local favorite unchanged.</string>
     <string name="unified_favorites_remove_keep">Keep</string>
     <string name="unified_favorites_untitled">(Untitled)</string>
     <string name="unified_favorites_missing_token">Missing access token; resync or open site favorites.</string>

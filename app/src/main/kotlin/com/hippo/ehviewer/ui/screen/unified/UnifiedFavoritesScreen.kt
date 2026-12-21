@@ -7,19 +7,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,17 +32,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.GalleryEntity
+import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Sites
 import com.hippo.ehviewer.client.keyToUrl
 import com.hippo.ehviewer.error.ErrorContext
 import com.hippo.ehviewer.error.ErrorMapper
+import com.hippo.ehviewer.favorites.FavoriteRemoval
 import com.hippo.ehviewer.favorites.FavoriteSync
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.ui.DrawerHandle
@@ -73,6 +82,7 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
     var syncing by remember { mutableStateOf(false) }
     var syncMessage by remember { mutableStateOf<String?>(null) }
     var pendingRemove by remember { mutableStateOf<GalleryEntity?>(null) }
+    var removing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = LocalSnackBarHostState.current
 
@@ -148,52 +158,53 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
         }
     }
 
-    fun removeFavorite(entity: GalleryEntity) {
+    fun submitRemove(target: GalleryEntity, mode: UnifiedFavoriteRemoveMode) {
+        if (removing) return
+        removing = true
         scope.launch {
-            val source = Sites.keyOf(Sites.indexOf(entity.site))
-            val site = Sites.indexOf(entity.site)
-            // hitomi / 绅士漫画没有站内收藏：这里以前直接抛「这个源不支持取消收藏」，
-            // 收藏了删不掉。这类源只删本地那份就够了。
-            val favorites = com.hippo.ehviewer.favorites.SourceFavoritesRegistry.of(source)
-            if (favorites == null) {
-                val removed = com.hippo.ehviewer.favorites.LocalFavoriteToggle
-                    .removeLocal(entity.site, entity.gid)
-                syncMessage = if (removed) {
-                    context.getString(
-                        com.ehviewer.core.i18n.R.string.unified_favorites_removed,
-                        entity.title ?: "",
+            val displayTitle = target.title?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.unified_favorites_untitled)
+            try {
+                val result = when (mode) {
+                    UnifiedFavoriteRemoveMode.LocalOnly -> FavoriteRemoval.removeLocalOnly(target.site, target.gid)
+                    UnifiedFavoriteRemoveMode.LocalAndRemote -> FavoriteRemoval.removeWithRemote(
+                        site = target.site,
+                        gid = target.gid,
+                        extra = unifiedFavoriteRemoteExtra(target.gidText, target.token),
                     )
+                }
+                val decision = unifiedFavoriteRemoveDecision(displayTitle, result)
+                if (decision.refresh) {
+                    refreshEntries()
+                }
+                syncMessage = if (decision.messageArgs.isEmpty()) {
+                    context.getString(decision.messageRes)
                 } else {
-                    context.getString(
-                        com.ehviewer.core.i18n.R.string.unified_favorites_remove_local_failed,
+                    context.getString(decision.messageRes, *decision.messageArgs.toTypedArray())
+                }
+                if (result is FavoriteRemoval.Result.Failed) {
+                    com.hippo.ehviewer.util.AppLog.w(
+                        "UnifiedFavorites",
+                        "remove failed site=${target.site} gid=${target.gid} kind=${result.kind} remoteCanceled=${result.remoteCanceled}",
+                        result.cause,
                     )
                 }
-                if (removed) refreshEntries()
-                return@launch
-            }
-            val result = runCatching {
-                val extra = entity.gidText ?: entity.token.takeIf { it.isNotBlank() }
-                if (!favorites.remove(entity.gid, extra)) {
-                    throw IllegalStateException(
-                        context.getString(
-                            com.ehviewer.core.i18n.R.string.unified_favorites_site_not_removed,
-                        ),
-                    )
-                }
-                EhDB.unmirrorLocalFavorite(entity.site, entity.gid)
-            }
-            result.onSuccess {
-                syncMessage = context.getString(
-                    com.ehviewer.core.i18n.R.string.unified_favorites_removed,
-                    entity.title ?: "",
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.hippo.ehviewer.util.AppLog.w(
+                    "UnifiedFavorites",
+                    "remove crashed site=${target.site} gid=${target.gid}",
+                    e,
                 )
                 refreshEntries()
-            }.onFailure {
                 syncMessage = context.getString(
-                    com.ehviewer.core.i18n.R.string.unified_favorites_remove_failed,
-                    it.message,
+                    R.string.unified_favorites_remove_failed,
+                    e.message ?: e.javaClass.simpleName,
                 )
-                com.hippo.ehviewer.util.AppLog.w("UnifiedFavorites", "remove failed site=$site", it)
+            } finally {
+                removing = false
+                pendingRemove = null
             }
         }
     }
@@ -220,37 +231,12 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
     }
 
     pendingRemove?.let { target ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { pendingRemove = null },
-            title = {
-                Text(
-                    stringResource(
-                        com.ehviewer.core.i18n.R.string.unified_favorites_remove_dialog_title,
-                    ),
-                )
-            },
-            text = { Text(target.title ?: "") },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    pendingRemove = null
-                    removeFavorite(target)
-                }) {
-                    Text(
-                        stringResource(
-                            com.ehviewer.core.i18n.R.string.unified_favorites_remove_confirm,
-                        ),
-                    )
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingRemove = null }) {
-                    Text(
-                        stringResource(
-                            com.ehviewer.core.i18n.R.string.unified_favorites_remove_keep,
-                        ),
-                    )
-                }
-            },
+        UnifiedFavoriteRemoveDialog(
+            target = target,
+            removing = removing,
+            onDismiss = { if (!removing) pendingRemove = null },
+            onLocalOnly = { submitRemove(target, UnifiedFavoriteRemoveMode.LocalOnly) },
+            onRemote = { submitRemove(target, UnifiedFavoriteRemoveMode.LocalAndRemote) },
         )
     }
 
@@ -375,4 +361,76 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
             }
         }
     }
+}
+
+/**
+ * 统一收藏取消确认弹窗。
+ *
+ * 安全默认是主按钮「仅移除本地」（进弹窗后默认焦点在它）；只有 nhentai / 禁漫 / 哔咔
+ * 才在正文中间给出 error 色的次选项「同时取消…站内账号收藏」。保留按钮只关闭、不执行。
+ */
+@Composable
+private fun UnifiedFavoriteRemoveDialog(
+    target: GalleryEntity,
+    removing: Boolean,
+    onDismiss: () -> Unit,
+    onLocalOnly: () -> Unit,
+    onRemote: () -> Unit,
+) {
+    val plan = remember(target.site) { unifiedFavoriteRemoveDialogPlan(target.site) }
+    val title = target.title?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.unified_favorites_untitled)
+    val safeFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(target.site, target.gid) {
+        withFrameNanos { }
+        runCatching { safeFocusRequester.requestFocus() }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!removing) onDismiss() },
+        title = { Text(text = stringResource(R.string.unified_favorites_remove_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = stringResource(plan.localOnlyExplanationRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                plan.remoteOption?.let { remote ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(
+                        onClick = onRemote,
+                        enabled = !removing,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(text = stringResource(remote.actionRes, stringResource(remote.sourceNameRes)))
+                    }
+                    Text(
+                        text = stringResource(remote.descriptionRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onLocalOnly,
+                enabled = !removing,
+                modifier = Modifier.focusRequester(safeFocusRequester).heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(plan.localOnlyActionRes))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !removing,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.unified_favorites_remove_keep))
+            }
+        },
+    )
 }
