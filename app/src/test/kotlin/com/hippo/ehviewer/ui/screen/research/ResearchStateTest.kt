@@ -113,6 +113,64 @@ class ResearchStateTest {
     }
 
     @Test
+    fun `自动屏蔽续取到上限的待继续源进主区不算未找到且不自动追页`() {
+        assertEquals(
+            SourcePhase.Results,
+            sourcePhase(
+                hasItems = false,
+                loading = false,
+                loaded = true,
+                firstError = null,
+                canSearch = true,
+                pendingContinuation = true,
+            ),
+        )
+        assertEquals(
+            SourcePhase.Results,
+            sourcePhase(
+                hasItems = false,
+                loading = true,
+                loaded = true,
+                firstError = null,
+                canSearch = true,
+                pendingContinuation = true,
+            ),
+        )
+        // 待继续不能算未找到被折叠，也不能让全部源空态把它的「继续加载」入口盖掉。
+        assertTrue(isMainSection(SourcePhase.Results))
+        assertFalse(
+            showAllSourcesEmptyState(
+                phases = listOf(SourcePhase.Results, SourcePhase.Unsupported),
+                totalResults = 0,
+                anyLoading = false,
+            ),
+        )
+        assertEquals(FoldedCounts(unsupported = 1), foldedCounts(listOf(SourcePhase.Results, SourcePhase.Unsupported)))
+
+        assertTrue(
+            shouldAutoLoadMore(
+                loaded = true,
+                loading = false,
+                hasMore = true,
+                pageError = null,
+                canSearch = true,
+            ),
+        )
+        assertFalse(
+            shouldAutoLoadMore(
+                loaded = true,
+                loading = false,
+                hasMore = true,
+                pageError = null,
+                canSearch = true,
+                pendingContinuation = true,
+            ),
+        )
+        // 默认参数保持旧调用行为。
+        assertTrue(shouldAutoLoadMore(loaded = true, loading = false, hasMore = true, pageError = null, canSearch = true))
+    }
+
+    @Test
     fun `切源只加载从没请求过的源，已有状态不重置`() {
         assertTrue(shouldLoadOnSwitch(mappingExists = false, loading = false))
         assertFalse(shouldLoadOnSwitch(mappingExists = true, loading = false))

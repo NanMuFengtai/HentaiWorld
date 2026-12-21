@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -58,6 +61,7 @@ import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.big.SadAndroid
 import com.ehviewer.core.util.launch
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.block.AutoBlockContinuationPendingException
 import com.hippo.ehviewer.client.exception.NoHitsFoundException
 import com.hippo.ehviewer.coil.PrefetchAround
 import com.hippo.ehviewer.collectAsState
@@ -77,10 +81,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 从分页 refresh/append 错误里选出等待最久的限流错误；普通错误返回 null。 */
-internal fun slowestRateLimitError(errors: List<Throwable?>): Pair<Throwable, ErrorClassification>? = errors.filterNotNull().mapNotNull { error ->
-    val classification = ErrorMapper.classify(error)
-    if (classification.kind == ErrorKind.RATE_LIMITED) error to classification else null
-}.maxByOrNull { rateLimitWaitSeconds(it.second.retryAfterSeconds) }
+internal fun slowestRateLimitError(errors: List<Throwable?>): Pair<Throwable, ErrorClassification>? = errors
+    .filterNotNull()
+    .filterNot { it is AutoBlockContinuationPendingException }
+    .mapNotNull { error ->
+        val classification = ErrorMapper.classify(error)
+        if (classification.kind == ErrorKind.RATE_LIMITED) error to classification else null
+    }.maxByOrNull { rateLimitWaitSeconds(it.second.retryAfterSeconds) }
 
 /**
  * E 站 Paging 列表的限流门禁：refresh 或 append 任一处是限流错误且倒计时未结束时为 true。
@@ -184,12 +191,12 @@ fun GalleryList(
                 }
                 if (showLoadStateIndicator) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        LoadStateIndicator(
-                            state = data.loadState.append,
-                            retry = { if (!rateLimitBlocked) data.retry() },
-                            onLogin = errorLogin,
-                            onSwitchSource = errorSwitchSource,
-                            onViewDownloads = errorViewDownloads,
+                        GalleryAppendFooter(
+                            data = data,
+                            rateLimitBlocked = rateLimitBlocked,
+                            errorLogin = errorLogin,
+                            errorSwitchSource = errorSwitchSource,
+                            errorViewDownloads = errorViewDownloads,
                         )
                     }
                 }
@@ -218,12 +225,12 @@ fun GalleryList(
                 }
                 if (showLoadStateIndicator) {
                     item(span = StaggeredGridItemSpan.FullLine) {
-                        LoadStateIndicator(
-                            state = data.loadState.append,
-                            retry = { if (!rateLimitBlocked) data.retry() },
-                            onLogin = errorLogin,
-                            onSwitchSource = errorSwitchSource,
-                            onViewDownloads = errorViewDownloads,
+                        GalleryAppendFooter(
+                            data = data,
+                            rateLimitBlocked = rateLimitBlocked,
+                            errorLogin = errorLogin,
+                            errorSwitchSource = errorSwitchSource,
+                            errorViewDownloads = errorViewDownloads,
                         )
                     }
                 }
@@ -271,7 +278,7 @@ fun GalleryList(
                     }
                 }
             }
-            is LoadState.NotLoading -> if (data.itemCount == 0) {
+            is LoadState.NotLoading -> if (data.itemCount == 0 && data.loadState.append is LoadState.NotLoading) {
                 // Only for local favorites as empty gallery lists from network are treated as error
                 ErrorTip(modifier = Modifier.widthIn(max = 228.dp), text = stringResource(id = R.string.gallery_list_empty_hit))
             }
@@ -284,6 +291,46 @@ fun GalleryList(
                 .offset { IntOffset(0, searchBarOffsetY()) },
         )
     }
+}
+
+@Composable
+private fun GalleryAppendFooter(
+    data: LazyPagingItems<BaseGalleryInfo>,
+    rateLimitBlocked: Boolean,
+    errorLogin: (() -> Unit)?,
+    errorSwitchSource: (() -> Unit)?,
+    errorViewDownloads: (() -> Unit)?,
+) {
+    val append = data.loadState.append
+    if (append is LoadState.Error && append.error is AutoBlockContinuationPendingException) {
+        ContinueLoadRow(
+            text = stringResource(R.string.more),
+            onClick = { if (!rateLimitBlocked) data.retry() },
+        )
+    } else {
+        LoadStateIndicator(
+            state = append,
+            retry = { if (!rateLimitBlocked) data.retry() },
+            onLogin = errorLogin,
+            onSwitchSource = errorSwitchSource,
+            onViewDownloads = errorViewDownloads,
+        )
+    }
+}
+
+@Composable
+private fun ContinueLoadRow(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
 }
 
 @Composable

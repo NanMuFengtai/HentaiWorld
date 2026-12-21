@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ehviewer.core.source.search.QueryMapping
 import com.ehviewer.core.util.withIOContext
+import com.hippo.ehviewer.block.AutoBlockStore
+import com.hippo.ehviewer.block.filterAutoBlocked
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmSearchCode
 import com.hippo.ehviewer.jm.toAlbumItem
@@ -71,6 +73,13 @@ class JmSearchState {
         internal set
     var hasMore by mutableStateOf(false)
         internal set
+
+    /** 已取得的原始条目数（自动屏蔽过滤前）；过滤后仍按原始总量判断是否还有下一页。 */
+    internal var rawLoaded = 0
+
+    /** 自动屏蔽把本批页面都滤空、已达单次续取上限但仍有下一页；等用户显式继续。 */
+    var pendingContinuation by mutableStateOf(false)
+        internal set
     var timedOut by mutableStateOf(false)
         internal set
 
@@ -117,6 +126,10 @@ class SourceListState(val source: ResearchSource) {
     var page by mutableIntStateOf(0)
         private set
 
+    /** 自动屏蔽把本批页面都滤空、已达单次续取上限但仍有下一页；等用户显式继续。 */
+    var pendingContinuation by mutableStateOf(false)
+        internal set
+
     /** 单源视图的滚动位置（每个源独立保留）。 */
     var scrollIndex by mutableIntStateOf(0)
     var scrollOffset by mutableIntStateOf(0)
@@ -129,6 +142,7 @@ class SourceListState(val source: ResearchSource) {
         items = emptyList()
         page = 0
         hasMore = false
+        pendingContinuation = false
         firstError = null
         pageError = null
         loaded = false
@@ -136,12 +150,21 @@ class SourceListState(val source: ResearchSource) {
         timedOut = false
     }
 
-    internal fun apply(reset: Boolean, next: List<ResearchItem>, more: Boolean, url: String? = null) {
+    internal fun apply(
+        reset: Boolean,
+        next: List<ResearchItem>,
+        more: Boolean,
+        url: String? = null,
+        page: Int = if (reset) 0 else this.page + 1,
+        pendingContinuation: Boolean = false,
+    ) {
         // 分页边界/重复触发都会撞同一本：按 site:id 去重，保序，页面 key 也认这个口径
         items = if (reset) dedupeSearchItems(next) else mergeSearchPage(items, next)
-        page = if (reset) 0 else page + 1
+        // page 必须对应最后实际取到的页（续取可能一次跨多页，不能固定 +1）。
+        this.page = page
         hasMore = more
         nextUrl = url
+        this.pendingContinuation = pendingContinuation
         loaded = true
         firstError = null
         pageError = null
@@ -289,7 +312,23 @@ class SourceResearchViewModel(
 
     /** 禁漫翻页：滚动到底时调，和五个源互不阻塞；分页失败后不自动重发。 */
     fun loadMoreJm() {
-        if (!shouldAutoLoadMore(jm.loaded, jm.loading, jm.hasMore, jm.pageError?.message, canSearch = true)) return
+        if (!shouldAutoLoadMore(
+                jm.loaded,
+                jm.loading,
+                jm.hasMore,
+                jm.pageError?.message,
+                canSearch = true,
+                pendingContinuation = jm.pendingContinuation,
+            )
+        ) {
+            return
+        }
+        loadJmPage(page = jm.page + 1, reset = false)
+    }
+
+    /** 禁漫自动屏蔽续取到上限后，点「继续加载」从保留的页码取下一批（仍最多 4 页）。 */
+    fun continuePendingJm() {
+        if (!jm.pendingContinuation || jm.loading) return
         loadJmPage(page = jm.page + 1, reset = false)
     }
 
@@ -306,6 +345,8 @@ class SourceResearchViewModel(
             jm.items = emptyList()
             jm.page = 0
             jm.hasMore = false
+            jm.rawLoaded = 0
+            jm.pendingContinuation = false
             jm.loaded = false
             jm.firstError = null
             jm.pageError = null
@@ -316,6 +357,8 @@ class SourceResearchViewModel(
         jm.attempted = true
         jm.loading = true
         if (!reset) jm.pageError = null
+        val queryText = query
+        val order = filter?.sort?.takeIf { it.isNotBlank() } ?: JmApi.ORDER_LATEST
         jmJob = viewModelScope.launch {
             try {
                 if (reset) {
@@ -324,6 +367,7 @@ class SourceResearchViewModel(
                         jm.items = listOf(item)
                         jm.page = 1
                         jm.hasMore = false
+                        jm.pendingContinuation = false
                         jm.loaded = true
                         jm.timedOut = false
                         jm.firstError = null
@@ -333,27 +377,38 @@ class SourceResearchViewModel(
                     }
                     if (token != jm.requestId) return@launch
                 }
-                val result = withIOContext {
-                    JmApi.list(
-                        page = page,
-                        order = filter?.sort?.takeIf { it.isNotBlank() } ?: JmApi.ORDER_LATEST,
-                        query = query,
+                val priorRawLoaded = if (reset) 0 else jm.rawLoaded
+                val outcome = withIOContext {
+                    fetchJmWithContinuation(
+                        startPage = page,
+                        alreadyRawLoaded = priorRawLoaded,
+                        rules = AutoBlockStore.snapshot(),
+                        fetch = { currentPage ->
+                            JmApi.list(
+                                page = currentPage,
+                                order = order,
+                                query = queryText,
+                            )
+                        },
                     )
                 }
                 if (token != jm.requestId) return@launch
+                val visibleContent = outcome.items
+                jm.rawLoaded = outcome.rawLoaded
                 jm.items = if (reset) {
-                    result.content.distinctBy { it.albumId }
+                    visibleContent.distinctBy { it.albumId }
                 } else {
                     val seen = jm.items.mapTo(HashSet()) { it.albumId }
-                    jm.items + result.content.filter { seen.add(it.albumId) }
+                    jm.items + visibleContent.filter { seen.add(it.albumId) }
                 }
-                jm.page = page
-                jm.hasMore = result.content.isNotEmpty() && jm.items.size < result.total
+                jm.page = outcome.page
+                jm.hasMore = outcome.hasMore
+                jm.pendingContinuation = outcome.pendingContinuation
                 jm.loaded = true
                 jm.firstError = null
                 jm.pageError = null
                 jm.timedOut = false
-                AppLog.i(TAG, "jm page $page loaded ${result.content.size} total=${result.total}")
+                AppLog.i(TAG, "jm page ${outcome.page} loaded raw=${outcome.rawLoaded} visible=${visibleContent.size} more=${outcome.hasMore}")
             } catch (e: TimeoutCancellationException) {
                 if (token != jm.requestId) return@launch
                 val error = UiError("禁漫超时（8s），其它源照常")
@@ -401,7 +456,13 @@ class SourceResearchViewModel(
             return null
         }
         val item = album.toAlbumItem()
-        return item.takeIf { it.albumId == albumId && !JmApi.run { it.isPlaceholder() } }
+        val visible = filterAutoBlocked(
+            listOf(item),
+            AutoBlockStore.snapshot(),
+            title = { it.name },
+            tags = { emptyList() },
+        )
+        return visible.firstOrNull()?.takeIf { it.albumId == albumId && !JmApi.run { it.isPlaceholder() } }
     }
 
     fun showSingle(source: ResearchSource = current) {
@@ -487,10 +548,18 @@ class SourceResearchViewModel(
                 hasMore = state.hasMore,
                 pageError = state.pageError?.message,
                 canSearch = state.mapping?.canSearch == true,
+                pendingContinuation = state.pendingContinuation,
             )
         ) {
             return
         }
+        load(source, reset = false)
+    }
+
+    /** 自动屏蔽续取到上限后，点「继续加载」从保留的游标取下一批（仍最多 4 页）。 */
+    fun continuePending(source: ResearchSource) {
+        val state = stateOf(source)
+        if (!state.pendingContinuation || state.loading) return
         load(source, reset = false)
     }
 
@@ -561,12 +630,21 @@ class SourceResearchViewModel(
     /** 取一页交给 [SourceSearchApi]：换源页和「搜全部」页共用同一份单源取数代码。 */
     private suspend fun fetch(source: ResearchSource, state: SourceListState, reset: Boolean, token: Int) {
         val mapping = state.mapping ?: return
-        val nextPage = if (reset) 0 else state.page + 1
-        val nextUrl = if (reset) null else state.nextPageUrl()
-        val result = SourceSearchApi.default.fetchPage(source, mapping, nextPage, nextUrl, filter)
+        val startPage = if (reset) 0 else state.page + 1
+        val startNextUrl = if (reset) null else state.nextPageUrl()
+        val outcome = fetchResearchWithContinuation(startPage, startNextUrl) { page, nextUrl ->
+            SourceSearchApi.default.fetchPage(source, mapping, page, nextUrl, filter)
+        }
         // 过滤/重搜/取消后旧请求回来也不许覆盖新状态
         if (token != state.requestId) return
-        state.apply(reset = reset, next = result.items, more = result.hasMore, url = result.nextUrl)
-        AppLog.i(TAG, "$source page $nextPage loaded ${result.items.size} more=${result.hasMore}")
+        state.apply(
+            reset = reset,
+            next = outcome.items,
+            more = outcome.hasMore,
+            url = outcome.nextUrl,
+            page = outcome.page,
+            pendingContinuation = outcome.pendingContinuation,
+        )
+        AppLog.i(TAG, "$source page ${outcome.page} loaded ${outcome.items.size} more=${outcome.hasMore} pending=${outcome.pendingContinuation}")
     }
 }

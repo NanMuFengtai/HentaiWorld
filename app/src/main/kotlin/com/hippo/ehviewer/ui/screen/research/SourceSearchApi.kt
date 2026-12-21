@@ -5,6 +5,9 @@ import com.ehviewer.core.source.QueryMode
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.search.QueryMapping
+import com.hippo.ehviewer.block.AutoBlockMatcher
+import com.hippo.ehviewer.block.AutoBlockStore
+import com.hippo.ehviewer.block.filterAutoBlocked
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_NORMAL
@@ -301,6 +304,7 @@ private object EhSearchHandler : SourceSearchHandler {
         }
         // 只留来源和长度+短哈希，不把 f_search 搜索词/查询参数写进日志
         AppLog.i("SourceSearch", "EH ${LogPolicy.originOf(baseUrl)} url=${LogPolicy.digest(url)}")
+        // E 站列表在 getGalleryList 里已按同一份自动屏蔽规则过滤，这里不再重复过滤。
         val result = EhEngine.getGalleryList(url)
         val items = result.galleryInfoList.map { info ->
             ResearchItem(
@@ -339,7 +343,14 @@ private object NhentaiSearchHandler : SourceSearchHandler {
             "NHENTAI query=${LogPolicy.digest(query)} sort=${filter?.sort ?: NhentaiApi.SORT_DATE}",
         )
         val paged = NhentaiApi.search(query, apiPage, sort = filter?.sort ?: NhentaiApi.SORT_DATE)
-        val items = paged.result.map { item ->
+        // nhentai 列表只有标题，没有标签数据：标签规则在这里不命中。
+        val visible = filterAutoBlocked(
+            paged.result,
+            AutoBlockStore.snapshot(),
+            title = { it.title },
+            tags = { emptyList() },
+        )
+        val items = visible.map { item ->
             ResearchItem(
                 source = ResearchSource.NHENTAI,
                 id = item.id.toString(),
@@ -374,7 +385,13 @@ private object HitomiSearchHandler : SourceSearchHandler {
                 pageSize = SEARCH_PAGE_SIZE,
             ),
         )
-        val items = result.galleries.map { gallery: SourceGallery ->
+        val visible = filterAutoBlocked(
+            result.galleries,
+            AutoBlockStore.snapshot(),
+            title = { it.title },
+            tags = { AutoBlockMatcher.tagStrings(it.tags) },
+        )
+        val items = visible.map { gallery: SourceGallery ->
             ResearchItem(
                 source = ResearchSource.HITOMI,
                 id = gallery.id,
@@ -406,7 +423,14 @@ private object HtmangaSearchHandler : SourceSearchHandler {
         )
         // 合集列表只给「N 话」，这里限时补一次总页数；没补到就留 pages=0 + chapterCount，UI 显示话数
         val galleries = HtmangaRepository.enrichCollectionPages(result.galleries)
-        val items = galleries.map { gallery ->
+        // 绅士漫画列表没有标签，不为了标签规则额外请求详情；标题规则照常生效。
+        val visible = filterAutoBlocked(
+            galleries,
+            AutoBlockStore.snapshot(),
+            title = { it.title },
+            tags = { emptyList() },
+        )
+        val items = visible.map { gallery ->
             ResearchItem(
                 source = ResearchSource.HTMANGA,
                 id = gallery.id,
@@ -438,7 +462,13 @@ private object PicacgSearchHandler : SourceSearchHandler {
         val result = PicacgRepository.sourceForSort(filter?.sort).list(
             SourceQuery(mode = QueryMode.SEARCH, text = mapping.text, page = page, pageSize = SEARCH_PAGE_SIZE),
         )
-        val items = result.galleries.map { gallery ->
+        val visible = filterAutoBlocked(
+            result.galleries,
+            AutoBlockStore.snapshot(),
+            title = { it.title },
+            tags = { AutoBlockMatcher.tagStrings(it.tags) },
+        )
+        val items = visible.map { gallery ->
             ResearchItem(
                 source = ResearchSource.PICACG,
                 id = gallery.id,
