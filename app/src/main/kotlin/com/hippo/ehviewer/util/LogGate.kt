@@ -4,28 +4,23 @@ import logcat.LogPriority
 import logcat.LogcatLogger
 
 /**
- * 运行时缓存日志总开关与崩溃日志二级开关，供 Logcat 输出路径无阻塞读取。
+ * 运行时缓存普通日志开关（log_enabled），供 Logcat 输出路径无阻塞读取。
  *
- * 初始都为 false：应用启动时 LogcatLogger 尚未安装，等 EhApplication 收齐两个设置的真实值后
- * 再更新并决定 install/uninstall；LogScreen 切换时也会立即同步总开关，避免关闭后继续输出。
+ * 初始 false：应用启动时 LogcatLogger 尚未安装，等 EhApplication 收到设置的真实值后再更新并
+ * 决定 install/uninstall；LogScreen 切换时也会立即同步，避免关闭后继续输出。
+ *
+ * 崩溃诊断开关（save_crash_log）不在这里缓存：崩溃时由 AppLog.crash / CrashHandler 现场读取，
+ * 读取失败按不允许处理，和普通日志开关互不连坐。
  */
 internal object DeviceLogGate {
     @Volatile
     private var logEnabled = false
 
-    @Volatile
-    private var saveCrashLog = false
-
-    fun update(logEnabled: Boolean, saveCrashLog: Boolean) {
+    fun update(logEnabled: Boolean) {
         this.logEnabled = logEnabled
-        this.saveCrashLog = saveCrashLog
     }
 
-    fun setLogEnabled(enabled: Boolean) {
-        logEnabled = enabled
-    }
-
-    fun logcatAllowed(): Boolean = LogPolicy.logcatAllowed(logEnabled, saveCrashLog)
+    fun logcatAllowed(): Boolean = LogPolicy.logcatAllowed(logEnabled)
 }
 
 /** 在 logcat 库分发前再检查一次总闸，确保关闭瞬间也不向 Logcat 输出。 */

@@ -12,11 +12,14 @@ import java.security.MessageDigest
 internal object LogPolicy {
     fun active(ready: Boolean, enabled: Boolean): Boolean = ready && enabled
 
-    /** 全局 Logcat 输出：日志总开关为一级，save_crash_log 为原有二级开关。 */
-    fun logcatAllowed(logEnabled: Boolean, saveCrashLog: Boolean): Boolean = logEnabled && saveCrashLog
+    /** Logcat 输出只受普通日志开关（log_enabled）控制。 */
+    fun logcatAllowed(logEnabled: Boolean): Boolean = logEnabled
 
-    /** 未捕获异常写外部 crash 文件：同样必须先通过日志总开关。 */
-    fun externalCrashAllowed(logEnabled: Boolean, saveCrashLog: Boolean): Boolean = logEnabled && saveCrashLog
+    /** 崩溃诊断（应用内 crash 文件、外部 crash 文件及 OOM hprof）只受 save_crash_log 控制。 */
+    fun crashLogAllowed(saveCrashLog: Boolean): Boolean = saveCrashLog
+
+    /** 外部 crash 文件与内部 crash 文件同口径：只看 save_crash_log，不与 log_enabled 连坐。 */
+    fun externalCrashAllowed(saveCrashLog: Boolean): Boolean = crashLogAllowed(saveCrashLog)
 
     fun digest(value: String): String {
         val bytes = value.toByteArray(Charsets.UTF_8)

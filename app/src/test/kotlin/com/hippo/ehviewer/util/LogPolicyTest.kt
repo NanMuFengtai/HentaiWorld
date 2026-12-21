@@ -59,14 +59,29 @@ class LogPolicyTest {
     }
 
     @Test
-    fun `Logcat 与外部崩溃文件都受日志总开关和崩溃二级开关约束`() {
-        assertTrue(LogPolicy.logcatAllowed(logEnabled = true, saveCrashLog = true))
-        assertFalse(LogPolicy.logcatAllowed(logEnabled = true, saveCrashLog = false))
-        assertFalse(LogPolicy.logcatAllowed(logEnabled = false, saveCrashLog = true))
-        assertFalse(LogPolicy.logcatAllowed(logEnabled = false, saveCrashLog = false))
-        assertTrue(LogPolicy.externalCrashAllowed(logEnabled = true, saveCrashLog = true))
-        assertFalse(LogPolicy.externalCrashAllowed(logEnabled = true, saveCrashLog = false))
-        assertFalse(LogPolicy.externalCrashAllowed(logEnabled = false, saveCrashLog = true))
-        assertFalse(LogPolicy.externalCrashAllowed(logEnabled = false, saveCrashLog = false))
+    fun `日志与崩溃开关解耦且四组合互不连坐`() {
+        val combinations = listOf(
+            false to false,
+            false to true,
+            true to false,
+            true to true,
+        )
+        combinations.forEach { (logEnabled, saveCrashLog) ->
+            assertEquals(
+                "Logcat 只随 log_enabled（log=$logEnabled, crash=$saveCrashLog）",
+                logEnabled,
+                LogPolicy.logcatAllowed(logEnabled = logEnabled),
+            )
+            assertEquals(
+                "应用内崩溃诊断只随 save_crash_log（log=$logEnabled, crash=$saveCrashLog）",
+                saveCrashLog,
+                LogPolicy.crashLogAllowed(saveCrashLog = saveCrashLog),
+            )
+            assertEquals(
+                "外部崩溃文件只随 save_crash_log（log=$logEnabled, crash=$saveCrashLog）",
+                saveCrashLog,
+                LogPolicy.externalCrashAllowed(saveCrashLog = saveCrashLog),
+            )
+        }
     }
 }

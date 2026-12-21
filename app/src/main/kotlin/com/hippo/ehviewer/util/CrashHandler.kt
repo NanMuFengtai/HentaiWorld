@@ -19,10 +19,11 @@ object CrashHandler {
     fun install() {
         val handler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            // 先写文件日志：用户的日志目录 + 应用内 crash 目录都会各留一份
+            // 先写崩溃诊断：内部 files/crash 只看 save_crash_log；SAF 用户目录仅在普通日志
+            // 开关也开启时由 AppLog.crash 额外镜像，不再无条件各写一份
             runCatching { AppLog.crash(e, t) }
             val externalCrashAllowed = runCatching {
-                LogPolicy.externalCrashAllowed(Settings.logEnabled.value, Settings.saveCrashLog.value)
+                LogPolicy.externalCrashAllowed(Settings.saveCrashLog.value)
             }.getOrDefault(false)
             if (externalCrashAllowed) {
                 runCatching { saveCrashLog(e) }

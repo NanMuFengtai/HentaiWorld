@@ -20,6 +20,11 @@ import java.util.concurrent.TimeUnit
 import okio.Path
 import splitties.init.appCtx
 
+private const val LOG_DIR_NAME = "logs"
+private const val CRASH_DIR_NAME = "crash"
+private const val DAY_MS = 24L * 60 * 60 * 1000
+private const val LOG_RETENTION_MS = 7L * DAY_MS
+
 /**
  * 文件日志。
  *
@@ -28,10 +33,12 @@ import splitties.init.appCtx
  * 2. 用户在设置里自选的文件夹（SAF 目录树），选了就把同一份内容同步过去，
  *    方便直接用文件管理器把日志发出来。
  *
- * 日志开关关闭后：不写 Logcat / 内存环 / pending / 内部文件 / 外部镜像 / crash 日志；
- * 关闭时丢弃尚未镜像的缓冲并停掉镜像定时刷新，重新打开也不会补写关闭期间的内容。
+ * 普通日志（log_enabled）：Logcat / 内存环 / pending / 内部文件 / 外部镜像（SAF 目录）。
+ * 关闭后不写这些，并丢弃尚未镜像的缓冲、停掉镜像定时刷新，重新打开也不会补写关闭期间的内容。
  *
- * 未捕获异常额外写一份 `crash-<时间>.log`（含设备信息和最近日志），内外部各一份。
+ * 崩溃诊断（save_crash_log，独立于 log_enabled）：未捕获异常时写应用内 `crash-<时间>.log`
+ * （含设备信息和异常栈；RecentLog 仅在 log_enabled 开启时附上），外部 crash 文件与 OOM hprof
+ * 由 CrashHandler 写。SAF 镜像目录按普通日志输出处理：只在 log_enabled 开启时才写镜像。
  */
 object AppLog {
     private const val TAG = "AppLog"
@@ -66,21 +73,27 @@ object AppLog {
 
     /** 应用内日志目录，永远可用。 */
     val internalDir: File
-        get() = File(appCtx.filesDir, "logs").apply { if (!exists()) mkdirs() }
+        get() = File(appCtx.filesDir, LOG_DIR_NAME).apply { if (!exists()) mkdirs() }
 
     /** 应用内崩溃目录，永远可用。 */
     val backupDir: File
-        get() = File(appCtx.filesDir, "crash").apply { if (!exists()) mkdirs() }
+        get() = File(appCtx.filesDir, CRASH_DIR_NAME).apply { if (!exists()) mkdirs() }
 
     fun install() {
         ready = true
         runCatching {
             writer.execute {
-                if (!isEnabled()) return@execute
                 runCatching {
-                    internalDir
-                    backupDir
-                    pruneOldLogs()
+                    // 过期清理与普通日志开关解耦：只处理已经存在的目录，不调用会 mkdirs 的 getter。
+                    // 否则 log_enabled=false、save_crash_log=true 时 files/crash 会无限增长。
+                    pruneOldLogs(
+                        logsDir = File(appCtx.filesDir, LOG_DIR_NAME),
+                        crashDir = File(appCtx.filesDir, CRASH_DIR_NAME),
+                    )
+                    if (isEnabled()) {
+                        internalDir
+                        backupDir
+                    }
                 }
             }
             ensureMirrorTimer()
@@ -88,11 +101,11 @@ object AppLog {
         i("AppLog", "start v${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) sdk=${Build.VERSION.SDK_INT} ${Build.MANUFACTURER} ${Build.MODEL}")
     }
 
-    fun isEnabled(): Boolean = runCatching { Settings.logEnabled.value }.getOrDefault(true)
+    fun isEnabled(): Boolean = runCatching { Settings.logEnabled.value }.getOrDefault(false)
 
     /** 设置页切换日志开关时立即生效：关闭时丢弃未镜像缓冲并停掉定时刷新。 */
     fun onLoggingEnabledChanged(enabled: Boolean) {
-        DeviceLogGate.setLogEnabled(enabled)
+        DeviceLogGate.update(enabled)
         if (!enabled) {
             discardDisabled()
         } else if (ready) {
@@ -113,10 +126,9 @@ object AppLog {
      */
     fun crash(throwable: Throwable, thread: Thread? = null) {
         runCatching {
-            if (!isEnabled()) {
-                discardDisabled()
-                return
-            }
+            val saveCrashLog = runCatching { Settings.saveCrashLog.value }.getOrDefault(false)
+            if (!LogPolicy.crashLogAllowed(saveCrashLog)) return
+            val logEnabled = isEnabled()
             val stamp = stampFormat.get()!!.format(Date())
             val text = buildString {
                 append("======== Crash ========\n")
@@ -129,16 +141,26 @@ object AppLog {
                 append("======== CrashInfo ========\n")
                 append(throwable.stackTraceToString())
                 append('\n')
-                append("======== RecentLog ========\n")
-                append(recent(200))
-                append('\n')
+                if (logEnabled) {
+                    // 只读内存快照，不走 recent() 的开关/清理路径，避免读日志失败把崩溃诊断搭进去
+                    val recent = runCatching { memorySnapshot(200) }.getOrNull()
+                    if (recent != null) {
+                        append("======== RecentLog ========\n")
+                        append(recent)
+                        append('\n')
+                    }
+                }
             }
-            File(internalDir, "crash-$stamp.log").writeText(text, Charsets.UTF_8)
-            // 把还在缓冲里的行立刻刷出去，否则崩溃现场最后几行会丢
-            flushNow()
-            if (mirrorDir() != null) {
-                mirrorFile("crash-$stamp.log", text)
-                appendMirror(text)
+            // 应用内崩溃诊断固定落到 files/crash/（backupDir，和普通日志目录分开）
+            File(backupDir, "crash-$stamp.log").writeText(text, Charsets.UTF_8)
+            // SAF 镜像目录属于普通日志输出：只在 log_enabled 开启时刷新/镜像，崩溃文件本身不受它控制
+            if (logEnabled) {
+                // 把还在缓冲里的行立刻刷出去，否则崩溃现场最后几行会丢
+                runCatching { flushNow() }
+                if (mirrorDir() != null) {
+                    mirrorFile("crash-$stamp.log", text)
+                    appendMirror(text)
+                }
             }
         }
     }
@@ -149,16 +171,19 @@ object AppLog {
             discardDisabled()
             return ""
         }
-        return synchronized(lock) {
-            val count = lines.coerceIn(1, MEMORY_LINES).coerceAtMost(memory.size)
-            if (count == 0) "" else memory.subList(memory.size - count, memory.size).joinToString("\n")
-        }
+        return memorySnapshot(lines)
     }
 
-    /** 应用内日志占用（KB）。 */
+    /** 只读内存里的最近日志；不读设置、不触发清理，供崩溃诊断安全调用。 */
+    private fun memorySnapshot(lines: Int): String = synchronized(lock) {
+        val count = lines.coerceIn(1, MEMORY_LINES).coerceAtMost(memory.size)
+        if (count == 0) "" else memory.subList(memory.size - count, memory.size).joinToString("\n")
+    }
+
+    /** 应用内日志与崩溃诊断占用（KB）；只统计已存在的目录，不为统计创建目录。 */
     fun internalSizeKb(): Long = runCatching {
-        val files = internalDir.listFiles() ?: return 0
-        files.sumOf { it.length() } / 1024
+        listOf(File(appCtx.filesDir, LOG_DIR_NAME), File(appCtx.filesDir, CRASH_DIR_NAME))
+            .sumOf { dir -> dir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L } / 1024
     }.getOrDefault(0)
 
     /** 立即把缓冲内容写到用户选的文件夹。 */
@@ -222,16 +247,6 @@ object AppLog {
     fun mirrorName(): String = runCatching { Settings.logFolderName.value }.getOrDefault("")
 
     fun fileNameOfDay(): String = "hentaiworld-${today()}.log"
-
-    /** 应用内只留最近 7 天的日志，免得越攒越大。 */
-    private fun pruneOldLogs() {
-        val deadline = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-        listOf(internalDir, backupDir).forEach { dir ->
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile && file.lastModified() < deadline) file.delete()
-            }
-        }
-    }
 
     private fun today(): String = dayFormat.get()!!.format(Date())
 
@@ -377,4 +392,33 @@ object AppLog {
         append("START=").append(timeFormat.get()!!.format(Date())).append('\n')
         append("================================\n")
     }
+}
+
+/**
+ * 清理已有日志目录里超过保留期的普通文件，返回实际删除数量。
+ *
+ * - 不创建目录：目录不存在直接跳过；[File.listFiles] 只读已存在目录；
+ * - 保留 `lastModified >= nowMillis - retentionMillis` 的文件（与既有 7 天口径一致，
+ *   当前/未来时间点文件不会误删）；
+ * - 只删普通文件，不递归进子目录；删除失败不抛异常。
+ *
+ * 抽成顶层函数便于主机单测覆盖；生产由 [AppLog.install] 在写线程里无论日志/崩溃开关
+ * 都调用，覆盖 `files/logs` 与 `files/crash` 两处已有目录。
+ */
+internal fun pruneOldLogs(
+    logsDir: File,
+    crashDir: File,
+    nowMillis: Long = System.currentTimeMillis(),
+    retentionMillis: Long = LOG_RETENTION_MS,
+): Int {
+    val deadline = nowMillis - retentionMillis
+    var deleted = 0
+    listOf(logsDir, crashDir).forEach { dir ->
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < deadline && runCatching { file.delete() }.getOrDefault(false)) {
+                deleted++
+            }
+        }
+    }
+    return deleted
 }
