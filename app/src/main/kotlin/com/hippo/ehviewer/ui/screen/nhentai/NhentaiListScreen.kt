@@ -75,9 +75,6 @@ import com.ehviewer.core.ui.util.SharedElementBox
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.collectAsState
-import com.hippo.ehviewer.error.ErrorAction
-import com.hippo.ehviewer.error.ErrorContext
-import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDetailCache
@@ -86,18 +83,21 @@ import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.CardReadState
-import com.hippo.ehviewer.ui.common.ErrorNotice
-import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
 import com.hippo.ehviewer.ui.common.cardReadProgress
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
 import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
+import com.hippo.ehviewer.ui.common.switchSourceHandler
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.main.CardReadProgressBar
 import com.hippo.ehviewer.ui.main.CardStatusBadges
+import com.hippo.ehviewer.ui.main.LocalSourcePager
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.main.hostedSourceTabStrip
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
@@ -285,6 +285,10 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
 
         ) {
             val error = vm.error
+            val errorBack: (() -> Unit)? = if (LocalSourcePager.current == null) ({ navigator.popBackStack() }) else null
+            val switchQuery = vm.activeQuery.ifBlank {
+                if (args.mode == NhentaiApi.MODE_TAGGED) args.tagName else ""
+            }
             if (args.mode == NhentaiApi.MODE_FAVORITES && !NhentaiSession.isSignedIn) {
                 Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -300,15 +304,17 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                 when {
                     vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                     vm.items.isEmpty() && error != null -> Centered {
-                        LocalizedErrorNotice(
+                        PageErrorNotice(
                             raw = error,
-                            actionHandlers = mapOf(
-                                ErrorAction.RETRY to {
-                                    headerReset.request()
-                                    vm.reload()
-                                },
-                            ),
-                            actions = listOf(ErrorAction.RETRY),
+                            onRetry = {
+                                headerReset.request()
+                                vm.reload()
+                            },
+                            onBack = errorBack,
+                            hasSwitchSourceQuery = switchQuery.isNotBlank(),
+                            onLogin = errorLoginHandler(navigator, SiteKey.NHENTAI),
+                            onSwitchSource = switchSourceHandler(navigator, SiteKey.NHENTAI, switchQuery),
+                            onViewDownloads = finishedDownloadsHandler(navigator),
                             modifier = Modifier.padding(24.dp),
                         )
                     }
@@ -364,10 +370,13 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                                 }
                             } else if (error != null) {
                                 item(key = "load-more-error", span = { GridItemSpan(maxLineSpan) }) {
-                                    LocalizedErrorNotice(
+                                    PageErrorNotice(
                                         raw = error,
-                                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.loadMore() }),
-                                        actions = listOf(ErrorAction.RETRY),
+                                        onRetry = { vm.loadMore() },
+                                        hasSwitchSourceQuery = switchQuery.isNotBlank(),
+                                        onLogin = errorLoginHandler(navigator, SiteKey.NHENTAI),
+                                        onSwitchSource = switchSourceHandler(navigator, SiteKey.NHENTAI, switchQuery),
+                                        onViewDownloads = finishedDownloadsHandler(navigator),
                                         compact = true,
                                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     )

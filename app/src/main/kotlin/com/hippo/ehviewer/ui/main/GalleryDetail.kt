@@ -41,10 +41,7 @@ import com.ehviewer.core.ui.icons.big.SadAndroid
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
 import com.ehviewer.core.ui.util.detailThumbGenerator
 import com.hippo.ehviewer.client.EhUtils
-import com.hippo.ehviewer.error.ErrorAction
-import com.hippo.ehviewer.error.ErrorContext
-import com.hippo.ehviewer.error.ErrorMapper
-import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
 
 @Composable
 fun GalleryDetailHeaderInfoCard(
@@ -144,13 +141,24 @@ fun GalleryDetailHeaderCard(
 }
 
 @Composable
-fun GalleryDetailErrorTip(error: String, onClick: () -> Unit) = Box(
+fun GalleryDetailErrorTip(
+    error: String,
+    onClick: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    onLogin: (() -> Unit)? = null,
+    onSwitchSource: (() -> Unit)? = null,
+    onViewDownloads: (() -> Unit)? = null,
+) = Box(
     modifier = Modifier.fillMaxSize().padding(24.dp),
     contentAlignment = Alignment.Center,
 ) {
-    ErrorNotice(
-        classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
-        actionHandlers = mapOf(ErrorAction.RETRY to onClick),
-        actions = listOf(ErrorAction.RETRY),
+    PageErrorNotice(
+        raw = error,
+        onRetry = onClick,
+        hasSwitchSourceQuery = onSwitchSource != null,
+        onBack = onBack,
+        onLogin = onLogin,
+        onSwitchSource = onSwitchSource,
+        onViewDownloads = onViewDownloads,
     )
 }

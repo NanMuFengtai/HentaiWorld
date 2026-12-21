@@ -52,7 +52,6 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.ui.util.SETNodeGenerator
 import com.ehviewer.core.ui.util.SharedElementBox
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
-import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDetailCache
@@ -64,7 +63,10 @@ import com.hippo.ehviewer.nhentai.NhentaiSession
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.switchSourceHandler
 import com.hippo.ehviewer.ui.destinations.NhentaiAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
@@ -196,10 +198,15 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
             val failure = error
             when {
                 failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LocalizedErrorNotice(
+                    val switchTitle = detail?.displayTitle.orEmpty()
+                    PageErrorNotice(
                         raw = failure,
-                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
-                        actions = listOf(ErrorAction.RETRY),
+                        onRetry = { vm.reload() },
+                        onBack = { navigator.popBackStack() },
+                        hasSwitchSourceQuery = switchTitle.isNotBlank(),
+                        onLogin = errorLoginHandler(navigator, SiteKey.NHENTAI),
+                        onSwitchSource = switchSourceHandler(navigator, SiteKey.NHENTAI, switchTitle),
+                        onViewDownloads = finishedDownloadsHandler(navigator),
                         modifier = Modifier.padding(24.dp),
                     )
                 }

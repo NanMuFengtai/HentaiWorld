@@ -80,6 +80,7 @@ import com.hippo.ehviewer.ui.awaitSelectDate
 import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryInfoListItem
 import com.hippo.ehviewer.ui.main.GalleryList
+import com.hippo.ehviewer.ui.main.LocalSourcePager
 import com.hippo.ehviewer.ui.main.hostedSourceTabStrip
 import com.hippo.ehviewer.ui.navToDetail
 import com.hippo.ehviewer.ui.startDownload
@@ -316,6 +317,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
                 searchBarOffsetY = 0
                 headerReset.request()
             },
+            errorBack = if (LocalSourcePager.current == null) ({ navigator.popBackStack() }) else null,
         )
     }
 
