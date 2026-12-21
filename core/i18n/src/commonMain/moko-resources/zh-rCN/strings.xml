@@ -1135,6 +1135,17 @@
     <string name="unified_favorites_site_not_removed">站点没有把收藏取消掉</string>
     <string name="unified_favorites_remove_dialog_title">取消收藏？</string>
     <string name="unified_favorites_remove_confirm">取消收藏</string>
+    <string name="unified_favorites_remove_local_only">仅移除本地</string>
+    <string name="unified_favorites_remove_local_only_sync_explain">仅从本机收藏移除。不会取消站内账号收藏，之后的收藏同步也不会把它拉回。</string>
+    <string name="unified_favorites_remove_local_only_plain_explain">仅移除本机收藏（hitomi / 绅士漫画没有站内账号收藏）。</string>
+    <string name="unified_favorites_remove_remote_action">同时取消%1$s站内账号收藏</string>
+    <string name="unified_favorites_remove_remote_desc">会取消该站在账号里的收藏；成功后本机收藏也会一并移除。</string>
+    <string name="unified_favorites_removed_local_only">已从本机移除收藏：%1$s（站内账号收藏保留，同步不会拉回）</string>
+    <string name="unified_favorites_remove_remote_canceled_local_failed">站内收藏已取消，但本地清理未完成：%1$s（列表已刷新）</string>
+    <string name="unified_favorites_remove_not_signed_in">取消收藏失败：未登录该站账号，本机收藏未改动</string>
+    <string name="unified_favorites_remove_request_failed">取消收藏失败：站内请求出错，本机收藏未改动，请稍后重试</string>
+    <string name="unified_favorites_remove_hidden_mark_failed">取消收藏失败：无法保存本机隐藏标记，本机收藏未改动</string>
+    <string name="unified_favorites_remove_unsupported">这个来源不支持同时取消站内收藏，本机收藏未改动</string>
     <string name="unified_favorites_remove_keep">留着</string>
     <string name="unified_favorites_untitled">(无标题)</string>
     <string name="unified_favorites_missing_token">缺少访问令牌，请重新同步或进站内收藏</string>
