@@ -56,6 +56,7 @@ import com.ehviewer.core.sync.SyncEntity
 import com.ehviewer.core.sync.syncSlot
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.download.DownloadManager
+import com.hippo.ehviewer.favorites.FavoriteHiddenMarks
 import com.hippo.ehviewer.history.EH_HISTORY_SQL
 import com.hippo.ehviewer.history.UnifiedHistoryRow
 import com.hippo.ehviewer.search.DOWNLOADED_GIDS_SQL
@@ -493,7 +494,7 @@ object EhDB {
     suspend fun localFavoritesPage(site: String, limit: Int, offset: Int): List<GalleryEntity> {
         if (limit <= 0) return emptyList()
         val rows = db.localFavoritesDao().list()
-            .filter { it.site == site }
+            .filter { it.site == site && !FavoriteHiddenMarks.isHidden(it.site, it.gid) }
             .sortedByDescending { it.time }
             .drop(offset)
             .take(limit)
@@ -511,6 +512,9 @@ object EhDB {
      *
      * 站内收藏由各源自己的接口负责（nhentai/picacg/禁漫/Room FAVORITES），
      * 这里只保证「本机有一份」——站内掉了本地还在，合并收藏页也才有东西可列。
+     *
+     * 明确收藏路径（FavoriteMirror / LocalFavoriteToggle）：先清掉「仅移除本地」留下的隐藏标记，
+     * 让这条重新正常参与站内同步；站内同步镜像请走 [mirrorSyncedFavorite]。
      */
     suspend fun mirrorLocalFavorite(
         site: String,
@@ -520,6 +524,35 @@ object EhDB {
         thumbKey: String?,
         /** 站内返回的 token（E 站收藏同步用）；旧调用不传时保持现有值，不会把已有 token 洗掉。 */
         token: String? = null,
+    ) {
+        FavoriteHiddenMarks.clearForExplicitFavorite(site, gid)
+        mirrorLocalFavoriteInternal(site, gid, gidText, title, thumbKey, token)
+    }
+
+    /**
+     * 站内收藏同步镜像（[FavoriteSync] 专用）：遇到隐藏标记直接跳过，不改本地收藏。
+     * @return true 表示实际写入/镜像；false 表示被隐藏标记挡住。
+     */
+    suspend fun mirrorSyncedFavorite(
+        site: String,
+        gid: Long,
+        gidText: String?,
+        title: String,
+        thumbKey: String?,
+        token: String? = null,
+    ): Boolean {
+        if (FavoriteHiddenMarks.isHidden(site, gid)) return false
+        mirrorLocalFavoriteInternal(site, gid, gidText, title, thumbKey, token)
+        return true
+    }
+
+    private suspend fun mirrorLocalFavoriteInternal(
+        site: String,
+        gid: Long,
+        gidText: String?,
+        title: String,
+        thumbKey: String?,
+        token: String?,
     ) {
         val dao = db.galleryDao()
         val existing = dao.load(site, gid)
@@ -565,7 +598,7 @@ object EhDB {
      * 按站点分组批量取（别逐条 load，那是 N+1），再按时间排回去。
      */
     suspend fun localFavoritesAll(): List<GalleryEntity> {
-        val rows = db.localFavoritesDao().list()
+        val rows = db.localFavoritesDao().list().filterNot { FavoriteHiddenMarks.isHidden(it.site, it.gid) }
         if (rows.isEmpty()) return emptyList()
         val byKey = rows.groupBy { it.site }.flatMap { (site, list) ->
             val entities = db.galleryDao().listByGids(site, list.map { it.gid }).associateBy { it.gid }
@@ -575,6 +608,7 @@ object EhDB {
     }
 
     suspend fun putLocalFavorites(galleryInfo: GalleryInfo) {
+        FavoriteHiddenMarks.clearForExplicitFavorite(galleryInfo.site, galleryInfo.gid)
         putGalleryInfo(galleryInfo.asEntity())
         db.localFavoritesDao().upsert(LocalFavoriteInfo(site = galleryInfo.site, gid = galleryInfo.gid))
         db.galleryDao().markLocalFavorited(galleryInfo.site, galleryInfo.gid, true)
@@ -850,6 +884,7 @@ object EhDB {
     }
 
     suspend fun syncFavoriteRows() = db.localFavoritesDao().list()
+        .filterNot { FavoriteHiddenMarks.isHidden(it.site, it.gid) }
 
     suspend fun syncHistoryRows() = db.historyDao().list()
 
@@ -879,6 +914,7 @@ object EhDB {
     }
 
     suspend fun syncPutFavorite(site: String, gid: Long, time: Long) {
+        if (FavoriteHiddenMarks.isHidden(site, gid)) return
         db.localFavoritesDao().upsert(LocalFavoriteInfo(site = site, gid = gid, time = time))
         db.galleryDao().markLocalFavorited(site, gid, true)
     }

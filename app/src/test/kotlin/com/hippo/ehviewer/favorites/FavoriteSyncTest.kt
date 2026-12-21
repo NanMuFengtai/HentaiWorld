@@ -3,6 +3,7 @@ package com.hippo.ehviewer.favorites
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.model.SiteKey
 import java.io.IOException
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -317,6 +318,73 @@ class FavoriteSyncTest {
         )
         assertEquals(0, outcome.imported)
         assertEquals(FavoriteSync.SourceStatus.COMPLETE, outcome.status)
+    }
+
+    // ---------- 隐藏标记：同步跳过，重新收藏清标记后恢复 ----------
+
+    @Test
+    fun hiddenEhFavoriteIsSkippedAndRestoredAfterMarkerClears() = runBlocking {
+        val hidden = mutableSetOf(FavoriteKey(SiteKey.EH, 1L))
+        val mirrored = mutableListOf<Long>()
+        val fetchPage: suspend (String?) -> FavoriteSync.EhPage = {
+            FavoriteSync.EhPage(listOf(gallery(1), gallery(2)), next = null)
+        }
+        val isHidden: suspend (String, Long) -> Boolean = { site, gid ->
+            FavoriteKey(site, gid) in hidden
+        }
+
+        val skipped = FavoriteSync.syncEh(
+            mirror = { mirrored += it.gid },
+            fetchPage = fetchPage,
+            isHidden = isHidden,
+        )
+        assertEquals(listOf(2L), mirrored)
+        assertEquals(1, skipped.imported)
+        assertEquals(FavoriteSync.SourceStatus.COMPLETE, skipped.status)
+
+        hidden.clear()
+        mirrored.clear()
+        val restored = FavoriteSync.syncEh(
+            mirror = { mirrored += it.gid },
+            fetchPage = fetchPage,
+            isHidden = isHidden,
+        )
+        assertEquals(listOf(1L, 2L), mirrored)
+        assertEquals(2, restored.imported)
+        assertEquals(FavoriteSync.SourceStatus.COMPLETE, restored.status)
+    }
+
+    @Test
+    fun hiddenRemoteFavoriteIsSkippedAndRestoredAfterExplicitMarkerClear() = runBlocking {
+        val dir = Files.createTempDirectory("hw-sync-hidden").toFile()
+        val file = java.io.File(dir, "hidden.tsv")
+        try {
+            val store = FavoriteHiddenStore(file, log = { _, _ -> })
+            assertEquals(MarkerChange.CHANGED, store.markHidden(SiteKey.NHENTAI, 1L))
+            val source = FakeSource(SiteKey.NHENTAI) {
+                FavoriteBatch(listOf(item(1, "a"), item(2, "b")), hasMore = false)
+            }
+            val mirrored = mutableListOf<Long>()
+            val isHidden: suspend (String, Long) -> Boolean = { site, gid -> store.isHidden(site, gid) }
+
+            val skipped = FavoriteSync.syncRemote(source, isHidden = isHidden) { _, item ->
+                mirrored += item.galleryId
+            }
+            assertEquals("隐藏条目不应镜像进本地收藏", listOf(2L), mirrored)
+            assertEquals(1, skipped.imported)
+            assertEquals(FavoriteSync.SourceStatus.COMPLETE, skipped.status)
+
+            assertEquals(MarkerChange.CHANGED, store.clearHidden(SiteKey.NHENTAI, 1L))
+            mirrored.clear()
+            val restored = FavoriteSync.syncRemote(source, isHidden = isHidden) { _, item ->
+                mirrored += item.galleryId
+            }
+            assertEquals("清掉隐藏标记后应恢复同步", listOf(1L, 2L), mirrored)
+            assertEquals(2, restored.imported)
+            assertEquals(FavoriteSync.SourceStatus.COMPLETE, restored.status)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     // ---------- 各源结束信号 ----------

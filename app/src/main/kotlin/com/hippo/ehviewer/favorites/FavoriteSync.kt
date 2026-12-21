@@ -59,15 +59,18 @@ object FavoriteSync {
     )
 
     suspend fun syncAll(): Result {
+        val isHidden: suspend (String, Long) -> Boolean = { site, gid ->
+            FavoriteHiddenMarks.isHidden(site, gid)
+        }
         val ehOutcome = if (Settings.hasSignedIn.value) {
-            syncEh(mirror = ::mirrorEh, fetchPage = ::fetchEhPage)
+            syncEh(mirror = ::mirrorEh, fetchPage = ::fetchEhPage, isHidden = isHidden)
         } else {
             SourceOutcome(SiteKey.EH, imported = 0, status = SourceStatus.SKIPPED)
         }
         return syncAll(
             sources = SourceFavoritesRegistry.all(),
             syncEh = { ehOutcome },
-            syncRemote = { syncRemote(it, mirror = ::mirrorRemote) },
+            syncRemote = { syncRemote(it, isHidden = isHidden, mirror = ::mirrorRemote) },
         )
     }
 
@@ -91,6 +94,7 @@ object FavoriteSync {
     internal suspend fun syncEh(
         mirror: suspend (BaseGalleryInfo) -> Unit,
         fetchPage: suspend (next: String?) -> EhPage,
+        isHidden: suspend (String, Long) -> Boolean = { _, _ -> false },
         maxPages: Int = MAX_PAGES_PER_SOURCE,
     ): SourceOutcome {
         var imported = 0
@@ -104,7 +108,7 @@ object FavoriteSync {
                     return SourceOutcome(SiteKey.EH, imported, SourceStatus.COMPLETE)
                 }
                 result.entries.forEach { info ->
-                    if (seenItems.add(info.gid)) {
+                    if (seenItems.add(info.gid) && !isHidden(SiteKey.EH, info.gid)) {
                         mirror(info)
                         imported++
                     }
@@ -139,6 +143,7 @@ object FavoriteSync {
 
     internal suspend fun syncRemote(
         favorites: SourceFavorites,
+        isHidden: suspend (String, Long) -> Boolean = { _, _ -> false },
         maxPages: Int = MAX_PAGES_PER_SOURCE,
         mirror: suspend (String, FavoriteItem) -> Unit,
     ): SourceOutcome {
@@ -152,7 +157,7 @@ object FavoriteSync {
                 }
                 batch.items.forEach { item ->
                     val key = item.extra?.takeIf { it.isNotBlank() } ?: item.galleryId.toString()
-                    if (seenItems.add(key)) {
+                    if (seenItems.add(key) && !isHidden(favorites.source, item.galleryId)) {
                         mirror(favorites.source, item)
                         imported++
                     }
@@ -192,7 +197,7 @@ object FavoriteSync {
     }
 
     private suspend fun mirrorEh(info: BaseGalleryInfo) {
-        EhDB.mirrorLocalFavorite(
+        EhDB.mirrorSyncedFavorite(
             site = SiteKey.EH,
             gid = info.gid,
             gidText = info.gidText,
@@ -203,7 +208,7 @@ object FavoriteSync {
     }
 
     private suspend fun mirrorRemote(site: String, item: FavoriteItem) {
-        EhDB.mirrorLocalFavorite(
+        EhDB.mirrorSyncedFavorite(
             site = site,
             gid = item.galleryId,
             gidText = item.extra,
