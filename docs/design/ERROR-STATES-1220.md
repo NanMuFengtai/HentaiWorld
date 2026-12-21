@@ -55,4 +55,16 @@
 
 ## 4. 需要所有者确认（仅 1 项）
 
-- **⚑ 限流无 `Retry-After` 秒数时怎么办**：推荐**默认等 30 秒**并在按钮上显示倒计时禁用，期间不发请求；到 0 自动变可点，用户也可以返回/换源。替代是只显示「稍后再试」不可点（更保守但用户不知道等多久）。有秒数时一律用源给的秒数。其余动作均为补回 `ErrorMapper` 现有设计，不改入口和习惯，无需确认。
+- **⚑ 限流无 `Retry-After` 秒数时怎么办**：推荐**默认等 30 秒**并在按钮上显示倒计时禁用，期间不发请求；到 0 自动变可点，用户也可以返回/换源。替代是只显示「稍后再试」不可点（更保守但用户不知道等多久）。有秒数时一律用源的秒数。其余动作均为补回 `ErrorMapper` 现有设计，不改入口和习惯，无需确认。
+
+## 5. 实现状态（2026-12-21 · 1.0.424 候选）
+
+- 本文件 10 条确认缺陷均已在 1.0.424 候选实现（合并提交 `62b0c95`，测试 app 152 套 / 1009 条、core:common 33/337、core:data 23/250，0 失败）；真机造态证据见 `docs/ACCEPTANCE.md` 1.0.424 节与 `out/qa-1.0.422/REPORT.md`、`REPORT-2.md`、`out/qa-1.0.424/REPORT.md`（候选验证）。
+- 主要落点：
+  - 动作与 handler：`ui/common/PageErrorActions.kt`、各列表/详情错误区、统一历史/收藏/下载重试接线；`ErrorNotice`/`PageErrorNotice`/`LocalizedErrorNotice` 增加可选限流类别、秒数与 `rateLimitKey`。
+  - 限流：#4 的数据层解析（`RateLimit.kt`、`ErrorClassification.retryAfterSeconds`）+ UI 共享倒计时（`RateLimitCountdown.kt`、`UiError`）；重试类动作（RETRY/RETRY_LATER/RETRY_CURRENT_PAGE）倒计时期间禁用，返回/换源搜索/去登录/下一页/查看已下载仍可用，不自动重试；连续同秒数错误用唯一 token 重新计时；E-Hentai Paging 的下拉刷新/SearchBar/随机/跳页/末页、E 详情刷新、E 阅读器操作面板、更新页「下载并安装」均纳入门禁；更新页限流有倒计时重试并保留返回。
+  - #7 登录表单：E 站密码登录失败弹窗保留「知道了」并加「通过网页登录」；禁漫/哔咔登录失败按分类显示人话主文案并保留匹配到的原文（账号/密码错误、哔咔 1029 设备时间提示），原文收进可展开详情。
+  - #8 WebDAV：`SyncFailure.kt` 20 个稳定原因码 + 可选 HTTP 状态，`SyncWorker` 通过 `outputData` 输出并持久化安全字段；`WebDavSyncSection`、`AutoSyncNotifier`、`SyncWizardDialog` 共用同一原因文案，测试连接/立即同步/向导入口保留；401/403/404/405/409/423/507、协议/损坏/大小不一致/本地失败不再无限重试，网络/5xx/429 保持重试。
+  - #9 下载卡：失败态「重试」、暂停/未启动「继续下载」，≥48dp，复用 `DownloadService.startDownload`；保留 ⋮ 重新下载。
+  - #10 ProgressScreen：无效参数只返回；网络/超时/未知重试+返回；登录失效登录+重试+返回；限流倒计时重试+返回。
+- 剩余边界（不阻断本批，已记入 `docs/KNOWN-ISSUES.md`）：>365 天长等待继续禁用；部分 `remember` 错误状态在界面/进程重建时丢失倒计时（可立即重试，不会变长）；E 站 SpiderQueen 内部自动重试未改、E 页加载器仅靠 ban 文本推断秒数；哔咔仓库自动恢复过期错误不保留秒数；更新页、禁漫登录、禁漫评论等部分错误状态未持久化；#8 新原因文案沿用 WebDAV 页既有的硬编码中文（#31 P3），未做四语资源；真实账号站内取消成功、`remoteCanceled` 故障注入、真实 WebDAV 周期通知/系统通知显示等以质检报告未验项为准。
