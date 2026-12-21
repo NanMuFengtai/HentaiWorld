@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -84,14 +85,17 @@ import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.CardReadState
 import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.cardReadProgress
 import com.hippo.ehviewer.ui.common.errorLoginHandler
 import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
 import com.hippo.ehviewer.ui.common.pagesMetaText
+import com.hippo.ehviewer.ui.common.rememberRateLimitRetryBlocked
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
 import com.hippo.ehviewer.ui.common.switchSourceHandler
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.destinations.NhentaiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.NhentaiListScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
@@ -153,14 +157,18 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
     val progressById = remember(history) { history.associate { it.id to it.lastPage } }
 
     LaunchedEffect(Unit) { NhentaiHistory.load() }
+    val retryBlocked = rememberRateLimitRetryBlocked(vm.error)
+    val retryBlockedState = rememberUpdatedState(retryBlocked)
 
     // 转圈只跟「用户拉过」走，且带超时上限（不超过 8 秒）：绑 vm.loading 时源一卡住就会一直转，
     // PullToRefreshBox 会因此吞掉竖向手势（连上滑都不响应）。
     val pullRefresh = rememberPullRefresh(
         isLoading = { vm.loading },
         onRefresh = {
-            headerReset.request()
-            vm.reload()
+            if (!retryBlocked) {
+                headerReset.request()
+                vm.reload()
+            }
         },
     )
     LaunchedEffect(vm.loading, vm.items.isEmpty()) {
@@ -194,7 +202,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
     // 不然用户会看到一个空网格又不知道要下拉
     var emptyRounds by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.items.size, vm.hasMore, vm.loading) {
-        if (vm.items.isEmpty() && vm.hasMore && !vm.loading && emptyRounds < 30) {
+        if (!retryBlockedState.value && vm.items.isEmpty() && vm.hasMore && !vm.loading && emptyRounds < 30) {
             emptyRounds++
             vm.loadMore()
         }
@@ -203,7 +211,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
     LaunchedEffect(gridState, vm) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (last >= vm.items.size - 5) vm.loadMore()
+                if (!retryBlockedState.value && last >= vm.items.size - 5) vm.loadMore()
             }
     }
 
@@ -238,6 +246,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                     headerReset.request()
                     vm.reload()
                 },
+                enabled = !retryBlocked,
             ) {
                 Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新")
             }
@@ -305,7 +314,10 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                     vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                     vm.items.isEmpty() && error != null -> Centered {
                         PageErrorNotice(
-                            raw = error,
+                            raw = error.message,
+                            rateLimited = error.rateLimited,
+                            retryAfterSeconds = error.retryAfterSeconds,
+                            rateLimitKey = error,
                             onRetry = {
                                 headerReset.request()
                                 vm.reload()
@@ -371,8 +383,11 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                             } else if (error != null) {
                                 item(key = "load-more-error", span = { GridItemSpan(maxLineSpan) }) {
                                     PageErrorNotice(
-                                        raw = error,
-                                        onRetry = { vm.loadMore() },
+                                        raw = error.message,
+                                        rateLimited = error.rateLimited,
+                                        retryAfterSeconds = error.retryAfterSeconds,
+                                        rateLimitKey = error,
+                                        onRetry = { vm.retryLoadMore() },
                                         hasSwitchSourceQuery = switchQuery.isNotBlank(),
                                         onLogin = errorLoginHandler(navigator, SiteKey.NHENTAI),
                                         onSwitchSource = switchSourceHandler(navigator, SiteKey.NHENTAI, switchQuery),
@@ -468,7 +483,7 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
 
     var tags by remember { mutableStateOf<List<NhentaiApi.Tag>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<UiError?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
     val tagsListState = androidx.compose.foundation.lazy.rememberLazyListState()
     com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { tagsListState.scrollToItem(0) }
@@ -478,7 +493,7 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
         error = null
         runCatching { NhentaiApi.tags("tag", 1, 100) }
             .onSuccess { tags = it.result }
-            .onFailure { error = it.message ?: it.javaClass.simpleName }
+            .onFailure { error = it.toUiError(it.message ?: it.javaClass.simpleName) }
         loading = false
     }
 
@@ -499,10 +514,14 @@ fun AnimatedVisibilityScope.NhentaiTagsScreen(navigator: DestinationsNavigator) 
             when {
                 loading -> Centered { CircularProgressIndicator() }
                 failure != null -> Centered {
-                    Text(
-                        text = stringResource(R.string.nhentai_load_failed, failure),
-                        modifier = Modifier.clickable { reloadKey++ }.padding(16.dp),
-                        color = MaterialTheme.colorScheme.error,
+                    PageErrorNotice(
+                        raw = failure.message,
+                        rateLimited = failure.rateLimited,
+                        retryAfterSeconds = failure.retryAfterSeconds,
+                        rateLimitKey = failure,
+                        onRetry = { reloadKey++ },
+                        compact = true,
+                        modifier = Modifier.padding(16.dp),
                     )
                 }
                 else -> LazyColumn(state = tagsListState, modifier = Modifier.fillMaxSize()) {

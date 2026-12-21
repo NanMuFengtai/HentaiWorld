@@ -977,6 +977,12 @@
     <string name="error_action_redownload">Download again</string>
     <string name="error_action_reselect_dir">Choose folder again</string>
     <string name="error_action_retry_later">Try again later</string>
+    <string name="error_rate_limit_retry_in_seconds">Retry in %1$d s</string>
+    <string name="error_rate_limit_retry_approx_seconds">Retry in about %1$d s</string>
+    <string name="error_rate_limit_retry_in_minutes">Retry in %1$d min %2$d s</string>
+    <string name="error_rate_limit_retry_in_hours">Retry in %1$d h %2$d min</string>
+    <string name="error_rate_limit_retry_in_days">Retry in %1$d d %2$d h</string>
+    <string name="error_rate_limit_retry_in_long">Long wait — please try again later</string>
     <string name="error_details">Error details</string>
     <string name="error_collapse">Collapse</string>
     <string name="error_copied">Error details copied</string>

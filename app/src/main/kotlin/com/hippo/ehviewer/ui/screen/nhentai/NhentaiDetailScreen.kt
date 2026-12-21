@@ -200,7 +200,10 @@ fun AnimatedVisibilityScope.NhentaiDetailScreen(
                 failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val switchTitle = detail?.displayTitle.orEmpty()
                     PageErrorNotice(
-                        raw = failure,
+                        raw = failure.message,
+                        rateLimited = failure.rateLimited,
+                        retryAfterSeconds = failure.retryAfterSeconds,
+                        rateLimitKey = failure,
                         onRetry = { vm.reload() },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = switchTitle.isNotBlank(),

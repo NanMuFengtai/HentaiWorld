@@ -8,6 +8,9 @@ import com.ehviewer.core.source.SourceHttp
 import com.ehviewer.core.source.picacg.PicacgSession
 import com.ehviewer.core.source.picacg.PicacgSource
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorKind
+import com.hippo.ehviewer.error.ErrorMapper
 
 /** 账号页要显示的状态。 */
 data class PicacgAccountState(
@@ -15,6 +18,9 @@ data class PicacgAccountState(
     val email: String? = null,
     val error: String? = null,
     val checking: Boolean = false,
+    val rateLimited: Boolean = false,
+    val retryAfterSeconds: Long? = null,
+    val errorToken: Long = 0L,
 )
 
 /**
@@ -105,13 +111,20 @@ object PicacgRepository {
     suspend fun ensureRestored() = restoreIfNeeded()
 
     suspend fun login(email: String, password: String) {
-        state = state.copy(checking = true, error = null)
+        state = state.copy(checking = true, error = null, rateLimited = false, retryAfterSeconds = null)
         try {
             session.login(email, password)
             resetSource()
             syncState()
         } catch (e: Throwable) {
-            state = state.copy(checking = false, error = picacgErrorText(e))
+            val classification = ErrorMapper.classify(e, ErrorContext.GENERAL)
+            state = state.copy(
+                checking = false,
+                error = picacgErrorText(e),
+                rateLimited = classification.kind == ErrorKind.RATE_LIMITED,
+                retryAfterSeconds = classification.retryAfterSeconds,
+                errorToken = state.errorToken + 1L,
+            )
         }
     }
 

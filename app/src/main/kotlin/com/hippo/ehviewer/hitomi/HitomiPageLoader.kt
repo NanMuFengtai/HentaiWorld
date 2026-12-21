@@ -12,6 +12,7 @@ import com.hippo.ehviewer.download.source.sourceGalleryEntity
 import com.hippo.ehviewer.gallery.PageLoader
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.image.PathSource
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -124,7 +125,8 @@ class HitomiPageLoader(
                 if (retried != null) {
                     notifySourceReady(index)
                 } else {
-                    notifyPageFailed(index, hitomiErrorText(e))
+                    val ui = e.toUiError(hitomiErrorText(e))
+                    notifyPageFailed(index, ui.message, ui.rateLimited, ui.retryAfterSeconds)
                 }
             }
         }

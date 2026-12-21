@@ -32,6 +32,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -56,6 +57,7 @@ import com.hippo.ehviewer.ui.common.errorLoginHandler
 import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
 import com.hippo.ehviewer.ui.common.joinMeta
 import com.hippo.ehviewer.ui.common.pagesMetaText
+import com.hippo.ehviewer.ui.common.rememberRateLimitRetryBlocked
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -92,6 +94,8 @@ fun AnimatedVisibilityScope.PicacgListScreen(
     com.hippo.ehviewer.ui.main.SourcePagerScrollToTopEffect { gridState.scrollToItem(0) }
     val searchFieldState = rememberTextFieldState(args.initialQuery)
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
+    val retryBlocked = rememberRateLimitRetryBlocked(vm.error)
+    val retryBlockedState = rememberUpdatedState(retryBlocked)
 
     // 顶部收不收只看列表滚到哪：离开列表顶部超过一屏的 1/6 就收起，回到顶部附近就露出。
     // 方向判据在快速甩动时会被回弹带偏（冒烟 S11 反复红），位置判据是确定的。
@@ -100,8 +104,10 @@ fun AnimatedVisibilityScope.PicacgListScreen(
     val pullRefresh = rememberPullRefresh(
         isLoading = { vm.loading },
         onRefresh = {
-            headerReset.request()
-            vm.reload()
+            if (!retryBlocked) {
+                headerReset.request()
+                vm.reload()
+            }
         },
     )
     LaunchedEffect(vm.loading, vm.items.isEmpty()) {
@@ -125,7 +131,7 @@ fun AnimatedVisibilityScope.PicacgListScreen(
     LaunchedEffect(gridState, vm) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (last >= vm.items.size - 6) vm.loadMore()
+                if (!retryBlockedState.value && last >= vm.items.size - 6) vm.loadMore()
             }
     }
 
@@ -234,7 +240,10 @@ fun AnimatedVisibilityScope.PicacgListScreen(
                 vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                 vm.items.isEmpty() && failure != null -> Centered {
                     PageErrorNotice(
-                        raw = failure,
+                        raw = failure.message,
+                        rateLimited = failure.rateLimited,
+                        retryAfterSeconds = failure.retryAfterSeconds,
+                        rateLimitKey = failure,
                         onRetry = {
                             headerReset.request()
                             vm.reload()

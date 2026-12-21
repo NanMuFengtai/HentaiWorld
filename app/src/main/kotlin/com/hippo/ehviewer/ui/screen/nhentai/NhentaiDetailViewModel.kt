@@ -13,6 +13,8 @@ import com.hippo.ehviewer.nhentai.NhentaiDetailCache
 import com.hippo.ehviewer.nhentai.NhentaiHistory
 import com.hippo.ehviewer.nhentai.NhentaiImages
 import com.hippo.ehviewer.nhentai.NhentaiSession
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.screen.related.NhentaiRelatedLoader
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.launch
@@ -34,7 +36,7 @@ class NhentaiDetailViewModel(private val id: Long) : ViewModel() {
     var cover by mutableStateOf<Path?>(null)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     var favorited by mutableStateOf<Boolean?>(null)
@@ -125,7 +127,7 @@ class NhentaiDetailViewModel(private val id: Long) : ViewModel() {
                 prepare(it)
             }.onFailure {
                 AppLog.e(TAG, "detail $id load failed", it)
-                error = it.message ?: it.javaClass.simpleName
+                error = it.toUiError(it.message ?: it.javaClass.simpleName)
             }
             loading = false
         }

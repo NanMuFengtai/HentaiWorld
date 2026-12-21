@@ -16,6 +16,8 @@ import com.hippo.ehviewer.picacg.PicacgDownloads
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
 import com.hippo.ehviewer.picacg.picacgGalleryEntity
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -35,7 +37,7 @@ class PicacgDetailViewModel(private val id: String) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     /** 本地收藏（和网络收藏是两条独立的轴，可以同时为真）。 */
@@ -192,7 +194,7 @@ class PicacgDetailViewModel(private val id: String) : ViewModel() {
                     error = null
                     AppLog.i(TAG, "detail $id from local (${local.chapters.size} chapters)")
                 } else {
-                    error = picacgErrorText(e)
+                    error = e.toUiError(picacgErrorText(e))
                     AppLog.w(TAG, "detail $id failed", e)
                 }
             } finally {

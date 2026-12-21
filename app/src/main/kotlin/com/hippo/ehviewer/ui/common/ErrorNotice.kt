@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorClassification
+import com.hippo.ehviewer.error.ErrorKind
 import com.hippo.ehviewer.util.addTextToClipboard
 import kotlinx.coroutines.delay
 
@@ -78,6 +79,10 @@ fun ErrorNotice(
     showDetails: Boolean = true,
     /** 本地化人话主文案（仅由 [LocalizedErrorNotice] 传入）；为空时用分类的 i18n 标题。 */
     titleText: String? = null,
+    /** 页面自己持有的倒计时（如更新页还需禁用页内其它重试按钮）；不传则由错误区自行计时。 */
+    countdown: RateLimitCountdownState? = null,
+    /** 本次错误的新实例标识（如 UiError.token / Throwable）；变化时重建内部倒计时，同秒数也不复用旧截止时刻。 */
+    rateLimitKey: Any? = null,
 ) {
     val technicalDetail = classification.technicalDetail?.takeIf { it.isNotBlank() }
     val availableActions = errorNoticeActions(actions, actionHandlers.keys)
@@ -99,6 +104,20 @@ fun ErrorNotice(
     val horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally
     val customTitle = titleText?.takeIf { it.isNotBlank() }
     val reasonRes = errorNoticeReasonRes(classification, customTitle)
+    val rateLimited = classification.kind == ErrorKind.RATE_LIMITED
+    val ownedCountdown = rememberRateLimitCountdown(
+        retryAfterSeconds = classification.retryAfterSeconds,
+        enabled = rateLimited && countdown == null,
+        approximate = classification.retryAfterSeconds == null,
+        resetKey = rateLimitKey ?: Unit,
+    )
+    val effectiveCountdown = if (rateLimited) countdown ?: ownedCountdown else null
+    val waiting = effectiveCountdown?.active == true
+    val countdownText = rateLimitCountdownText(
+        effectiveCountdown?.takeIf { it.active }?.let {
+            rateLimitCountdownLabel(it.remainingSeconds, it.approximate)
+        },
+    )
 
     Column(
         modifier = modifier,
@@ -139,12 +158,22 @@ fun ErrorNotice(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 availableActions.forEachIndexed { index, action ->
-                    val labelRes = actionLabels[action] ?: action.labelRes
                     val handler = actionHandlers.getValue(action)
+                    val retryBlocked = rateLimited && waiting && isRateLimitRetryAction(action)
+                    val labelText = if (retryBlocked) {
+                        countdownText.orEmpty()
+                    } else {
+                        val labelRes = actionLabels[action] ?: if (rateLimited && action == ErrorAction.RETRY_LATER) {
+                            com.ehviewer.core.i18n.R.string.action_retry
+                        } else {
+                            action.labelRes
+                        }
+                        stringResource(labelRes)
+                    }
                     if (index == 0) {
                         Button(
-                            onClick = { if (!loading) handler() },
-                            enabled = !loading,
+                            onClick = { if (!loading && !retryBlocked) handler() },
+                            enabled = !loading && !retryBlocked,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             if (loading) {
@@ -155,16 +184,16 @@ fun ErrorNotice(
                                 )
                                 Spacer(Modifier.size(8.dp))
                             }
-                            Text(text = stringResource(labelRes))
+                            Text(text = labelText)
                         }
                     } else {
                         TextButton(
-                            onClick = { if (!loading) handler() },
-                            enabled = !loading,
+                            onClick = { if (!loading && !retryBlocked) handler() },
+                            enabled = !loading && !retryBlocked,
                             modifier = Modifier.heightIn(min = 48.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = actionColor),
                         ) {
-                            Text(text = stringResource(labelRes))
+                            Text(text = labelText)
                         }
                     }
                 }

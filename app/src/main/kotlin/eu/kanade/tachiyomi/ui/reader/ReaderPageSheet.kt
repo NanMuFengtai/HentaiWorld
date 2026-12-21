@@ -39,20 +39,42 @@ fun ReaderPageSheetMeta(
     saveTo: () -> Unit,
     showAds: (() -> Unit)?,
     dismiss: () -> Unit,
+    retryEnabled: Boolean = true,
+    retryLabel: String? = null,
 ) {
     @Composable
-    fun Item(icon: ImageVector, @StringRes text: Int, onClick: () -> Unit) = Row(
-        modifier = Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClick andThen dismiss).padding(horizontal = 16.dp),
+    fun Item(
+        icon: ImageVector,
+        @StringRes text: Int,
+        onClick: () -> Unit,
+        enabled: Boolean = true,
+        label: String? = null,
+    ) = Row(
+        modifier = Modifier.fillMaxWidth().height(56.dp)
+            .clickable(enabled = enabled, onClick = onClick andThen dismiss)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(imageVector = icon, contentDescription = null)
         Spacer(modifier = Modifier.size(32.dp))
-        Text(text = stringResource(id = text))
+        Text(text = label ?: stringResource(id = text))
     }
     Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         showAds?.let { Item(icon = Icons.Default.Visibility, text = R.string.show_blocked_image, onClick = it) }
-        Item(icon = Icons.Default.Refresh, text = R.string.refresh, onClick = retry)
-        Item(icon = Icons.Default.Visibility, text = R.string.view_original, onClick = retryOrigin)
+        Item(
+            icon = Icons.Default.Refresh,
+            text = R.string.refresh,
+            onClick = retry,
+            enabled = retryEnabled,
+            label = retryLabel,
+        )
+        Item(
+            icon = Icons.Default.Visibility,
+            text = R.string.view_original,
+            onClick = retryOrigin,
+            enabled = retryEnabled,
+            label = retryLabel,
+        )
         Item(icon = Icons.Default.Share, text = R.string.action_share, onClick = share)
         Item(icon = Icons.Default.FileCopy, text = R.string.action_copy, onClick = copy)
         Item(icon = Icons.Default.Save, text = R.string.action_save, onClick = save)

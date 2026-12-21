@@ -7,6 +7,7 @@ import com.ehviewer.core.model.SiteKey
 import com.hippo.ehviewer.gallery.PageLoader
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.image.PathSource
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.displayString
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -122,7 +123,8 @@ class JmPageLoader(
                 notifySourceReady(index)
             }.onFailure {
                 if (it is CancellationException) return@onFailure
-                notifyPageFailed(index, it.displayString())
+                val ui = it.toUiError(it.displayString())
+                notifyPageFailed(index, ui.message, ui.rateLimited, ui.retryAfterSeconds)
             }
         }
     }

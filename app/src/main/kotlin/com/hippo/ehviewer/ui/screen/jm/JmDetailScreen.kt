@@ -297,7 +297,10 @@ fun AnimatedVisibilityScope.JmDetailScreen(
                 }
                 failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     PageErrorNotice(
-                        raw = failure,
+                        raw = failure.message,
+                        rateLimited = failure.rateLimited,
+                        retryAfterSeconds = failure.retryAfterSeconds,
+                        rateLimitKey = failure,
                         onRetry = { vm.reload() },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = albumTitle.isNotBlank(),

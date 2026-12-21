@@ -186,6 +186,9 @@ fun GalleryDetailContent(
     galleryInfo: GalleryInfo,
     contentPadding: PaddingValues,
     getDetailError: String,
+    getDetailErrorRateLimited: Boolean = false,
+    getDetailErrorRetryAfterSeconds: Long? = null,
+    getDetailErrorRateLimitKey: Any? = null,
     onRetry: () -> Unit,
     voteTag: VoteTag,
     modifier: Modifier,
@@ -329,6 +332,9 @@ fun GalleryDetailContent(
                     if (getDetailError.isNotBlank()) {
                         GalleryDetailErrorTip(
                             error = getDetailError,
+                            rateLimited = getDetailErrorRateLimited,
+                            retryAfterSeconds = getDetailErrorRetryAfterSeconds,
+                            rateLimitKey = getDetailErrorRateLimitKey,
                             onClick = onRetry,
                             onBack = { navigator.popBackStack() },
                             onLogin = errorLoginHandler(navigator, SiteKey.EH),
@@ -416,6 +422,9 @@ fun GalleryDetailContent(
                     if (getDetailError.isNotBlank()) {
                         GalleryDetailErrorTip(
                             error = getDetailError,
+                            rateLimited = getDetailErrorRateLimited,
+                            retryAfterSeconds = getDetailErrorRetryAfterSeconds,
+                            rateLimitKey = getDetailErrorRateLimitKey,
                             onClick = onRetry,
                             onBack = { navigator.popBackStack() },
                             onLogin = errorLoginHandler(navigator, SiteKey.EH),

@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDateIndex
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.LogPolicy
 import kotlinx.coroutines.Job
@@ -38,7 +40,7 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     var hasMore by mutableStateOf(true)
@@ -169,6 +171,13 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
         start(reset = false)
     }
 
+    /** 分页失败后 hasMore 被置为 false；手动重试只重发失败页，不重置已加载内容。 */
+    fun retryLoadMore() {
+        if (loading) return
+        hasMore = true
+        start(reset = false)
+    }
+
     fun search(query: String) {
         activeQuery = query
         items = emptyList()
@@ -208,7 +217,7 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
                         "load page $next failed mode=${args.mode} query=${LogPolicy.digest(activeQuery)}",
                         throwable,
                     )
-                    error = throwable.message ?: throwable.javaClass.simpleName
+                    error = throwable.toUiError(throwable.message ?: throwable.javaClass.simpleName)
                     hasMore = false
                     loadedOnce = true
                 }

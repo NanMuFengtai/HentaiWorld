@@ -11,6 +11,8 @@ import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmSearchCode
 import com.hippo.ehviewer.jm.toAlbumItem
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -51,11 +53,11 @@ class JmSearchState {
         internal set
 
     /** 第一页失败；只有 items 为空时使用。 */
-    var firstError by mutableStateOf<String?>(null)
+    var firstError by mutableStateOf<UiError?>(null)
         internal set
 
     /** 追加下一页失败；已有 items 原样保留。 */
-    var pageError by mutableStateOf<String?>(null)
+    var pageError by mutableStateOf<UiError?>(null)
         internal set
     var loaded by mutableStateOf(false)
         internal set
@@ -95,11 +97,11 @@ class SourceListState(val source: ResearchSource) {
         internal set
 
     /** 第一页请求失败；列表为空时展示整段错误。 */
-    var firstError by mutableStateOf<String?>(null)
+    var firstError by mutableStateOf<UiError?>(null)
         internal set
 
     /** 后续分页失败；已有列表保留，段尾显示「下一页加载失败」。 */
-    var pageError by mutableStateOf<String?>(null)
+    var pageError by mutableStateOf<UiError?>(null)
         internal set
     var hasMore by mutableStateOf(false)
         private set
@@ -287,13 +289,13 @@ class SourceResearchViewModel(
 
     /** 禁漫翻页：滚动到底时调，和五个源互不阻塞；分页失败后不自动重发。 */
     fun loadMoreJm() {
-        if (!shouldAutoLoadMore(jm.loaded, jm.loading, jm.hasMore, jm.pageError, canSearch = true)) return
+        if (!shouldAutoLoadMore(jm.loaded, jm.loading, jm.hasMore, jm.pageError?.message, canSearch = true)) return
         loadJmPage(page = jm.page + 1, reset = false)
     }
 
     /** 点段尾「重试本页」：只重发失败的那一页。 */
     fun retryFailedPageJm() {
-        if (!shouldRetryFailedPage(jm.loaded, jm.loading, jm.items.isNotEmpty(), jm.pageError)) return
+        if (!shouldRetryFailedPage(jm.loaded, jm.loading, jm.items.isNotEmpty(), jm.pageError?.message)) return
         loadJmPage(page = jm.page + 1, reset = false)
     }
 
@@ -354,12 +356,12 @@ class SourceResearchViewModel(
                 AppLog.i(TAG, "jm page $page loaded ${result.content.size} total=${result.total}")
             } catch (e: TimeoutCancellationException) {
                 if (token != jm.requestId) return@launch
-                val message = "禁漫超时（8s），其它源照常"
+                val error = UiError("禁漫超时（8s），其它源照常")
                 if (errorIsFirstPage(reset)) {
-                    jm.firstError = message
+                    jm.firstError = error
                     jm.loaded = false
                 } else {
-                    jm.pageError = message
+                    jm.pageError = error
                 }
                 jm.timedOut = true
                 AppLog.w(TAG, "jm page $page timeout")
@@ -367,12 +369,12 @@ class SourceResearchViewModel(
                 throw e
             } catch (e: Throwable) {
                 if (token != jm.requestId) return@launch
-                val message = e.message?.takeIf { it.isNotBlank() } ?: "禁漫搜索失败"
+                val error = e.toUiError(e.message?.takeIf { it.isNotBlank() } ?: "禁漫搜索失败")
                 if (errorIsFirstPage(reset)) {
-                    jm.firstError = message
+                    jm.firstError = error
                     jm.loaded = false
                 } else {
-                    jm.pageError = message
+                    jm.pageError = error
                 }
                 AppLog.w(TAG, "jm fetch failed", e)
             } finally {
@@ -469,7 +471,7 @@ class SourceResearchViewModel(
         if (!jm.loading) {
             when {
                 jm.items.isNotEmpty() && jm.pageError != null -> retryFailedPageJm()
-                shouldRetryJmOnAllRetry(jm.firstError, jm.attempted, jm.albumLookupFailed) -> loadJm()
+                shouldRetryJmOnAllRetry(jm.firstError?.message, jm.attempted, jm.albumLookupFailed) -> loadJm()
             }
         }
     }
@@ -483,7 +485,7 @@ class SourceResearchViewModel(
                 loaded = state.loaded,
                 loading = state.loading,
                 hasMore = state.hasMore,
-                pageError = state.pageError,
+                pageError = state.pageError?.message,
                 canSearch = state.mapping?.canSearch == true,
             )
         ) {
@@ -495,7 +497,7 @@ class SourceResearchViewModel(
     /** 点段尾「重试本页」：只重发失败的那一页，不重置已加载内容。 */
     fun retryFailedPage(source: ResearchSource) {
         val state = stateOf(source)
-        if (!shouldRetryFailedPage(state.loaded, state.loading, state.items.isNotEmpty(), state.pageError)) return
+        if (!shouldRetryFailedPage(state.loaded, state.loading, state.items.isNotEmpty(), state.pageError?.message)) return
         load(source, reset = false)
     }
 
@@ -529,12 +531,12 @@ class SourceResearchViewModel(
             } catch (e: TimeoutCancellationException) {
                 if (token != state.requestId) return@launch
                 // 超时只让这一段失败，别的源照常；分页超时保留已有结果
-                val message = "${source.displayName} 超时（8s），其它源照常"
+                val error = UiError("${source.displayName} 超时（8s），其它源照常")
                 if (errorIsFirstPage(reset)) {
-                    state.firstError = message
+                    state.firstError = error
                     state.loaded = false
                 } else {
-                    state.pageError = message
+                    state.pageError = error
                 }
                 state.timedOut = true
                 AppLog.w(TAG, "$source page timeout")
@@ -542,12 +544,12 @@ class SourceResearchViewModel(
                 throw e
             } catch (e: Throwable) {
                 if (token != state.requestId) return@launch
-                val message = sourceErrorText(source, e)
+                val error = e.toUiError(sourceErrorText(source, e))
                 if (errorIsFirstPage(reset)) {
-                    state.firstError = message
+                    state.firstError = error
                     state.loaded = false
                 } else {
-                    state.pageError = message
+                    state.pageError = error
                 }
                 AppLog.w(TAG, "$source fetch failed", e)
             } finally {

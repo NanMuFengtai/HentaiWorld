@@ -88,4 +88,18 @@ class ProgressScreenErrorTest {
         assertEquals("HonkaiImpact: 4xx (unexpected)", unknown.classification.technicalDetail)
         assertEquals(listOf(ErrorAction.RETRY, ErrorAction.BACK), progressErrorActions(unknown.classification, false))
     }
+
+    @Test
+    fun `跳页限流保留源秒数并给稍后再试加返回`() {
+        val rate = progressErrorNotice(
+            error = "请求太频繁，稍后重试",
+            invalidParams = false,
+            rateLimited = true,
+            retryAfterSeconds = 48L,
+        )
+        assertEquals(ErrorKind.RATE_LIMITED, rate.classification.kind)
+        assertEquals(48L, rate.classification.retryAfterSeconds)
+        assertEquals("请求太频繁，稍后重试", rate.titleText)
+        assertEquals(listOf(ErrorAction.RETRY_LATER, ErrorAction.BACK), progressErrorActions(rate.classification, false))
+    }
 }

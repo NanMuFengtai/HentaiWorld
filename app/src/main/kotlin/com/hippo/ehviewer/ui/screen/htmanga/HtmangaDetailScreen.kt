@@ -154,7 +154,10 @@ fun AnimatedVisibilityScope.HtmangaDetailScreen(
                 }
                 detail == null && error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     PageErrorNotice(
-                        raw = error,
+                        raw = error.message,
+                        rateLimited = error.rateLimited,
+                        retryAfterSeconds = error.retryAfterSeconds,
+                        rateLimitKey = error,
                         onRetry = { vm.reload() },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = title.isNotBlank(),

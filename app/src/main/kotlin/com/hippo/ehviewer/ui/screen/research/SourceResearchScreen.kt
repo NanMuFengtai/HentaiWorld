@@ -77,12 +77,18 @@ import com.hippo.ehviewer.search.LocalMirrorState
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.errorLoginHandler
 import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.isRateLimitRetryAction
 import com.hippo.ehviewer.ui.common.joinMeta
 import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
 import com.hippo.ehviewer.ui.common.pageErrorActions
 import com.hippo.ehviewer.ui.common.pagesMetaText
+import com.hippo.ehviewer.ui.common.rateLimitCountdownLabel
+import com.hippo.ehviewer.ui.common.rateLimitCountdownText
+import com.hippo.ehviewer.ui.common.rateLimitWaitSeconds
+import com.hippo.ehviewer.ui.common.rememberRateLimitCountdown
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -164,6 +170,33 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
     val current = vm.current
     val state = vm.stateOf(current)
     val shownQuery = displayQuery.ifBlank { query }
+    val refreshRateLimit = buildList {
+        when {
+            vm.showJmOnly -> {
+                vm.jm.firstError?.let(::add)
+                vm.jm.pageError?.let(::add)
+            }
+            vm.showAll -> {
+                ResearchSource.entries.forEach {
+                    val sourceState = vm.stateOf(it)
+                    sourceState.firstError?.let(::add)
+                    sourceState.pageError?.let(::add)
+                }
+                vm.jm.firstError?.let(::add)
+                vm.jm.pageError?.let(::add)
+            }
+            else -> {
+                state.firstError?.let(::add)
+                state.pageError?.let(::add)
+            }
+        }
+    }.filter { it.rateLimited }.maxByOrNull { rateLimitWaitSeconds(it.retryAfterSeconds) }
+    val refreshCountdown = rememberRateLimitCountdown(
+        retryAfterSeconds = refreshRateLimit?.retryAfterSeconds,
+        enabled = refreshRateLimit != null,
+        resetKey = refreshRateLimit,
+    )
+    val refreshBlocked = refreshRateLimit != null && refreshCountdown.active
 
     DrawerHandle(true)
 
@@ -242,7 +275,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                 },
                 navigationIcon = { NavigationIcon() },
                 actions = {
-                    IconButton(onClick = { vm.retry() }) {
+                    IconButton(onClick = { vm.retry() }, enabled = !refreshBlocked) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
                     }
                 },
@@ -350,7 +383,10 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                 state.items.isEmpty() && state.loading -> Centered { CircularProgressIndicator() }
                 state.items.isEmpty() && state.firstError != null -> Centered {
                     PageErrorNotice(
-                        raw = state.firstError,
+                        raw = state.firstError?.message,
+                        rateLimited = state.firstError?.rateLimited == true,
+                        retryAfterSeconds = state.firstError?.retryAfterSeconds,
+                        rateLimitKey = state.firstError,
                         onRetry = { vm.reload(current) },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = query.isNotBlank(),
@@ -485,7 +521,10 @@ private fun JmOnlyGrid(
     when {
         jm.items.isEmpty() && jm.firstError != null -> Centered {
             PageErrorNotice(
-                raw = jm.firstError,
+                raw = jm.firstError?.message,
+                rateLimited = jm.firstError?.rateLimited == true,
+                retryAfterSeconds = jm.firstError?.retryAfterSeconds,
+                rateLimitKey = jm.firstError,
                 onRetry = { vm.reloadJm() },
                 onBack = { navigator.popBackStack() },
                 hasSwitchSourceQuery = queryText.isNotBlank(),
@@ -606,7 +645,7 @@ private fun AllSourcesGrid(
                 hasItems = state.items.isNotEmpty(),
                 loading = state.loading,
                 loaded = state.loaded,
-                firstError = state.firstError,
+                firstError = state.firstError?.message,
                 canSearch = state.mapping?.canSearch != false,
             )
         }
@@ -614,7 +653,7 @@ private fun AllSourcesGrid(
             hasItems = jm.items.isNotEmpty(),
             loading = jm.loading,
             loaded = jm.loaded,
-            firstError = jm.firstError,
+            firstError = jm.firstError?.message,
             canSearch = true,
         )
         val allPhases = sourcePhases.map { it.second } + jmPhase
@@ -722,7 +761,7 @@ private fun AllSourcesGrid(
                                 hasItems = state.items.isNotEmpty(),
                                 loading = state.loading,
                                 loaded = state.loaded,
-                                firstError = state.firstError,
+                                firstError = state.firstError?.message,
                                 canSearch = state.mapping?.canSearch != false,
                             ),
                         )
@@ -733,7 +772,7 @@ private fun AllSourcesGrid(
                             hasItems = liveJm.items.isNotEmpty(),
                             loading = liveJm.loading,
                             loaded = liveJm.loaded,
-                            firstError = liveJm.firstError,
+                            firstError = liveJm.firstError?.message,
                             canSearch = true,
                         ),
                     )
@@ -938,9 +977,14 @@ private fun SourceHeaderRow(name: String, hint: String) {
 }
 
 @Composable
-private fun failureTitleOf(raw: String?): String? {
-    if (raw.isNullOrBlank()) return null
-    val notice = localizedErrorNoticeMessage(raw, ErrorContext.GENERAL)
+private fun failureTitleOf(error: UiError?): String? {
+    if (error == null || error.message.isBlank()) return null
+    val notice = localizedErrorNoticeMessage(
+        raw = error.message,
+        context = ErrorContext.GENERAL,
+        rateLimited = error.rateLimited,
+        retryAfterSeconds = error.retryAfterSeconds,
+    )
     return if (notice.titleText != null && notice.classification.kind == ErrorKind.UNKNOWN) {
         notice.titleText
     } else {
@@ -962,10 +1006,24 @@ private fun SourceStatusRow(
     name: String,
     phase: SourcePhase,
     onRetry: (() -> Unit)?,
-    rawError: String? = null,
+    rawError: UiError? = null,
     onLogin: (() -> Unit)? = null,
     failureTitle: String? = null,
 ) {
+    val failureNotice = rawError?.let {
+        localizedErrorNoticeMessage(
+            raw = it.message,
+            context = ErrorContext.GENERAL,
+            rateLimited = it.rateLimited,
+            retryAfterSeconds = it.retryAfterSeconds,
+        )
+    }
+    val failureRateLimited = failureNotice?.classification?.kind == ErrorKind.RATE_LIMITED
+    val failureCountdown = rememberRateLimitCountdown(
+        retryAfterSeconds = failureNotice?.classification?.retryAfterSeconds,
+        enabled = failureRateLimited && phase == SourcePhase.FailedFirst,
+        resetKey = rawError?.token ?: 0L,
+    )
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -980,7 +1038,7 @@ private fun SourceStatusRow(
             style = MaterialTheme.typography.labelSmall,
             color = if (phase == SourcePhase.FailedFirst) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val primary = if (phase == SourcePhase.FailedFirst && !rawError.isNullOrBlank()) {
+        val primary = if (phase == SourcePhase.FailedFirst && failureNotice != null) {
             val handlers = buildMap {
                 onRetry?.let {
                     put(ErrorAction.RETRY, it)
@@ -989,17 +1047,28 @@ private fun SourceStatusRow(
                 onLogin?.let { put(ErrorAction.LOGIN, it) }
             }
             pageErrorActions(
-                localizedErrorNoticeMessage(rawError).classification,
+                failureNotice.classification,
                 hasSwitchSourceQuery = false,
             ).firstOrNull { it in handlers }?.let { it to handlers.getValue(it) }
         } else {
             null
         }
         if (primary != null) {
+            val retryBlocked = failureRateLimited && failureCountdown.active && isRateLimitRetryAction(primary.first)
+            val label = if (retryBlocked) {
+                rateLimitCountdownText(
+                    rateLimitCountdownLabel(failureCountdown.remainingSeconds, failureCountdown.approximate),
+                ).orEmpty()
+            } else if (failureRateLimited && primary.first == ErrorAction.RETRY_LATER) {
+                stringResource(R.string.action_retry)
+            } else {
+                stringResource(primary.first.labelRes)
+            }
             Spacer(Modifier.width(8.dp))
             RetryButton(
                 onClick = primary.second,
-                text = stringResource(primary.first.labelRes),
+                enabled = !retryBlocked,
+                text = label,
             )
         }
     }
@@ -1058,11 +1127,24 @@ private fun LoadingMoreIndicator() {
 @Composable
 private fun PageErrorFooter(
     enabled: Boolean,
-    rawError: String?,
+    rawError: UiError?,
     onRetry: () -> Unit,
     onLogin: (() -> Unit)? = null,
 ) {
-    val message = rawError?.let { localizedErrorNoticeMessage(it) }
+    val message = rawError?.let {
+        localizedErrorNoticeMessage(
+            raw = it.message,
+            context = ErrorContext.GENERAL,
+            rateLimited = it.rateLimited,
+            retryAfterSeconds = it.retryAfterSeconds,
+        )
+    }
+    val rateLimited = message?.classification?.kind == ErrorKind.RATE_LIMITED
+    val countdown = rememberRateLimitCountdown(
+        retryAfterSeconds = message?.classification?.retryAfterSeconds,
+        enabled = rateLimited,
+        resetKey = rawError?.token ?: 0L,
+    )
     val handlers = buildMap {
         put(ErrorAction.RETRY, onRetry)
         put(ErrorAction.RETRY_LATER, onRetry)
@@ -1071,6 +1153,16 @@ private fun PageErrorFooter(
     val primary = message?.let { notice ->
         pageErrorActions(notice.classification, hasSwitchSourceQuery = false).firstOrNull { it in handlers }
     } ?: ErrorAction.RETRY
+    val retryBlocked = rateLimited && countdown.active && isRateLimitRetryAction(primary)
+    val label = if (retryBlocked) {
+        rateLimitCountdownText(rateLimitCountdownLabel(countdown.remainingSeconds, countdown.approximate)).orEmpty()
+    } else if (primary == ErrorAction.RETRY) {
+        stringResource(R.string.search_retry_page)
+    } else if (rateLimited && primary == ErrorAction.RETRY_LATER) {
+        stringResource(R.string.action_retry)
+    } else {
+        stringResource(primary.labelRes)
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1083,12 +1175,8 @@ private fun PageErrorFooter(
         )
         RetryButton(
             onClick = handlers.getValue(primary),
-            enabled = enabled,
-            text = if (primary == ErrorAction.RETRY) {
-                stringResource(R.string.search_retry_page)
-            } else {
-                stringResource(primary.labelRes)
-            },
+            enabled = enabled && !retryBlocked,
+            text = label,
         )
     }
 }

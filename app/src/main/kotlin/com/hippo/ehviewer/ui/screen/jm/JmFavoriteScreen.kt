@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -44,11 +45,14 @@ import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.errorLoginHandler
 import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.rememberRateLimitRetryBlocked
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.destinations.JmDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.JmLoginScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -63,7 +67,7 @@ private class FavoritePages : androidx.lifecycle.ViewModel() {
     var page = 0
     var total by mutableStateOf(0)
     var loading by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
     var loadedOnce by mutableStateOf(false)
 
     fun load(reset: Boolean = false) {
@@ -71,6 +75,7 @@ private class FavoritePages : androidx.lifecycle.ViewModel() {
         val user = JmAuth.user
         val next = if (reset) 1 else page + 1
         loading = true
+        error = null
         viewModelScope.launch {
             try {
                 com.hippo.ehviewer.ui.main.sectionRequest("jm-favorites", next)
@@ -84,7 +89,7 @@ private class FavoritePages : androidx.lifecycle.ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "载入失败"
+                error = e.toUiError(e.message ?: "载入失败")
             } finally {
                 loading = false
             }
@@ -106,13 +111,17 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
     val loading = vm.loading
     val loadedOnce = vm.loadedOnce || error != null
     val loggedIn = JmAuth.loggedIn
+    val retryBlocked = rememberRateLimitRetryBlocked(error)
+    val retryBlockedState = rememberUpdatedState(retryBlocked)
     LaunchedEffect(vm) {
         if (!vm.loadedOnce) vm.load()
     }
     LaunchedEffect(gridState, vm) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (last >= 0 && last >= vm.items.size - 6 && vm.items.size < vm.total) vm.load()
+                if (!retryBlockedState.value && last >= 0 && last >= vm.items.size - 6 && vm.items.size < vm.total) {
+                    vm.load()
+                }
             }
     }
 
@@ -121,8 +130,10 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
     val pullRefresh = rememberPullRefresh(
         isLoading = { vm.loading },
         onRefresh = {
-            headerReset.request()
-            vm.load(reset = true)
+            if (!retryBlocked) {
+                headerReset.request()
+                vm.load(reset = true)
+            }
         },
     )
     Scaffold(
@@ -155,7 +166,10 @@ fun AnimatedVisibilityScope.JmFavoriteScreen(navigator: DestinationsNavigator) =
                 items.isEmpty() && loadedOnce -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (error != null) {
                         PageErrorNotice(
-                            raw = error,
+                            raw = error.message,
+                            rateLimited = error.rateLimited,
+                            retryAfterSeconds = error.retryAfterSeconds,
+                            rateLimitKey = error,
                             onRetry = { vm.load(reset = true) },
                             onBack = if (hostPadding == null) ({ navigator.popBackStack() }) else null,
                             onLogin = errorLoginHandler(navigator, SiteKey.JM),
