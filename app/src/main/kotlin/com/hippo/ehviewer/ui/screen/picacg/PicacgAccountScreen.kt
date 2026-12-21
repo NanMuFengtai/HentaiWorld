@@ -37,6 +37,8 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.loginErrorNoticeMessage
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -143,10 +145,14 @@ fun AnimatedVisibilityScope.PicacgAccountScreen(navigator: DestinationsNavigator
                 }
                 state.error?.let { message ->
                     Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                    val notice = loginErrorNoticeMessage(message)
+                    ErrorNotice(
+                        classification = notice.classification,
+                        titleText = notice.titleText,
+                        modifier = Modifier.fillMaxWidth(),
+                        actionHandlers = emptyMap(),
+                        actions = emptyList(),
+                        compact = true,
                     )
                 }
             }

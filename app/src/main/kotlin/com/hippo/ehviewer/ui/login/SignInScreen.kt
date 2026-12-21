@@ -71,12 +71,12 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.error.ErrorClassification
 import com.hippo.ehviewer.error.ErrorContext
 import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.WebViewSignInScreenDestination
 import com.hippo.ehviewer.ui.openBrowser
-import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -97,6 +97,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) = Scr
     var passwordHidden by rememberSaveable { mutableStateOf(true) }
     var signInJob by remember { mutableStateOf<Job?>(null) }
     var showCookieDialog by rememberSaveable { mutableStateOf(false) }
+    var signInFailure by remember { mutableStateOf<ErrorClassification?>(null) }
 
     fun signIn() {
         if (signInJob?.isActive == true) return
@@ -113,6 +114,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) = Scr
             showPasswordError = false
         }
         focusManager.clearFocus()
+        signInFailure = null
         isProgressIndicatorVisible = true
 
         EhUtils.signOut()
@@ -123,20 +125,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) = Scr
                 withUIContext {
                     focusManager.clearFocus()
                     isProgressIndicatorVisible = false
-                    val failure = ErrorMapper.classify(it, ErrorContext.GENERAL)
-                    awaitConfirmationOrCancel(
-                        confirmText = R.string.get_it,
-                        title = R.string.sign_in_failed,
-                        showCancelButton = false,
-                        text = {
-                            Text(
-                                """
-                                ${stringResource(failure.titleRes)}
-                                ${stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))}
-                                """.trimIndent(),
-                            )
-                        },
-                    )
+                    signInFailure = ErrorMapper.classify(it, ErrorContext.GENERAL)
                 }
             }.onSuccess {
                 postLogin()
@@ -196,6 +185,40 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) = Scr
                     postLogin()
                     showCookieDialog = false
                     null
+                }
+            },
+        )
+    }
+
+    signInFailure?.let { failure ->
+        AlertDialog(
+            onDismissRequest = { signInFailure = null },
+            title = { Text(text = stringResource(R.string.sign_in_failed)) },
+            text = {
+                Text(
+                    """
+                    ${stringResource(failure.titleRes)}
+                    ${stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))}
+                    """.trimIndent(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { signInFailure = null },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(text = stringResource(R.string.get_it))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        signInFailure = null
+                        navigator.navigate(WebViewSignInScreenDestination)
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(text = stringResource(R.string.sign_in_via_webview))
                 }
             },
         )

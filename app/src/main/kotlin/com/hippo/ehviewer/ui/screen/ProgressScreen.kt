@@ -22,15 +22,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.big.SadAndroid
 import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.error.ErrorAction
+import com.hippo.ehviewer.error.ErrorClassification
 import com.hippo.ehviewer.error.ErrorContext
-import com.hippo.ehviewer.error.ErrorMapper
+import com.hippo.ehviewer.error.ErrorKind
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.ErrorNoticeMessage
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
+import com.hippo.ehviewer.ui.common.pageErrorHandlers
 import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -38,14 +44,65 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.navigate
 
+/** 跳页中间页参数是否明确无效（旧深链 / 失效 token / 非法页码）。 */
+internal fun isInvalidProgressParams(gid: Long, token: String, page: Int): Boolean = gid == -1L || token == "invalid" || page == -1
+
+/**
+ * 跳页中间页的错误分类：
+ * - 参数无效：用「被玩坏了」作标题、只留返回（不再原样重试死循环）；
+ * - 其余错误：按现有人话匹配 / ErrorMapper 分类，并保留原始错误文本作可折叠详情。
+ */
+internal fun progressErrorNotice(error: String, invalidParams: Boolean): ErrorNoticeMessage {
+    if (invalidParams) {
+        return ErrorNoticeMessage(
+            classification = ErrorClassification(
+                kind = ErrorKind.UNKNOWN,
+                titleRes = R.string.error_something_wrong_happened,
+                reasonRes = null,
+                actions = listOf(ErrorAction.BACK),
+                technicalDetail = null,
+            ),
+        )
+    }
+    val raw = error.trim()
+    val base = localizedErrorNoticeMessage(raw, ErrorContext.GENERAL)
+    val detail = base.classification.technicalDetail?.takeIf { it.isNotBlank() } ?: raw.takeIf { it.isNotEmpty() }
+    return if (detail == base.classification.technicalDetail) {
+        base
+    } else {
+        base.copy(classification = base.classification.copy(technicalDetail = detail))
+    }
+}
+
+/**
+ * 跳页中间页的按钮动作：参数无效 / 不存在（404）/ 解析失败重试同一个请求也不会变，只留「返回」；
+ * 网络类、登录失效、限流等按分类给动作并追加「返回」；登录失效额外补「重试」，
+ * 因为登录返回后本页不会自动重载。页面没有可换源的标题/关键词，去掉换源搜索。
+ */
+internal fun progressErrorActions(
+    classification: ErrorClassification,
+    invalidParams: Boolean,
+): List<ErrorAction> {
+    if (invalidParams) return listOf(ErrorAction.BACK)
+    if (classification.kind == ErrorKind.NOT_FOUND || classification.kind == ErrorKind.PARSE_FAILED) {
+        return listOf(ErrorAction.BACK)
+    }
+    val actions = classification.actions.filter { it != ErrorAction.SWITCH_SOURCE && it != ErrorAction.BACK }.toMutableList()
+    if (classification.kind == ErrorKind.AUTH_EXPIRED && ErrorAction.RETRY !in actions) {
+        actions.add(ErrorAction.RETRY)
+    }
+    return (actions + ErrorAction.BACK).distinct()
+}
+
 @Destination<RootGraph>
 @Composable
 fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, navigator: DestinationsNavigator) = Screen(navigator) {
     val wrong = stringResource(id = R.string.error_something_wrong_happened)
+    val invalidParams = isInvalidProgressParams(gid, token, page)
     var error by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(error) {
         if (error.isEmpty()) {
-            if (gid == -1L || token == "invalid" || page == -1) {
+            if (invalidParams) {
                 error = wrong
             } else {
                 runSuspendCatching {
@@ -66,10 +123,16 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
         contentAlignment = Alignment.Center,
     ) {
         if (error.isNotBlank()) {
+            val notice = progressErrorNotice(error, invalidParams)
             ErrorNotice(
-                classification = ErrorMapper.classifyMessage(error, ErrorContext.GENERAL),
-                actionHandlers = mapOf(ErrorAction.RETRY to { error = "" }),
-                actions = listOf(ErrorAction.RETRY),
+                classification = notice.classification,
+                titleText = notice.titleText,
+                actionHandlers = pageErrorHandlers(
+                    onRetry = { error = "" },
+                    onBack = { navigator.popBackStack() },
+                    onLogin = errorLoginHandler(navigator, SiteKey.EH),
+                ),
+                actions = progressErrorActions(notice.classification, invalidParams),
                 modifier = Modifier.padding(24.dp),
             )
         } else {
