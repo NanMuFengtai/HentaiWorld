@@ -13,11 +13,14 @@ import androidx.paging.cachedIn
 import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.util.withIOContext
+import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_TOPLIST
 import com.hippo.ehviewer.ui.tools.foldToLoadResult
 import com.hippo.ehviewer.ui.tools.prevKeyAfterLoad
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.tarsin.coroutines.runSuspendCatching
@@ -29,9 +32,17 @@ class GalleryListViewModel(lub: ListUrlBuilder, savedStateHandle: SavedStateHand
         mutableStateOf(lub)
     }
 
+    /** 当前 PagingSource；自动屏蔽规则变化时 invalidate，下一次加载会按新规则过滤。 */
+    @Volatile
+    private var pagingSource: PagingSource<String, BaseGalleryInfo>? = null
+
     // Use a smaller prefetch distance to avoid prepending an additional page after jumping
     val data = Pager(PagingConfig(25, prefetchDistance = 20)) {
         object : PagingSource<String, BaseGalleryInfo>() {
+            init {
+                pagingSource = this
+            }
+
             private val sequence = java.util.concurrent.atomic.AtomicInteger()
             override fun getRefreshKey(state: PagingState<String, BaseGalleryInfo>): String? = null
             override suspend fun load(params: LoadParams<String>) = withIOContext {
@@ -84,4 +95,13 @@ class GalleryListViewModel(lub: ListUrlBuilder, savedStateHandle: SavedStateHand
             }
         }
     }.flow.cachedIn(viewModelScope)
+
+    init {
+        viewModelScope.launch {
+            // StateFlow 的首个值是当前规则；跳过它，避免首次收集就多余 invalidate 一次。
+            AutoBlockStore.rules.drop(1).collect {
+                pagingSource?.invalidate()
+            }
+        }
+    }
 }

@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ehviewer.core.source.search.QueryMapping
 import com.ehviewer.core.util.withIOContext
+import com.hippo.ehviewer.block.AutoBlockStore
+import com.hippo.ehviewer.block.filterAutoBlocked
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmSearchCode
 import com.hippo.ehviewer.jm.toAlbumItem
@@ -71,6 +73,9 @@ class JmSearchState {
         internal set
     var hasMore by mutableStateOf(false)
         internal set
+
+    /** 已取得的原始条目数（自动屏蔽过滤前）；过滤后仍按原始总量判断是否还有下一页。 */
+    internal var rawLoaded = 0
     var timedOut by mutableStateOf(false)
         internal set
 
@@ -306,6 +311,7 @@ class SourceResearchViewModel(
             jm.items = emptyList()
             jm.page = 0
             jm.hasMore = false
+            jm.rawLoaded = 0
             jm.loaded = false
             jm.firstError = null
             jm.pageError = null
@@ -341,14 +347,21 @@ class SourceResearchViewModel(
                     )
                 }
                 if (token != jm.requestId) return@launch
+                val visibleContent = filterAutoBlocked(
+                    result.content,
+                    AutoBlockStore.snapshot(),
+                    title = { it.name },
+                    tags = { emptyList() },
+                )
+                jm.rawLoaded = if (reset) result.content.size else jm.rawLoaded + result.content.size
                 jm.items = if (reset) {
-                    result.content.distinctBy { it.albumId }
+                    visibleContent.distinctBy { it.albumId }
                 } else {
                     val seen = jm.items.mapTo(HashSet()) { it.albumId }
-                    jm.items + result.content.filter { seen.add(it.albumId) }
+                    jm.items + visibleContent.filter { seen.add(it.albumId) }
                 }
                 jm.page = page
-                jm.hasMore = result.content.isNotEmpty() && jm.items.size < result.total
+                jm.hasMore = result.content.isNotEmpty() && jm.rawLoaded < result.total
                 jm.loaded = true
                 jm.firstError = null
                 jm.pageError = null
@@ -401,7 +414,13 @@ class SourceResearchViewModel(
             return null
         }
         val item = album.toAlbumItem()
-        return item.takeIf { it.albumId == albumId && !JmApi.run { it.isPlaceholder() } }
+        val visible = filterAutoBlocked(
+            listOf(item),
+            AutoBlockStore.snapshot(),
+            title = { it.name },
+            tags = { emptyList() },
+        )
+        return visible.firstOrNull()?.takeIf { it.albumId == albumId && !JmApi.run { it.isPlaceholder() } }
     }
 
     fun showSingle(source: ResearchSource = current) {

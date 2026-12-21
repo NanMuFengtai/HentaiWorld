@@ -102,6 +102,9 @@ object Settings : DataStorePreferences(null) {
     val requestNews = boolPref("request_news", false).observed { updateWhenRequestNewsChanges() }
     val hideHvEvents = boolPref("hide_hv_events", false)
 
+    /** 自动屏蔽规则（JSON 数组）；读写统一走 `AutoBlockStore`，默认空规则。 */
+    val autoBlockRules = stringOrNullPref("auto_block_rules")
+
     // Content source
     val contentSource = intPref("content_source", 0)
 

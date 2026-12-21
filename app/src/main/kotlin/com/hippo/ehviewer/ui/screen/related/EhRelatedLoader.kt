@@ -30,7 +30,8 @@ object EhRelatedLoader {
             val batches = ArrayList<List<BaseGalleryInfo>>()
             for (term in terms) {
                 val url = ListUrlBuilder(mode = ListUrlBuilder.MODE_TAG, keyword = term).build()
-                val result = withIOContext { EhEngine.getGalleryList(url) }
+                // 详情页相关推荐不是发现列表：不套用自动屏蔽，保持原有推荐行为。
+                val result = withIOContext { EhEngine.getGalleryList(url, applyAutoBlock = false) }
                 val list = result.galleryInfoList
                 if (list.isEmpty()) continue
                 batches += list

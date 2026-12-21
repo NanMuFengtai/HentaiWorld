@@ -28,6 +28,8 @@ import com.ehviewer.core.network.EhCookieStore
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.block.AutoBlockStore
+import com.hippo.ehviewer.block.filterAutoBlocked
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
 import com.hippo.ehviewer.client.data.fillInfo
 import com.hippo.ehviewer.client.data.filterComments
@@ -48,6 +50,7 @@ import com.hippo.ehviewer.client.parser.FavoritesParser
 import com.hippo.ehviewer.client.parser.GalleryApiParser
 import com.hippo.ehviewer.client.parser.GalleryDetailParser
 import com.hippo.ehviewer.client.parser.GalleryListParser
+import com.hippo.ehviewer.client.parser.GalleryListResult
 import com.hippo.ehviewer.client.parser.GalleryMultiPageViewerPTokenParser
 import com.hippo.ehviewer.client.parser.GalleryPageParser
 import com.hippo.ehviewer.client.parser.GalleryTokenApiParser
@@ -258,9 +261,16 @@ object EhEngine {
         return ehRequest(url, referer).fetchUsingAsText(GalleryPageParser::parse)
     }
 
-    suspend fun getGalleryList(url: String) = ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryListParser::parse)
-        .apply { galleryInfoList.fillInfo(url, true) }
-        .takeUnless { it.galleryInfoList.isEmpty() } ?: GalleryListParser.emptyResult
+    /**
+     * @param applyAutoBlock 发现列表/搜索为 true；详情页相关推荐等非发现页传 false，保持旧行为。
+     */
+    suspend fun getGalleryList(url: String, applyAutoBlock: Boolean = true): GalleryListResult {
+        val result = ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryListParser::parse)
+        val rawCount = result.galleryInfoList.size
+        result.galleryInfoList.fillInfo(url, filter = true, applyAutoBlock = applyAutoBlock)
+        // 页面原本有结果但全被过滤时保留 prev/next 翻页 token；只有服务端真给空页才回空结果。
+        return if (result.galleryInfoList.isEmpty() && rawCount == 0) GalleryListParser.emptyResult else result
+    }
 
     suspend fun getGalleryDetail(url: String) = ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryDetailParser::parse).run {
         event?.let {
@@ -468,14 +478,34 @@ object EhEngine {
         }
     }.fetchUsingAsText(GalleryTokenApiParser::parse)
 
-    private suspend fun MutableList<BaseGalleryInfo>.fillInfo(url: String, filter: Boolean = false) = with(EhFilter) {
+    private suspend fun MutableList<BaseGalleryInfo>.fillInfo(
+        url: String,
+        filter: Boolean = false,
+        applyAutoBlock: Boolean = true,
+    ) = with(EhFilter) {
         if (filter) removeAllSuspend { filterTitle(it) || filterUploader(it) }
+        val autoRules = if (filter && applyAutoBlock) AutoBlockStore.snapshot() else emptyList()
         val hasTags = any { !it.simpleTags.isNullOrEmpty() }
         val hasPages = any { it.pages != 0 }
         val hasRated = any { it.rated }
-        val needApi = filter && needTags() && !hasTags || Settings.showGalleryPages.value && !hasPages || hasRated
+        val needOldTags = filter && needTags() && !hasTags
+        // 自动屏蔽有标签规则且任一项缺 simpleTags：沿用同一批量 gdata 补标签，不逐条请求。
+        val needAutoTags = filter && applyAutoBlock && autoRules.any { it.matchTag } && any { it.simpleTags.isNullOrEmpty() }
+        val needApi = needOldTags || needAutoTags || Settings.showGalleryPages.value && !hasPages || hasRated
         if (needApi) fillGalleryListByApi(this@fillInfo, url)
         if (filter) removeAllSuspend { filterUploader(it) || filterTag(it) || filterTagNamespace(it) }
+        if (filter && applyAutoBlock && autoRules.isNotEmpty()) {
+            val visible = filterAutoBlocked(
+                this@fillInfo,
+                autoRules,
+                title = { it.title ?: it.titleJpn.orEmpty() },
+                tags = { it.simpleTags.orEmpty() },
+            )
+            if (visible.size != this@fillInfo.size) {
+                this@fillInfo.clear()
+                this@fillInfo.addAll(visible)
+            }
+        }
         forEach {
             // 本地收藏独立于网络夹槽位（25 版拆义）
             it.localFavorited = EhDB.containLocalFavorites(it.site, it.gid)
