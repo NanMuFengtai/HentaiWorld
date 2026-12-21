@@ -37,6 +37,9 @@ class EhSyncStore(private val historyLimit: Int) : SyncSource, SyncSink, SyncDel
         else -> emptyMap()
     }
 
+    /** 本机隐藏的收藏（仅移除本地）在 WebDAV 同步里不推 SET，也不能被当成删除生成 DEL。 */
+    override suspend fun suppressedSlots(entity: String): Set<String> = if (entity == SyncEntity.FAVORITE) EhDB.syncSuppressedFavoriteSlots() else emptySet()
+
     override suspend fun apply(entity: String, live: Map<String, SyncOp>, tombstones: Map<String, SyncOp>) {
         when (entity) {
             SyncEntity.GALLERY -> {
