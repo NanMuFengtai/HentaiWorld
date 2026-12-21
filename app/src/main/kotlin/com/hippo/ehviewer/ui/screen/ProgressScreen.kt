@@ -76,7 +76,8 @@ internal fun progressErrorNotice(error: String, invalidParams: Boolean): ErrorNo
 
 /**
  * 跳页中间页的按钮动作：参数无效 / 不存在（404）/ 解析失败重试同一个请求也不会变，只留「返回」；
- * 网络类、登录失效、限流等按分类给动作并追加「返回」。页面没有可换源的标题/关键词，去掉换源搜索。
+ * 网络类、登录失效、限流等按分类给动作并追加「返回」；登录失效额外补「重试」，
+ * 因为登录返回后本页不会自动重载。页面没有可换源的标题/关键词，去掉换源搜索。
  */
 internal fun progressErrorActions(
     classification: ErrorClassification,
@@ -86,7 +87,10 @@ internal fun progressErrorActions(
     if (classification.kind == ErrorKind.NOT_FOUND || classification.kind == ErrorKind.PARSE_FAILED) {
         return listOf(ErrorAction.BACK)
     }
-    val actions = classification.actions.filter { it != ErrorAction.SWITCH_SOURCE && it != ErrorAction.BACK }
+    val actions = classification.actions.filter { it != ErrorAction.SWITCH_SOURCE && it != ErrorAction.BACK }.toMutableList()
+    if (classification.kind == ErrorKind.AUTH_EXPIRED && ErrorAction.RETRY !in actions) {
+        actions.add(ErrorAction.RETRY)
+    }
     return (actions + ErrorAction.BACK).distinct()
 }
 

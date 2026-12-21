@@ -176,38 +176,56 @@ class LocalizedErrorTest {
     }
 
     @Test
-    fun `登录表单失败用分类人话标题与建议，原始文本留在可折叠详情`() {
+    fun `登录表单失败保留已知人话主文案，原始文本仍在可折叠详情`() {
         val wrongPassword = loginErrorNoticeMessage("账号或密码错误")
+        assertEquals("账号或密码错误", wrongPassword.titleText)
         assertEquals(ErrorKind.AUTH_EXPIRED, wrongPassword.classification.kind)
-        assertEquals(R.string.error_auth_title, wrongPassword.classification.titleRes)
-        assertEquals(R.string.error_auth_reason, wrongPassword.classification.reasonRes)
         assertEquals("账号或密码错误", wrongPassword.classification.technicalDetail)
-        assertNull(wrongPassword.titleText)
+        // 已知人话已是主文案，不再叠加分类原因，也不会显示成「登录已过期」。
+        assertNull(errorNoticeReasonRes(wrongPassword.classification, wrongPassword.titleText))
+
+        val picacgWrongPassword = loginErrorNoticeMessage("哔咔账号或密码不正确")
+        assertEquals("哔咔账号或密码不正确", picacgWrongPassword.titleText)
+        assertEquals(ErrorKind.AUTH_EXPIRED, picacgWrongPassword.classification.kind)
+        assertEquals("哔咔账号或密码不正确", picacgWrongPassword.classification.technicalDetail)
+
+        val clockSkew = loginErrorNoticeMessage("设备时间与哔咔服务器差太多，先校准系统时间")
+        assertEquals("设备时间与哔咔服务器差太多，先校准系统时间", clockSkew.titleText)
+        assertEquals(ErrorKind.UNKNOWN, clockSkew.classification.kind)
+        assertEquals("设备时间与哔咔服务器差太多，先校准系统时间", clockSkew.classification.technicalDetail)
+        assertNull(errorNoticeReasonRes(clockSkew.classification, clockSkew.titleText))
 
         val offline = loginErrorNoticeMessage("连不上哔咔，检查网络或代理")
+        assertEquals("连不上哔咔，检查网络或代理", offline.titleText)
         assertEquals(ErrorKind.OFFLINE, offline.classification.kind)
         assertEquals(R.string.error_offline_title, offline.classification.titleRes)
         assertEquals(R.string.error_check_network, offline.classification.reasonRes)
         assertEquals("连不上哔咔，检查网络或代理", offline.classification.technicalDetail)
 
         val parse = loginErrorNoticeMessage("禁漫接口返回空数据")
+        assertEquals("禁漫接口返回空数据", parse.titleText)
         assertEquals(ErrorKind.PARSE_FAILED, parse.classification.kind)
         assertEquals(R.string.error_parse_title, parse.classification.titleRes)
         assertEquals(R.string.error_parse_reason, parse.classification.reasonRes)
         assertEquals("禁漫接口返回空数据", parse.classification.technicalDetail)
 
+        // 未识别的技术文本：主文案回退分类标题 + 建议，原文仅在折叠详情。
         val timeout = loginErrorNoticeMessage("java.net.SocketTimeoutException: read timed out")
+        assertNull(timeout.titleText)
         assertEquals(ErrorKind.TIMEOUT, timeout.classification.kind)
         assertEquals(R.string.error_timeout_title, timeout.classification.titleRes)
+        assertEquals(R.string.error_check_network, timeout.classification.reasonRes)
         assertEquals("java.net.SocketTimeoutException: read timed out", timeout.classification.technicalDetail)
 
         val unknown = loginErrorNoticeMessage("HTTP 418")
+        assertNull(unknown.titleText)
         assertEquals(ErrorKind.UNKNOWN, unknown.classification.kind)
         assertEquals(R.string.error_unknown_title, unknown.classification.titleRes)
         assertEquals("HTTP 418", unknown.classification.technicalDetail)
 
-        // 空白原文兜底成「登录失败」，仍走分类并保留可展开详情。
+        // 空白原文兜底成「登录失败」，作为主文案并保留可展开详情。
         val blank = loginErrorNoticeMessage("   ")
+        assertEquals("登录失败", blank.titleText)
         assertEquals(ErrorKind.AUTH_EXPIRED, blank.classification.kind)
         assertEquals("登录失败", blank.classification.technicalDetail)
     }

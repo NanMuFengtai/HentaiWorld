@@ -116,6 +116,7 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
                 val notice = loginErrorNoticeMessage(raw)
                 ErrorNotice(
                     classification = notice.classification,
+                    titleText = notice.titleText,
                     modifier = Modifier.fillMaxWidth(),
                     actionHandlers = emptyMap(),
                     actions = emptyList(),

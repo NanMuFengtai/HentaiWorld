@@ -69,7 +69,11 @@ class ProgressScreenErrorTest {
     fun `登录失效与限流按分类给动作并追加返回`() {
         val auth = progressErrorNotice("HTTP 401", invalidParams = false)
         assertEquals(ErrorKind.AUTH_EXPIRED, auth.classification.kind)
-        assertEquals(listOf(ErrorAction.LOGIN, ErrorAction.BACK), progressErrorActions(auth.classification, false))
+        val authActions = progressErrorActions(auth.classification, false)
+        assertEquals(listOf(ErrorAction.LOGIN, ErrorAction.RETRY, ErrorAction.BACK), authActions)
+        // 登录失效的「重试」必须能真正挂上回调（登录返回后 error 仍在，需要重新兑换 token）。
+        val handlers = pageErrorHandlers(onRetry = {}, onBack = {}, onLogin = {})
+        assertEquals(listOf(ErrorAction.LOGIN, ErrorAction.RETRY, ErrorAction.BACK), errorNoticeActions(authActions, handlers.keys))
 
         val rate = progressErrorNotice("请求太频繁，稍后重试", invalidParams = false)
         assertEquals(ErrorKind.RATE_LIMITED, rate.classification.kind)

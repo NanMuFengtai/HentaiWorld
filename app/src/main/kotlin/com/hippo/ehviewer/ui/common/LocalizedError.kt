@@ -106,8 +106,11 @@ fun localizedErrorNoticeMessage(
 }
 
 /**
- * 登录表单内联错误：先用现有人话匹配得到类别，再按类别生成统一的人话标题/建议，
- * 原始错误文本只放进可折叠的「错误详情」（表单自己的「登录」按钮就是重试入口）。
+ * 登录表单内联错误：
+ * - 已识别的本地化人话（账号/密码错误、哔咔设备时间不同步、连不上哔咔等）保留作主文案，
+ *   不因类别是 AUTH_EXPIRED/UNKNOWN 改写成「登录已过期」或「加载失败」；
+ * - 未识别的技术文本回退到分类标题 + 建议；
+ * - 原始错误文本始终放进可折叠的「错误详情」（表单自己的「登录」按钮就是重试入口）。
  */
 fun loginErrorNoticeMessage(raw: String): ErrorNoticeMessage {
     val text = raw.trim().ifEmpty { "登录失败" }
@@ -119,6 +122,7 @@ fun loginErrorNoticeMessage(raw: String): ErrorNoticeMessage {
             context = ErrorContext.GENERAL,
             technicalDetail = detail,
         ),
+        titleText = matched.titleText,
     )
 }
 

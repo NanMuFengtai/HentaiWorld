@@ -148,6 +148,7 @@ fun AnimatedVisibilityScope.PicacgAccountScreen(navigator: DestinationsNavigator
                     val notice = loginErrorNoticeMessage(message)
                     ErrorNotice(
                         classification = notice.classification,
+                        titleText = notice.titleText,
                         modifier = Modifier.fillMaxWidth(),
                         actionHandlers = emptyMap(),
                         actions = emptyList(),
