@@ -325,7 +325,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
             LaunchedEffect(gridState, current, state.items.size) {
                 snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
                     .collect { last ->
-                        if (state.items.isNotEmpty() && last >= state.items.size - 6) vm.loadMore()
+                        if (!state.pendingContinuation && state.items.isNotEmpty() && last >= state.items.size - 6) vm.loadMore()
                     }
             }
 
@@ -398,6 +398,23 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                         modifier = Modifier.padding(24.dp),
                     )
                 }
+                state.items.isEmpty() && state.loaded && state.pendingContinuation -> Centered {
+                    if (state.pageError != null) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            PageErrorFooter(
+                                enabled = !state.loading,
+                                rawError = state.pageError,
+                                onRetry = { vm.continuePending(current) },
+                                onLogin = errorLoginHandler(navigator, current.siteKey),
+                            )
+                        }
+                    } else {
+                        ContinueLoadRow(
+                            text = "继续加载 ${current.displayName}",
+                            onClick = { vm.continuePending(current) },
+                        )
+                    }
+                }
                 state.items.isEmpty() && state.loaded -> Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -437,6 +454,17 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                                 rawError = state.pageError,
                                 onRetry = { vm.retryFailedPage(current) },
                                 onLogin = errorLoginHandler(navigator, current.siteKey),
+                            )
+                        }
+                    } else if (state.pendingContinuation) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "continue-pending-single") {
+                            ContinueLoadRow(
+                                text = if (state.items.isEmpty()) {
+                                    "继续加载 ${current.displayName}"
+                                } else {
+                                    "继续加载 ${current.displayName}（已 ${state.items.size} 条）"
+                                },
+                                onClick = { vm.continuePending(current) },
                             )
                         }
                     }
@@ -515,7 +543,7 @@ private fun JmOnlyGrid(
     LaunchedEffect(gridState, vm, jm.items.size) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (jm.items.isNotEmpty() && last >= jm.items.size - 6) vm.loadMoreJm()
+                if (!jm.pendingContinuation && jm.items.isNotEmpty() && last >= jm.items.size - 6) vm.loadMoreJm()
             }
     }
     when {
@@ -535,6 +563,24 @@ private fun JmOnlyGrid(
                 loading = jm.loading,
                 modifier = Modifier.padding(24.dp),
             )
+        }
+        jm.items.isEmpty() && jm.loading -> Centered { CircularProgressIndicator() }
+        jm.items.isEmpty() && jm.loaded && jm.pendingContinuation -> Centered {
+            if (jm.pageError != null) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    PageErrorFooter(
+                        enabled = !jm.loading,
+                        rawError = jm.pageError,
+                        onRetry = { vm.continuePendingJm() },
+                        onLogin = errorLoginHandler(navigator, SiteKey.JM),
+                    )
+                }
+            } else {
+                ContinueLoadRow(
+                    text = "继续加载 禁漫",
+                    onClick = { vm.continuePendingJm() },
+                )
+            }
         }
         jm.items.isEmpty() && jm.loaded -> Centered {
             Column(
@@ -584,6 +630,17 @@ private fun JmOnlyGrid(
                         rawError = jm.pageError,
                         onRetry = { vm.retryFailedPageJm() },
                         onLogin = errorLoginHandler(navigator, SiteKey.JM),
+                    )
+                }
+            } else if (jm.pendingContinuation) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "continue-pending-jm-only") {
+                    ContinueLoadRow(
+                        text = if (jm.items.isEmpty()) {
+                            "继续加载 禁漫"
+                        } else {
+                            "继续加载 禁漫（已 ${jm.items.size} 条）"
+                        },
+                        onClick = { vm.continuePendingJm() },
                     )
                 }
             } else if (jm.hasMore && jm.items.size >= AUTO_PAGE_LIMIT) {
@@ -647,6 +704,7 @@ private fun AllSourcesGrid(
                 loaded = state.loaded,
                 firstError = state.firstError?.message,
                 canSearch = state.mapping?.canSearch != false,
+                pendingContinuation = state.pendingContinuation,
             )
         }
         val jmPhase = sourcePhase(
@@ -655,6 +713,7 @@ private fun AllSourcesGrid(
             loaded = jm.loaded,
             firstError = jm.firstError?.message,
             canSearch = true,
+            pendingContinuation = jm.pendingContinuation,
         )
         val allPhases = sourcePhases.map { it.second } + jmPhase
         val visibleSources = sourcePhases.filter { isMainSection(it.second) }
@@ -763,6 +822,7 @@ private fun AllSourcesGrid(
                                 loaded = state.loaded,
                                 firstError = state.firstError?.message,
                                 canSearch = state.mapping?.canSearch != false,
+                                pendingContinuation = state.pendingContinuation,
                             ),
                         )
                     }
@@ -774,6 +834,7 @@ private fun AllSourcesGrid(
                             loaded = liveJm.loaded,
                             firstError = liveJm.firstError?.message,
                             canSearch = true,
+                            pendingContinuation = liveJm.pendingContinuation,
                         ),
                     )
                     val liveTotal = liveSources.sumOf { vm.stateOf(it).items.size } +
@@ -782,19 +843,21 @@ private fun AllSourcesGrid(
                     for (source in liveSources) {
                         val state = vm.stateOf(source)
                         val footer = state.loading || state.pageError != null ||
+                            state.pendingContinuation ||
                             (state.hasMore && state.items.size >= AUTO_PAGE_LIMIT)
                         val span = 1 + state.items.size + if (footer) 1 else 0
                         if (last < cursor + span) {
-                            if (state.items.size < AUTO_PAGE_LIMIT && state.pageError == null) vm.loadMore(source)
+                            if (!state.pendingContinuation && state.items.size < AUTO_PAGE_LIMIT && state.pageError == null) vm.loadMore(source)
                             return@collect
                         }
                         cursor += span
                     }
                     if (liveJmVisible) {
                         val footer = liveJm.loading || liveJm.pageError != null ||
+                            liveJm.pendingContinuation ||
                             (liveJm.hasMore && liveJm.items.size >= AUTO_PAGE_LIMIT)
                         val span = 1 + liveJm.items.size + if (footer) 1 else 0
-                        if (last < cursor + span && liveJm.items.size < AUTO_PAGE_LIMIT && liveJm.pageError == null) {
+                        if (last < cursor + span && !liveJm.pendingContinuation && liveJm.items.size < AUTO_PAGE_LIMIT && liveJm.pageError == null) {
                             vm.loadMoreJm()
                         }
                     }
@@ -845,8 +908,25 @@ private fun AllSourcesGrid(
                         PageErrorFooter(
                             enabled = !state.loading,
                             rawError = state.pageError,
-                            onRetry = { vm.retryFailedPage(source) },
+                            onRetry = {
+                                if (state.pendingContinuation && state.items.isEmpty()) {
+                                    vm.continuePending(source)
+                                } else {
+                                    vm.retryFailedPage(source)
+                                }
+                            },
                             onLogin = errorLoginHandler(navigator, source.siteKey),
+                        )
+                    }
+                } else if (state.pendingContinuation) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "continue-pending-${source.name}") {
+                        ContinueLoadRow(
+                            text = if (state.items.isEmpty()) {
+                                "继续加载 ${source.displayName}"
+                            } else {
+                                "继续加载 ${source.displayName}（已 ${state.items.size} 条）"
+                            },
+                            onClick = { vm.continuePending(source) },
                         )
                     }
                 } else if (state.hasMore && state.items.size >= AUTO_PAGE_LIMIT) {
@@ -863,10 +943,10 @@ private fun AllSourcesGrid(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "section-jm") {
                     SourceHeaderRow(
                         name = "禁漫",
-                        hint = if (jm.items.isNotEmpty()) {
-                            stringResource(R.string.search_loaded_count, jm.items.size)
-                        } else {
-                            stringResource(R.string.search_searching)
+                        hint = when {
+                            jm.items.isNotEmpty() -> stringResource(R.string.search_loaded_count, jm.items.size)
+                            jm.pendingContinuation -> ""
+                            else -> stringResource(R.string.search_searching)
                         },
                     )
                 }
@@ -882,8 +962,25 @@ private fun AllSourcesGrid(
                         PageErrorFooter(
                             enabled = !jm.loading,
                             rawError = jm.pageError,
-                            onRetry = { vm.retryFailedPageJm() },
+                            onRetry = {
+                                if (jm.pendingContinuation && jm.items.isEmpty()) {
+                                    vm.continuePendingJm()
+                                } else {
+                                    vm.retryFailedPageJm()
+                                }
+                            },
                             onLogin = errorLoginHandler(navigator, SiteKey.JM),
+                        )
+                    }
+                } else if (jm.pendingContinuation) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "continue-pending-jm") {
+                        ContinueLoadRow(
+                            text = if (jm.items.isEmpty()) {
+                                "继续加载 禁漫"
+                            } else {
+                                "继续加载 禁漫（已 ${jm.items.size} 条）"
+                            },
+                            onClick = { vm.continuePendingJm() },
                         )
                     }
                 } else if (jm.hasMore && jm.items.size >= AUTO_PAGE_LIMIT) {

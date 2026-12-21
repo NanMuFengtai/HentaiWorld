@@ -266,10 +266,15 @@ object EhEngine {
      */
     suspend fun getGalleryList(url: String, applyAutoBlock: Boolean = true): GalleryListResult {
         val result = ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryListParser::parse)
-        val rawCount = result.galleryInfoList.size
-        result.galleryInfoList.fillInfo(url, filter = true, applyAutoBlock = applyAutoBlock)
-        // 页面原本有结果但全被过滤时保留 prev/next 翻页 token；只有服务端真给空页才回空结果。
-        return if (result.galleryInfoList.isEmpty() && rawCount == 0) GalleryListParser.emptyResult else result
+        val afterOldFilterCount = result.galleryInfoList.fillInfo(url, filter = true, applyAutoBlock = applyAutoBlock)
+        // 旧 EhFilter 把整页滤空仍按原语义返回 emptyResult（无 next）；
+        // 仅旧过滤后还有内容、只被自动屏蔽清空时保留翻页 token 供有界续取。
+        val keepAutoBlockEmptiedPage = shouldPreserveAutoBlockEmptiedPage(
+            applyAutoBlock = applyAutoBlock,
+            afterOldFilterCount = afterOldFilterCount,
+            finalCount = result.galleryInfoList.size,
+        )
+        return if (result.galleryInfoList.isEmpty() && !keepAutoBlockEmptiedPage) GalleryListParser.emptyResult else result
     }
 
     suspend fun getGalleryDetail(url: String) = ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryDetailParser::parse).run {
@@ -482,7 +487,7 @@ object EhEngine {
         url: String,
         filter: Boolean = false,
         applyAutoBlock: Boolean = true,
-    ) = with(EhFilter) {
+    ): Int = with(EhFilter) {
         if (filter) removeAllSuspend { filterTitle(it) || filterUploader(it) }
         val autoRules = if (filter && applyAutoBlock) AutoBlockStore.snapshot() else emptyList()
         val hasTags = any { !it.simpleTags.isNullOrEmpty() }
@@ -494,6 +499,7 @@ object EhEngine {
         val needApi = needOldTags || needAutoTags || Settings.showGalleryPages.value && !hasPages || hasRated
         if (needApi) fillGalleryListByApi(this@fillInfo, url)
         if (filter) removeAllSuspend { filterUploader(it) || filterTag(it) || filterTagNamespace(it) }
+        val afterOldFilterCount = size
         if (filter && applyAutoBlock && autoRules.isNotEmpty()) {
             val visible = filterAutoBlocked(
                 this@fillInfo,
@@ -511,6 +517,7 @@ object EhEngine {
             it.localFavorited = EhDB.containLocalFavorites(it.site, it.gid)
             if (!needApi) it.generateSLang()
         }
+        afterOldFilterCount
     }
 
     suspend fun addFavorites(galleryList: List<Pair<Long, String>>, dstCat: Int) {
@@ -524,3 +531,10 @@ object EhEngine {
         }
     }
 }
+
+/** 旧 EhFilter 之后仍有内容、但自动屏蔽把整页清空时应保留 parser 的翻页 token。 */
+internal fun shouldPreserveAutoBlockEmptiedPage(
+    applyAutoBlock: Boolean,
+    afterOldFilterCount: Int,
+    finalCount: Int,
+): Boolean = applyAutoBlock && afterOldFilterCount > 0 && finalCount == 0

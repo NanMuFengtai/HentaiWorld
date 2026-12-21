@@ -41,9 +41,11 @@ fun sourcePhase(
     loaded: Boolean,
     firstError: String?,
     canSearch: Boolean,
+    /** 该源本页被自动屏蔽滤空但仍有下一页、等用户显式继续：算主区，不归未找到/折叠。 */
+    pendingContinuation: Boolean = false,
 ): SourcePhase = when {
     !canSearch -> SourcePhase.Unsupported
-    hasItems -> SourcePhase.Results
+    hasItems || pendingContinuation -> SourcePhase.Results
     firstError != null -> SourcePhase.FailedFirst
     loading || !loaded -> SourcePhase.LoadingFirst
     else -> SourcePhase.NotFound
@@ -93,7 +95,9 @@ fun shouldAutoLoadMore(
     hasMore: Boolean,
     pageError: String?,
     canSearch: Boolean,
-): Boolean = loaded && !loading && hasMore && pageError == null && canSearch
+    /** 自动屏蔽续取到上限后等待用户显式点「继续加载」，滚动到底不得再自动请求。 */
+    pendingContinuation: Boolean = false,
+): Boolean = loaded && !loading && hasMore && pageError == null && canSearch && !pendingContinuation
 
 fun shouldRetryFailedPage(
     loaded: Boolean,

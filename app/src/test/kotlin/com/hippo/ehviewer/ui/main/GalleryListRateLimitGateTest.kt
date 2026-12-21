@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.ui.main
 
 import com.ehviewer.core.source.SourceException
+import com.hippo.ehviewer.block.AutoBlockContinuationPendingException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
@@ -47,5 +48,15 @@ class GalleryListRateLimitGateTest {
         assertSame(first, selectedFirst?.first)
         assertSame(second, selectedSecond?.first)
         assertNotSame(selectedFirst?.first, selectedSecond?.first)
+    }
+
+    @Test
+    fun `自动屏蔽待继续异常不是限流错误`() {
+        val pending = AutoBlockContinuationPendingException()
+        val limited = SourceException.RateLimited(30L)
+
+        assertNull(slowestRateLimitError(listOf(pending)))
+        assertSame(limited, slowestRateLimitError(listOf(pending, limited))?.first)
+        assertEquals(30L, slowestRateLimitError(listOf(pending, limited))?.second?.retryAfterSeconds)
     }
 }
