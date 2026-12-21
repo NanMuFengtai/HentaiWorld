@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -160,7 +161,7 @@ fun AnimatedVisibilityScope.HitomiListScreen(
             IconButton(
                 onClick = {
                     headerReset.request()
-                    vm.reload()
+                    vm.refreshOrContinue()
                 },
                 enabled = !retryBlocked,
             ) {
@@ -219,7 +220,13 @@ fun AnimatedVisibilityScope.HitomiListScreen(
                         modifier = Modifier.padding(24.dp),
                     )
                 }
-                vm.items.isEmpty() -> Centered { Text(text = "没有结果") }
+                vm.items.isEmpty() -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    item { Text(text = "没有结果") }
+                }
                 else -> LazyVerticalGrid(
                     columns = sourceGridCells(),
                     state = gridState,

@@ -1188,5 +1188,6 @@
     <string name="auto_block_row_delete_a11y">删除规则 %1$s</string>
     <string name="auto_block_delete_title">删除规则？</string>
     <string name="auto_block_delete_message">删除规则“%1$s”？此操作无法撤销。</string>
+    <string name="auto_block_write_failed">保存失败，请重试</string>
     <string name="action_cancel">取消</string>
 </resources>

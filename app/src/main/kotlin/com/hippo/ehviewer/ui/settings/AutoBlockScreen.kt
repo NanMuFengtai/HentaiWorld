@@ -60,6 +60,7 @@ import com.hippo.ehviewer.block.AutoBlockRule
 import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.main.NavigationIcon
+import com.hippo.ehviewer.util.AppLog
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -70,11 +71,12 @@ private data class AutoBlockEditorRequest(
     val rule: AutoBlockRule?,
 )
 
+private const val TAG = "AutoBlockScreen"
+
 @Destination<RootGraph>
 @Composable
 fun AnimatedVisibilityScope.AutoBlockScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     val rules by AutoBlockStore.rules.collectAsState()
-    val scope = rememberCoroutineScope()
     var editor by remember { mutableStateOf<AutoBlockEditorRequest?>(null) }
     var deleteTarget by remember { mutableStateOf<AutoBlockRule?>(null) }
 
@@ -146,12 +148,9 @@ fun AnimatedVisibilityScope.AutoBlockScreen(navigator: DestinationsNavigator) = 
         AutoBlockDeleteDialog(
             rule = target,
             onConfirm = {
-                val updated = rules.filterNot { it.keyword == target.keyword }
-                scope.launch {
-                    AutoBlockStore.replaceRules(updated)
-                    deleteTarget = null
-                }
+                AutoBlockStore.replaceRules(rules.filterNot { it.keyword == target.keyword })
             },
+            onDeleted = { deleteTarget = null },
             onDismiss = { deleteTarget = null },
         )
     }
@@ -243,6 +242,7 @@ private fun AutoBlockEditorDialog(
     var matchTitle by remember(request) { mutableStateOf(request.rule?.matchTitle == true) }
     var matchTag by remember(request) { mutableStateOf(request.rule?.matchTag == true) }
     var error by remember(request) { mutableStateOf<AutoBlockDraftError?>(null) }
+    var writeFailed by remember(request) { mutableStateOf(false) }
     var saving by remember(request) { mutableStateOf(false) }
 
     val keywordIsError = error == AutoBlockDraftError.Blank ||
@@ -257,6 +257,7 @@ private fun AutoBlockEditorDialog(
 
     fun submit() {
         if (saving) return
+        writeFailed = false
         val validationError = validateAutoBlockDraft(
             keyword = keyword.text,
             matchTitle = matchTitle,
@@ -269,19 +270,24 @@ private fun AutoBlockEditorDialog(
             return
         }
         error = null
+        val newRules = buildAutoBlockRules(
+            existingRules = existingRules,
+            keyword = keyword.text,
+            matchTitle = matchTitle,
+            matchTag = matchTag,
+            editingIndex = request.index,
+        )
         saving = true
         scope.launch {
             try {
-                AutoBlockStore.replaceRules(
-                    buildAutoBlockRules(
-                        existingRules = existingRules,
-                        keyword = keyword.text,
-                        matchTitle = matchTitle,
-                        matchTag = matchTag,
-                        editingIndex = request.index,
-                    ),
+                val outcome = runAutoBlockWrite(
+                    write = { AutoBlockStore.replaceRules(newRules) },
+                    onFailure = { AppLog.w(TAG, "保存自动屏蔽规则失败", it) },
                 )
-                onDismiss()
+                when (outcome) {
+                    AutoBlockWriteOutcome.Success -> onDismiss()
+                    AutoBlockWriteOutcome.Failure -> writeFailed = true
+                }
             } finally {
                 saving = false
             }
@@ -303,6 +309,7 @@ private fun AutoBlockEditorDialog(
                     value = keyword,
                     onValueChange = { value ->
                         keyword = value
+                        writeFailed = false
                         if (error != AutoBlockDraftError.NoCondition) error = null
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -325,6 +332,7 @@ private fun AutoBlockEditorDialog(
                     checked = matchTitle,
                     onCheckedChange = {
                         matchTitle = it
+                        writeFailed = false
                         if (error == AutoBlockDraftError.NoCondition) error = null
                     },
                 )
@@ -333,12 +341,23 @@ private fun AutoBlockEditorDialog(
                     checked = matchTag,
                     onCheckedChange = {
                         matchTag = it
+                        writeFailed = false
                         if (error == AutoBlockDraftError.NoCondition) error = null
                     },
                 )
                 if (error == AutoBlockDraftError.NoCondition) {
                     Text(
                         text = stringResource(R.string.auto_block_error_match_none),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (writeFailed) {
+                    Text(
+                        text = stringResource(R.string.auto_block_write_failed),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
@@ -384,20 +403,59 @@ private fun AutoBlockCheckRow(
 @Composable
 private fun AutoBlockDeleteDialog(
     rule: AutoBlockRule,
-    onConfirm: () -> Unit,
+    onConfirm: suspend () -> Unit,
+    onDeleted: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    var deleting by remember(rule) { mutableStateOf(false) }
+    var writeFailed by remember(rule) { mutableStateOf(false) }
+
+    fun confirm() {
+        if (deleting) return
+        writeFailed = false
+        deleting = true
+        scope.launch {
+            try {
+                val outcome = runAutoBlockWrite(
+                    write = onConfirm,
+                    onFailure = { AppLog.w(TAG, "删除自动屏蔽规则失败", it) },
+                )
+                when (outcome) {
+                    AutoBlockWriteOutcome.Success -> onDeleted()
+                    AutoBlockWriteOutcome.Failure -> writeFailed = true
+                }
+            } finally {
+                deleting = false
+            }
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!deleting) onDismiss() },
         title = { Text(text = stringResource(R.string.auto_block_delete_title)) },
-        text = { Text(text = stringResource(R.string.auto_block_delete_message, rule.keyword)) },
+        text = {
+            Column {
+                Text(text = stringResource(R.string.auto_block_delete_message, rule.keyword))
+                if (writeFailed) {
+                    Text(
+                        text = stringResource(R.string.auto_block_write_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        },
         confirmButton = {
-            TextButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = ::confirm, enabled = !deleting, shapes = ButtonDefaults.shapes()) {
                 Text(text = stringResource(R.string.delete))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = onDismiss, enabled = !deleting, shapes = ButtonDefaults.shapes()) {
                 Text(text = stringResource(R.string.action_cancel))
             }
         },

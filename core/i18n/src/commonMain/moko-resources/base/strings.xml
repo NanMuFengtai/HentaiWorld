@@ -1189,5 +1189,6 @@
     <string name="auto_block_row_delete_a11y">Delete rule %1$s</string>
     <string name="auto_block_delete_title">Delete rule?</string>
     <string name="auto_block_delete_message">Delete the rule “%1$s”? This cannot be undone.</string>
+    <string name="auto_block_write_failed">Couldn't save changes. Please try again.</string>
     <string name="action_cancel">Cancel</string>
 </resources>

@@ -8,12 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.ui.common.AutoBlockFeed
+import com.hippo.ehviewer.ui.common.ListRequestGate
 import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
 import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
 import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.screen.jmAutoBlockTags
 import com.hippo.ehviewer.ui.screen.jmAutoBlockTitle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** 禁漫列表页状态：分类、排序、搜索、分页都在这里，跟着导航记录存活。 */
@@ -40,6 +42,8 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
     private var page = 0
     private var endReached = false
     private var started = false
+    private var job: Job? = null
+    private val requestGate = ListRequestGate()
     private var filterContinuationPending = false
     private val blockFeed = AutoBlockFeed(::jmAutoBlockTitle, ::jmAutoBlockTags).apply {
         updateRules(AutoBlockStore.rules.value)
@@ -60,20 +64,23 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
     }
 
     fun reload() {
-        if (loading) return
+        job?.cancel()
+        val token = requestGate.begin()
         loading = true
         error = null
         filterContinuationPending = false
-        viewModelScope.launch {
-            fetchPages(startPage = 1, reset = true)
+        job = viewModelScope.launch {
+            fetchPages(startPage = 1, reset = true, token = token)
         }
     }
+
     fun loadMore() {
         if (loading || endReached) return
+        val token = requestGate.begin()
         loading = true
         error = null
-        viewModelScope.launch {
-            fetchPages(startPage = page + 1, reset = false)
+        job = viewModelScope.launch {
+            fetchPages(startPage = page + 1, reset = false, token = token)
         }
     }
 
@@ -87,14 +94,20 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
         }
     }
 
-    private suspend fun fetchPages(startPage: Int, reset: Boolean) {
+    private suspend fun fetchPages(startPage: Int, reset: Boolean, token: Long) {
         var next = startPage
         var continued = 0
         var resetPending = reset
+        // 整个续载循环用进入时的参数快照；加载中切分类/排序/搜索会取消旧请求并开新代次。
+        val requestCategory = category
+        val requestOrder = order
+        val requestQuery = query
         try {
             while (true) {
+                if (!requestGate.isCurrent(token)) return
                 com.hippo.ehviewer.ui.main.sectionRequest("jm-home", next)
-                val result = JmApi.list(next, category, order, query)
+                val result = JmApi.list(next, requestCategory, requestOrder, requestQuery)
+                if (!requestGate.isCurrent(token)) return
                 val incomingVisible = blockFeed.visibleCountIn(result.content)
                 val mergedRaw = if (resetPending) {
                     result.content
@@ -116,9 +129,12 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
+            if (!requestGate.isCurrent(token)) return
             error = e.toUiError(e.message ?: e.javaClass.simpleName)
         } finally {
-            loading = false
+            if (requestGate.finish(token)) {
+                loading = false
+            }
         }
     }
 

@@ -12,8 +12,10 @@ import com.hippo.ehviewer.ui.screen.htmangaAutoBlockTags
 import com.hippo.ehviewer.ui.screen.htmangaAutoBlockTitle
 import com.hippo.ehviewer.ui.screen.jmAutoBlockTags
 import com.hippo.ehviewer.ui.screen.jmAutoBlockTitle
+import com.hippo.ehviewer.ui.screen.nhentai.nhentaiAutoBlockEnabled
 import com.hippo.ehviewer.ui.screen.nhentaiAutoBlockTags
 import com.hippo.ehviewer.ui.screen.nhentaiAutoBlockTitle
+import com.hippo.ehviewer.ui.screen.picacg.picacgAutoBlockEnabled
 import com.hippo.ehviewer.ui.screen.picacgAutoBlockTags
 import com.hippo.ehviewer.ui.screen.picacgAutoBlockTitle
 import org.junit.Assert.assertEquals
@@ -198,6 +200,64 @@ class AutoBlockFeedTest {
         assertFalse(shouldContinueFromCurrentList(feed.items.size, feed.rawItems.size, hasMore = false))
         assertEquals(1, feed.rawItems.size)
         assertTrue(feed.items.isEmpty())
+    }
+
+    @Test
+    fun `收藏模式完全旁路自动屏蔽，非收藏仍过滤`() {
+        val titleMatch = gallery("1", "AI Art")
+        val tagMatch = gallery("2", "ordinary", listOf(SourceTag("female", "ai")))
+        val neither = gallery("3", "ordinary")
+        val raw = listOf(titleMatch, tagMatch, neither)
+        val nhentaiRaw = listOf(
+            NhentaiApi.GalleryItem(id = 1L, english_title = "AI Art"),
+            NhentaiApi.GalleryItem(id = 2L, english_title = "ordinary"),
+            NhentaiApi.GalleryItem(id = 3L, english_title = "ordinary"),
+        )
+        val rules = listOf(titleRule("AI"), tagRule("female:ai"))
+
+        assertFalse(nhentaiAutoBlockEnabled(NhentaiApi.MODE_FAVORITES))
+        assertTrue(nhentaiAutoBlockEnabled(NhentaiApi.MODE_LATEST))
+        assertFalse(picacgAutoBlockEnabled("favorites"))
+        assertTrue(picacgAutoBlockEnabled("latest"))
+
+        val nhentaiFavorites = AutoBlockFeed(
+            ::nhentaiAutoBlockTitle,
+            ::nhentaiAutoBlockTags,
+            enabled = nhentaiAutoBlockEnabled(NhentaiApi.MODE_FAVORITES),
+        )
+        nhentaiFavorites.updateRules(rules)
+        assertEquals(listOf(1L, 2L, 3L), nhentaiFavorites.updateRaw(nhentaiRaw).map { it.id })
+        assertEquals(3, nhentaiFavorites.visibleCountIn(nhentaiRaw))
+        assertEquals(nhentaiRaw, nhentaiFavorites.rawItems)
+        // 收藏模式下规则继续变更也不重筛，始终展示原始收藏。
+        nhentaiFavorites.updateRules(emptyList())
+        assertEquals(listOf(1L, 2L, 3L), nhentaiFavorites.updateRules(rules).map { it.id })
+
+        val picacgFavorites = AutoBlockFeed(
+            ::picacgAutoBlockTitle,
+            ::picacgAutoBlockTags,
+            enabled = picacgAutoBlockEnabled("favorites"),
+        )
+        picacgFavorites.updateRules(rules)
+        assertEquals(listOf("1", "2", "3"), picacgFavorites.updateRaw(raw).map { it.id })
+        assertEquals(3, picacgFavorites.visibleCountIn(raw))
+
+        val nhentaiDiscover = AutoBlockFeed(
+            ::nhentaiAutoBlockTitle,
+            ::nhentaiAutoBlockTags,
+            enabled = nhentaiAutoBlockEnabled(NhentaiApi.MODE_LATEST),
+        )
+        nhentaiDiscover.updateRules(listOf(titleRule("AI")))
+        assertEquals(listOf(2L, 3L), nhentaiDiscover.updateRaw(nhentaiRaw).map { it.id })
+
+        val picacgDiscover = AutoBlockFeed(
+            ::picacgAutoBlockTitle,
+            ::picacgAutoBlockTags,
+            enabled = picacgAutoBlockEnabled("latest"),
+        )
+        picacgDiscover.updateRules(rules)
+        assertEquals(listOf("3"), picacgDiscover.updateRaw(raw).map { it.id })
+        assertEquals(1, picacgDiscover.visibleCountIn(raw))
     }
 
     private data class ResumeResult(val fetched: Int, val hasMore: Boolean)

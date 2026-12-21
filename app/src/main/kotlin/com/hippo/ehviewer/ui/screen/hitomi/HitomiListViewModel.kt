@@ -15,6 +15,7 @@ import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.hitomi.HitomiRepository
 import com.hippo.ehviewer.hitomi.hitomiErrorText
 import com.hippo.ehviewer.ui.common.AutoBlockFeed
+import com.hippo.ehviewer.ui.common.ListRequestGate
 import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
 import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
@@ -62,6 +63,7 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
 
     private var started = false
     private var job: Job? = null
+    private val requestGate = ListRequestGate()
     private var filterContinuationPending = false
     private val blockFeed = AutoBlockFeed(::hitomiAutoBlockTitle, ::hitomiAutoBlockTags).apply {
         updateRules(AutoBlockStore.rules.value)
@@ -82,26 +84,19 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
     }
 
     fun reload() {
-        job?.cancel()
-        blockFeed.clear()
-        items = emptyList()
-        page = 0
-        hasMore = false
-        error = null
-        filterContinuationPending = false
-        fetch(startNext = 0)
+        fetch(startNext = 0, reset = true)
     }
 
     fun loadMore() {
         if (loading || !hasMore) return
-        fetch(startNext = page + 1)
+        fetch(startNext = page + 1, reset = false)
     }
 
     /** 下拉刷新：可见项被规则滤空但原始项仍有下一页时，从当前进度有界续载；否则正常重载。 */
     fun refreshOrContinue() {
         if (loading) return
         if (shouldContinueFromCurrentList(items.size, blockFeed.rawItems.size, hasMore && error == null, filterContinuationPending)) {
-            fetch(startNext = page + 1)
+            fetch(startNext = page + 1, reset = false)
         } else {
             reload()
         }
@@ -120,8 +115,16 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
         reload()
     }
 
-    private fun fetch(startNext: Int) {
-        if (loading) return
+    private fun fetch(startNext: Int, reset: Boolean) {
+        job?.cancel()
+        val token = requestGate.begin()
+        if (reset) {
+            blockFeed.clear()
+            items = emptyList()
+            page = 0
+            hasMore = false
+            filterContinuationPending = false
+        }
         loading = true
         error = null
         job = viewModelScope.launch {
@@ -129,8 +132,10 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
             try {
                 var continued = 0
                 while (true) {
+                    if (!requestGate.isCurrent(token)) return@launch
                     com.hippo.ehviewer.ui.main.sectionRequest(if (args.mode == HITOMI_MODE_POPULAR) "hitomi-popular" else "hitomi-home", next + 1)
                     val result = HitomiRepository.source().list(buildQuery(next))
+                    if (!requestGate.isCurrent(token)) return@launch
                     val incomingVisible = blockFeed.visibleCountIn(result.galleries)
                     val mergedRaw = mergeSourceGalleryPage(blockFeed.rawItems, result.galleries, reset = next == 0)
                     items = blockFeed.updateRaw(mergedRaw)
@@ -147,10 +152,13 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                if (!requestGate.isCurrent(token)) return@launch
                 error = e.toUiError(hitomiErrorText(e))
                 AppLog.w(TAG, "page $next failed", e)
             } finally {
-                loading = false
+                if (requestGate.finish(token)) {
+                    loading = false
+                }
             }
         }
     }

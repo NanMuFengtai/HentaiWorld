@@ -244,7 +244,7 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
             IconButton(
                 onClick = {
                     headerReset.request()
-                    vm.reload()
+                    vm.refreshOrContinue()
                 },
                 enabled = !retryBlocked,
             ) {
@@ -330,27 +330,39 @@ fun AnimatedVisibilityScope.NhentaiListScreen(
                             modifier = Modifier.padding(24.dp),
                         )
                     }
-                    vm.items.isEmpty() && vm.hasDateFilter -> Centered {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = stringResource(R.string.nhentai_date_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.nhentai_date_clear),
-                                modifier = Modifier
-                                    .clip(MaterialTheme.shapes.small)
-                                    .clickable {
-                                        headerReset.request()
-                                        vm.clearDateRange()
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                    vm.items.isEmpty() && vm.hasDateFilter -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        item {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = stringResource(R.string.nhentai_date_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = stringResource(R.string.nhentai_date_clear),
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable {
+                                            headerReset.request()
+                                            vm.clearDateRange()
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
-                    vm.items.isEmpty() -> Centered { Text(text = stringResource(R.string.nhentai_empty)) }
+                    vm.items.isEmpty() -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        item { Text(text = stringResource(R.string.nhentai_empty)) }
+                    }
                     else -> with(nhentaiListThumbs) {
                         LazyVerticalGrid(
                             columns = sourceGridCells(),

@@ -15,6 +15,7 @@ import com.hippo.ehviewer.block.AutoBlockStore
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
 import com.hippo.ehviewer.ui.common.AutoBlockFeed
+import com.hippo.ehviewer.ui.common.ListRequestGate
 import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
 import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
@@ -33,6 +34,9 @@ const val PICACG_MODE_CATEGORY = "category"
 
 /** 网络收藏列表：走 core 的 `favorites(page)`，和最新/热门/分类同一个页面骨架。 */
 const val PICACG_MODE_FAVORITES = "favorites"
+
+/** 自动屏蔽只作用于发现类列表；哔咔的网络收藏必须原样显示。 */
+internal fun picacgAutoBlockEnabled(mode: String): Boolean = mode != PICACG_MODE_FAVORITES
 
 @Serializable
 data class PicacgListArgs(
@@ -99,8 +103,14 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
 
     private var started = false
     private var job: Job? = null
+    private val requestGate = ListRequestGate()
     private var filterContinuationPending = false
-    private val blockFeed = AutoBlockFeed(::picacgAutoBlockTitle, ::picacgAutoBlockTags).apply {
+    private val autoBlockEnabled = picacgAutoBlockEnabled(args.mode)
+    private val blockFeed = AutoBlockFeed(
+        ::picacgAutoBlockTitle,
+        ::picacgAutoBlockTags,
+        enabled = autoBlockEnabled,
+    ).apply {
         updateRules(AutoBlockStore.rules.value)
     }
 
@@ -144,26 +154,19 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
             syncLogin()
             return
         }
-        job?.cancel()
-        blockFeed.clear()
-        items = emptyList()
-        page = 0
-        hasMore = false
-        error = null
-        filterContinuationPending = false
-        fetch(startNext = 0)
+        fetch(startNext = 0, reset = true)
     }
 
     fun loadMore() {
         if (loading || !hasMore) return
-        fetch(startNext = page + 1)
+        fetch(startNext = page + 1, reset = false)
     }
 
     /** 下拉刷新：可见项被规则滤空但原始项仍有下一页时，从当前进度有界续载；否则正常重载。 */
     fun refreshOrContinue() {
         if (loading) return
         if (shouldContinueFromCurrentList(items.size, blockFeed.rawItems.size, hasMore && error == null, filterContinuationPending)) {
-            loadMore()
+            fetch(startNext = page + 1, reset = false)
         } else {
             reload()
         }
@@ -202,8 +205,16 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
         }
     }
 
-    private fun fetch(startNext: Int) {
-        if (loading) return
+    private fun fetch(startNext: Int, reset: Boolean) {
+        job?.cancel()
+        val token = requestGate.begin()
+        if (reset) {
+            blockFeed.clear()
+            items = emptyList()
+            page = 0
+            hasMore = false
+            filterContinuationPending = false
+        }
         loading = true
         error = null
         job = viewModelScope.launch {
@@ -217,12 +228,14 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
                 }
                 var continued = 0
                 while (true) {
+                    if (!requestGate.isCurrent(token)) return@launch
                     com.hippo.ehviewer.ui.main.sectionRequest(section, next + 1)
                     val result = if (args.mode == PICACG_MODE_FAVORITES) {
                         PicacgRepository.source().favorites(next)
                     } else {
                         PicacgRepository.source().list(buildQuery(next))
                     }
+                    if (!requestGate.isCurrent(token)) return@launch
                     val incomingVisible = blockFeed.visibleCountIn(result.galleries)
                     val mergedRaw = mergeSourceGalleryPage(blockFeed.rawItems, result.galleries, reset = next == 0)
                     items = blockFeed.updateRaw(mergedRaw)
@@ -230,8 +243,10 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
                     hasMore = result.hasMore
                     error = null
                     AppLog.i(TAG, "page $next loaded ${result.galleries.size} more=${result.hasMore}")
-                    val canContinue = shouldContinueAfterFilteredPage(incomingVisible, result.hasMore, continued)
-                    filterContinuationPending = incomingVisible == 0 && result.hasMore && !canContinue
+                    val canContinue = autoBlockEnabled &&
+                        shouldContinueAfterFilteredPage(incomingVisible, result.hasMore, continued)
+                    filterContinuationPending = autoBlockEnabled &&
+                        incomingVisible == 0 && result.hasMore && !canContinue
                     if (!canContinue) break
                     continued += 1
                     next += 1
@@ -239,10 +254,13 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                if (!requestGate.isCurrent(token)) return@launch
                 error = e.toUiError(picacgErrorText(e))
                 AppLog.w(TAG, "page $next failed", e)
             } finally {
-                loading = false
+                if (requestGate.finish(token)) {
+                    loading = false
+                }
             }
         }
     }

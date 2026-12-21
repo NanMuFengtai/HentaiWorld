@@ -15,6 +15,7 @@ import com.hippo.ehviewer.htmanga.HtmangaRepository
 import com.hippo.ehviewer.htmanga.htmangaErrorText
 import com.hippo.ehviewer.htmanga.mergeCollectionPages
 import com.hippo.ehviewer.ui.common.AutoBlockFeed
+import com.hippo.ehviewer.ui.common.ListRequestGate
 import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
 import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
@@ -39,32 +40,8 @@ internal fun mergeHtmangaPage(
     reset: Boolean,
 ): List<SourceGallery> = (if (reset) incoming else current + incoming).distinctBy { it.id }
 
-/**
- * 列表请求代次门：reload/切换条件后旧请求即使晚到也不能改列表或清掉新请求的 loading。
- * [begin] 开新代次并接管 loading；旧代次的 [finish] 返回 false，只有最新代次能收尾。
- */
-internal class HtmangaListRequestGate {
-    private var generation = 0L
-    private var loadingGeneration = 0L
-
-    val isLoading: Boolean
-        get() = loadingGeneration != 0L && loadingGeneration == generation
-
-    fun begin(): Long {
-        generation += 1
-        loadingGeneration = generation
-        return generation
-    }
-
-    fun isCurrent(token: Long): Boolean = token == generation
-
-    /** 返回 true 表示这次完成属于最新请求，调用方应把 loading 置回 false。 */
-    fun finish(token: Long): Boolean {
-        if (token != generation || loadingGeneration != token) return false
-        loadingGeneration = 0L
-        return true
-    }
-}
+/** 兼容旧调用/测试名：与其它列表共用的请求代次门。 */
+internal typealias HtmangaListRequestGate = ListRequestGate
 
 /**
  * 绅士漫画列表页：最新 / 分类 / 搜索共用。

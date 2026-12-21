@@ -8,10 +8,12 @@ import com.hippo.ehviewer.block.AutoBlockRule
  *
  * @param titleOf 条目真实标题（原样、区分大小写）
  * @param tagsOf 条目可用的标签字符串；列表不返回标签的源传空列表
+ * @param enabled 为 false 时完全旁路过滤（收藏等不应隐藏的列表）：规则仍可更新，但可见项始终等于原始项
  */
 class AutoBlockFeed<T>(
     private val titleOf: (T) -> String,
     private val tagsOf: (T) -> List<String> = { emptyList() },
+    private val enabled: Boolean = true,
 ) {
     var rawItems: List<T> = emptyList()
         private set
@@ -46,7 +48,7 @@ class AutoBlockFeed<T>(
     /** 新到这一页按当前规则过滤后的项；不改变缓存。 */
     fun visibleIn(incoming: List<T>): List<T> = filter(incoming, rules)
 
-    private fun filter(source: List<T>, activeRules: List<AutoBlockRule>): List<T> = if (activeRules.isEmpty()) {
+    private fun filter(source: List<T>, activeRules: List<AutoBlockRule>): List<T> = if (!enabled || activeRules.isEmpty()) {
         source
     } else {
         source.filterNot { item ->

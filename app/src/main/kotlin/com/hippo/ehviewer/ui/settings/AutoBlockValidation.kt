@@ -1,6 +1,7 @@
 package com.hippo.ehviewer.ui.settings
 
 import com.hippo.ehviewer.block.AutoBlockRule
+import kotlinx.coroutines.CancellationException
 
 internal const val AUTO_BLOCK_KEYWORD_MAX_LENGTH = 80
 
@@ -55,4 +56,26 @@ internal fun buildAutoBlockRules(
         return existingRules.toMutableList().also { it[editingIndex] = rule }
     }
     return existingRules + rule
+}
+
+internal enum class AutoBlockWriteOutcome {
+    Success,
+    Failure,
+}
+
+/**
+ * 执行一次自动屏蔽规则写入：成功/失败以结果返回，便于弹窗复位保存态并显示内联错误；
+ * 取消异常必须继续抛出，不能当成保存失败。
+ */
+internal suspend fun runAutoBlockWrite(
+    write: suspend () -> Unit,
+    onFailure: (Throwable) -> Unit = {},
+): AutoBlockWriteOutcome = try {
+    write()
+    AutoBlockWriteOutcome.Success
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    onFailure(e)
+    AutoBlockWriteOutcome.Failure
 }

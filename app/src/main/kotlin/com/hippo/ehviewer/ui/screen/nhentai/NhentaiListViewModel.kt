@@ -11,6 +11,7 @@ import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.nhentai.NhentaiDateIndex
 import com.hippo.ehviewer.ui.common.AutoBlockFeed
+import com.hippo.ehviewer.ui.common.ListRequestGate
 import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.shouldContinueAfterFilteredPage
 import com.hippo.ehviewer.ui.common.shouldContinueFromCurrentList
@@ -21,9 +22,11 @@ import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.LogPolicy
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import moe.tarsin.coroutines.runSuspendCatching
 
 private const val TAG = "NhentaiList"
+
+/** 自动屏蔽只作用于发现类列表；nhentai 的「我的收藏」必须原样显示。 */
+internal fun nhentaiAutoBlockEnabled(mode: String): Boolean = mode != NhentaiApi.MODE_FAVORITES
 
 /** 带时间筛选时一次最多自动往后跳几页空结果（每页 25 条）。 */
 private const val MAX_SKIP_PAGES = 10
@@ -75,8 +78,14 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
 
     private var page = 0
     private var job: Job? = null
+    private val requestGate = ListRequestGate()
     private var filterContinuationPending = false
-    private val blockFeed = AutoBlockFeed(::nhentaiAutoBlockTitle, ::nhentaiAutoBlockTags).apply {
+    private val autoBlockEnabled = nhentaiAutoBlockEnabled(args.mode)
+    private val blockFeed = AutoBlockFeed(
+        ::nhentaiAutoBlockTitle,
+        ::nhentaiAutoBlockTags,
+        enabled = autoBlockEnabled,
+    ).apply {
         updateRules(AutoBlockStore.rules.value)
     }
 
@@ -226,24 +235,26 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
     )
 
     private fun start(reset: Boolean) {
+        if (!reset && loading) return
+        job?.cancel()
+        val token = requestGate.begin()
         if (reset) {
-            job?.cancel()
-            loading = false
             page = 0
             hasMore = true
             filterContinuationPending = false
         }
-        if (loading) return
         loading = true
         error = null
         val next = page + 1
         job = viewModelScope.launch {
-            runSuspendCatching {
+            try {
                 var target = next
                 var continued = 0
                 var resetPending = reset
                 while (true) {
+                    if (!requestGate.isCurrent(token)) return@launch
                     val result = fetch(target)
+                    if (!requestGate.isCurrent(token)) return@launch
                     val incomingVisible = blockFeed.visibleCountIn(result.items)
                     val mergedRaw = if (resetPending) {
                         result.items
@@ -255,24 +266,31 @@ class NhentaiListViewModel(val args: NhentaiListArgs) : ViewModel() {
                     hasMore = result.hasMore
                     loadedOnce = true
                     resetPending = false
-                    val canContinue = shouldContinueAfterFilteredPage(incomingVisible, result.hasMore, continued)
-                    filterContinuationPending = incomingVisible == 0 && result.hasMore && !canContinue
+                    val canContinue = autoBlockEnabled &&
+                        shouldContinueAfterFilteredPage(incomingVisible, result.hasMore, continued)
+                    filterContinuationPending = autoBlockEnabled &&
+                        incomingVisible == 0 && result.hasMore && !canContinue
                     if (!canContinue) break
                     continued += 1
                     target = result.lastPage + 1
                 }
-            }
-                .onFailure { throwable ->
-                    AppLog.e(
-                        TAG,
-                        "load page $next failed mode=${args.mode} query=${LogPolicy.digest(activeQuery)}",
-                        throwable,
-                    )
-                    error = throwable.toUiError(throwable.message ?: throwable.javaClass.simpleName)
-                    hasMore = false
-                    loadedOnce = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (throwable: Throwable) {
+                if (!requestGate.isCurrent(token)) return@launch
+                AppLog.e(
+                    TAG,
+                    "load page $next failed mode=${args.mode} query=${LogPolicy.digest(activeQuery)}",
+                    throwable,
+                )
+                error = throwable.toUiError(throwable.message ?: throwable.javaClass.simpleName)
+                hasMore = false
+                loadedOnce = true
+            } finally {
+                if (requestGate.finish(token)) {
+                    loading = false
                 }
-            loading = false
+            }
         }
     }
 
