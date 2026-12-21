@@ -22,7 +22,9 @@ sealed class SourceException(message: String, cause: Throwable? = null) : Except
     class NotFound(val what: String) : SourceException("Not found: $what")
 
     /** 被限流，[retryAfterSeconds] 可能为空。 */
-    class RateLimited(val retryAfterSeconds: Long? = null) : SourceException("Rate limited")
+    class RateLimited(override val retryAfterSeconds: Long? = null) :
+        SourceException("Rate limited"),
+        RetryAfterProvider
 
     /** 需要登录或登录态失效。 */
     class Unauthorized(message: String = "Unauthorized") : SourceException(message)

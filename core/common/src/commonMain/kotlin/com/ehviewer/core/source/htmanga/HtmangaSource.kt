@@ -1,6 +1,7 @@
 package com.ehviewer.core.source.htmanga
 
 import com.ehviewer.core.source.QueryMode
+import com.ehviewer.core.source.RateLimit
 import com.ehviewer.core.source.Source
 import com.ehviewer.core.source.SourceCapability
 import com.ehviewer.core.source.SourceException
@@ -12,6 +13,7 @@ import com.ehviewer.core.source.SourceImage
 import com.ehviewer.core.source.SourcePage
 import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -33,6 +35,7 @@ private const val USER_AGENT =
 class HtmangaSource(
     private val http: SourceHttp,
     private val baseUrl: String = HtmangaEndpoints.DEFAULT_BASE_URL,
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() / 1000 },
 ) : Source {
 
     override val id: SourceId = SourceId.HTMANGA
@@ -142,6 +145,9 @@ class HtmangaSource(
         val response = http.get(url, headersOf(USER_AGENT))
         if (response.status == 404 || response.status == 410) {
             throw SourceException.NotFound(url)
+        }
+        if (response.status == 429) {
+            throw SourceException.RateLimited(RateLimit.parseHeaders(response.headers, clock()))
         }
         if (!response.isSuccess) {
             throw SourceException.Http(response.status, url)

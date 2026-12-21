@@ -1,11 +1,13 @@
 package com.hippo.ehviewer.updater
 
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
+import com.hippo.ehviewer.update.gitHubRateLimitException
 import com.hippo.ehviewer.update.isGitHubRateLimitStatus
 import com.hippo.ehviewer.update.isRateLimitFailure
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,5 +77,20 @@ class UpdateRetryTest {
             )
         }
         assertTrue(isRateLimitFailure(error))
+    }
+
+    @Test
+    fun gitHubRateLimitFailureCarriesParsedHeaderSeconds() {
+        val now = 1_700_000_000L
+        assertEquals(45L, gitHubRateLimitException(403, "45", null, now)!!.retryAfterSeconds)
+        assertEquals(90L, gitHubRateLimitException(429, null, (now + 90).toString(), now)!!.retryAfterSeconds)
+        assertEquals(
+            12L,
+            gitHubRateLimitException(403, "12", (now + 90).toString(), now)!!.retryAfterSeconds,
+        )
+        assertEquals(0L, gitHubRateLimitException(403, null, (now - 10).toString(), now)!!.retryAfterSeconds)
+        assertNull(gitHubRateLimitException(403, null, null, now)!!.retryAfterSeconds)
+        assertNull(gitHubRateLimitException(404, "12", null, now))
+        assertNull(gitHubRateLimitException(500, "12", null, now))
     }
 }

@@ -1,7 +1,10 @@
 package com.ehviewer.core.source.eh
 
+import com.ehviewer.core.source.RateLimit
 import com.ehviewer.core.source.SourceException
 import com.ehviewer.core.source.SourceHttp
+import com.ehviewer.core.source.SourceResponse
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -123,6 +126,7 @@ class EhFavoritesApi(
     /** 两次单本收藏之间的间隔；单测里注入 0 免得等。 */
     private val intervalMillis: Long = 1000,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() / 1000 },
 ) {
 
     suspend fun modifyFavorites(gid: Long, token: String, dstCat: Int, note: String = ""): EhFavResult {
@@ -147,7 +151,7 @@ class EhFavoritesApi(
         } catch (e: CancellationException) {
             throw e
         }
-        if (!response.isSuccess) throw SourceException.Http(response.status, url)
+        ensureSuccess(response, url)
         if (EhFavWire.looksSignedOut(response.text())) throw SourceException.Unauthorized("E 站登录已失效")
         return EhFavParser.selectedCategory(response.text())
     }
@@ -173,7 +177,7 @@ class EhFavoritesApi(
         return EhFavResult(true, moved)
     }
 
-    private suspend fun post(url: String, form: String): com.ehviewer.core.source.SourceResponse = try {
+    private suspend fun post(url: String, form: String): SourceResponse = try {
         http.post(
             url = url,
             headers = mapOf("content-type" to "application/x-www-form-urlencoded"),
@@ -183,11 +187,18 @@ class EhFavoritesApi(
         throw e
     }
 
-    private fun check(response: com.ehviewer.core.source.SourceResponse, url: String): Boolean {
-        if (!response.isSuccess) throw SourceException.Http(response.status, url)
+    private fun check(response: SourceResponse, url: String): Boolean {
+        ensureSuccess(response, url)
         // 未登录也是 200，只能认正文
         if (EhFavWire.looksSignedOut(response.text())) throw SourceException.Unauthorized("E 站登录已失效")
         return true
+    }
+
+    private fun ensureSuccess(response: SourceResponse, url: String) {
+        if (response.status == 429) {
+            throw SourceException.RateLimited(RateLimit.parseHeaders(response.headers, clock()))
+        }
+        if (!response.isSuccess) throw SourceException.Http(response.status, url)
     }
 
     companion object {

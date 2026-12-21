@@ -1,5 +1,6 @@
 package com.ehviewer.core.source.hitomi
 
+import com.ehviewer.core.source.RateLimit
 import com.ehviewer.core.source.SourceException
 import com.ehviewer.core.source.SourceHttp
 import kotlin.time.Clock
@@ -179,9 +180,11 @@ internal class HitomiApi(
                 val status = response.status
                 if (status in 200..299) return response
                 if (status == 429) {
-                    val retryAfter = response.header("retry-after")?.toLongOrNull()
+                    val retryAfter = RateLimit.parseHeaders(response.headers, clock() / 1000)
                     if (attempt < RETRIES) {
-                        sleep((retryAfter?.times(1000) ?: 3000L).coerceIn(200L, 15_000L))
+                        // 内部退避最多 15 秒，先封顶再换毫秒，避免超大 Retry-After 乘法溢出
+                        val waitMs = retryAfter?.coerceAtMost(15L)?.times(1000L) ?: 3000L
+                        sleep(waitMs.coerceIn(200L, 15_000L))
                         continue
                     }
                     throw SourceException.RateLimited(retryAfter)

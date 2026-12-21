@@ -2,7 +2,9 @@ package com.hippo.ehviewer.error
 
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.source.SourceException
+import com.hippo.ehviewer.client.exception.IpBannedException
 import com.hippo.ehviewer.update.GITHUB_RATE_LIMIT_MESSAGE
+import com.hippo.ehviewer.update.gitHubRateLimitException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.io.EOFException
 import java.io.FileNotFoundException
@@ -312,5 +314,69 @@ class ErrorMapperTest {
             ErrorKind.PROXY_FAILURE,
             ErrorMapper.classify(ConnectException("Failed to connect to proxy 127.0.0.1:7890")).kind,
         )
+    }
+
+    @Test
+    fun rateLimitedCarriesRetrySecondsFromExceptionChain() {
+        val direct = ErrorMapper.classify(SourceException.RateLimited(120))
+        assertEquals(ErrorKind.RATE_LIMITED, direct.kind)
+        assertEquals(120L, direct.retryAfterSeconds)
+        assertNull(ErrorMapper.classify(SourceException.RateLimited()).retryAfterSeconds)
+        assertEquals(0L, ErrorMapper.classify(SourceException.RateLimited(0)).retryAfterSeconds)
+
+        val wrapped = ErrorMapper.classify(IOException("wrapper", SourceException.RateLimited(90)))
+        assertEquals(ErrorKind.RATE_LIMITED, wrapped.kind)
+        assertEquals(90L, wrapped.retryAfterSeconds)
+
+        val provider = ErrorMapper.classify(HttpRateLimitException(33L, "HTTP 429"))
+        assertEquals(ErrorKind.RATE_LIMITED, provider.kind)
+        assertEquals(33L, provider.retryAfterSeconds)
+    }
+
+    @Test
+    fun ehentaiBanTextIsRateLimitedWithParsedWaitSeconds() {
+        val ban = IpBannedException(
+            "This IP address has been temporarily banned due to an excessive request rate. " +
+                "The ban expires in 14 hours and 8 minutes",
+        )
+        val classification = ErrorMapper.classify(ban)
+        assertEquals(ErrorKind.RATE_LIMITED, classification.kind)
+        assertEquals(50_880L, classification.retryAfterSeconds)
+        assertTrue(classification.actions.contains(ErrorAction.RETRY_LATER))
+
+        val noDuration = ErrorMapper.classify(IpBannedException("This IP address has been temporarily banned."))
+        assertEquals(ErrorKind.RATE_LIMITED, noDuration.kind)
+        assertNull(noDuration.retryAfterSeconds)
+
+        val fromMessage = ErrorMapper.classifyMessage("The ban expires in 12 hours and 59 minutes")
+        assertEquals(ErrorKind.RATE_LIMITED, fromMessage.kind)
+        assertEquals(46_740L, fromMessage.retryAfterSeconds)
+
+        val localizedBan = ErrorMapper.classifyMessage("IP 被封禁")
+        assertEquals(ErrorKind.RATE_LIMITED, localizedBan.kind)
+        assertNull(localizedBan.retryAfterSeconds)
+
+        val unrelated = ErrorMapper.classifyMessage("429 galleries were skipped")
+        assertEquals(ErrorKind.UNKNOWN, unrelated.kind)
+        assertNull(unrelated.retryAfterSeconds)
+    }
+
+    @Test
+    fun updateRateLimitCarriesGitHubHeaderSeconds() {
+        val withHeader = ErrorMapper.classify(
+            gitHubRateLimitException(403, "45", null, 1_700_000_000L)!!,
+            ErrorContext.UPDATE,
+        )
+        assertEquals(ErrorKind.RATE_LIMITED, withHeader.kind)
+        assertEquals(R.string.error_update_rate_limit_title, withHeader.titleRes)
+        assertEquals(45L, withHeader.retryAfterSeconds)
+        assertEquals(listOf(ErrorAction.RETRY_LATER), withHeader.actions)
+
+        val noHeader = ErrorMapper.classify(
+            gitHubRateLimitException(429, null, null, 1_700_000_000L)!!,
+            ErrorContext.UPDATE,
+        )
+        assertEquals(ErrorKind.RATE_LIMITED, noHeader.kind)
+        assertNull(noHeader.retryAfterSeconds)
     }
 }

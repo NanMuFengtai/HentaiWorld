@@ -33,7 +33,7 @@ internal object PicacgErrors {
     }
 
     /** 非 2xx 先过这里；抛 [SourceException]。 */
-    fun check(status: Int, body: String, url: String) {
+    fun check(status: Int, body: String, url: String, retryAfterSeconds: Long? = null) {
         if (status in 200..299) return
         val error = runCatching {
             json.parseToJsonElement(body).jsonObject
@@ -43,7 +43,7 @@ internal object PicacgErrors {
         if (status == 401 || code == CODE_UNAUTHORIZED) {
             throw SourceException.Unauthorized("picacg 登录已失效，请重新登录")
         }
-        if (status == 429) throw SourceException.RateLimited()
+        if (status == 429) throw SourceException.RateLimited(retryAfterSeconds)
         throw envelopeError(code ?: status, message, url)
     }
 

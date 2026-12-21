@@ -173,4 +173,15 @@ class LocalizedErrorTest {
         assertNotNull(errorNoticeReasonRes(network.classification, "   "))
         assertNull(errorNoticeReasonRes(network.classification, network.titleText))
     }
+
+    @Test
+    fun `E站封禁文本分类为限流并带等待秒数`() {
+        val raw = "This IP address has been temporarily banned due to an excessive request rate. " +
+            "The ban expires in 1 hour and 30 minutes"
+        val result = localizedErrorNoticeMessage(raw)
+        assertEquals(ErrorKind.RATE_LIMITED, result.classification.kind)
+        assertEquals(5_400L, result.classification.retryAfterSeconds)
+        assertNull(result.titleText)
+        assertEquals(raw, result.classification.technicalDetail)
+    }
 }

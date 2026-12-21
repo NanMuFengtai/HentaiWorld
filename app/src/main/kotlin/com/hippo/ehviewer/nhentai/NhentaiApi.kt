@@ -1,7 +1,9 @@
 package com.hippo.ehviewer.nhentai
 
 import android.os.SystemClock
+import com.ehviewer.core.source.RateLimit
 import com.hippo.ehviewer.EhApplication.Companion.ktorClient
+import com.hippo.ehviewer.error.HttpRateLimitException
 import com.hippo.ehviewer.util.AppLog
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -15,6 +17,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.io.IOException
+import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -113,11 +116,14 @@ object NhentaiApi {
             }
             val text = response.bodyAsText()
             if (response.status == HttpStatusCode.TooManyRequests) {
-                if (attempt >= 2) throw IOException("HTTP 429: ${text.take(120)}")
+                val retryAfterSeconds = nhentaiRetryAfterSeconds(
+                    retryAfterHeader = response.headers["Retry-After"],
+                    rateLimitResetHeader = response.headers["X-RateLimit-Reset"],
+                    nowEpochSeconds = Clock.System.now().toEpochMilliseconds() / 1000,
+                )
+                if (attempt >= 2) throw nhentaiRateLimitException(retryAfterSeconds, text)
                 // Retry-After 有的服务器不给，就按 2s / 4s 退避
-                val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000)
-                    ?: (2_000L shl attempt)
-                val wait = retryAfter.coerceIn(1_000L, 15_000L)
+                val wait = nhentaiRateLimitWaitMs(attempt, retryAfterSeconds)
                 AppLog.w("NhentaiApi", "429 限流，${wait}ms 后重试（第 ${attempt + 1} 次）")
                 delay(wait)
                 attempt++
@@ -346,6 +352,21 @@ object NhentaiApi {
         val thumb_servers: List<String> = emptyList(),
     )
 }
+
+internal fun nhentaiRetryAfterSeconds(
+    retryAfterHeader: String?,
+    rateLimitResetHeader: String?,
+    nowEpochSeconds: Long,
+): Long? = RateLimit.parseHeaders(retryAfterHeader, rateLimitResetHeader, nowEpochSeconds)
+
+internal fun nhentaiRateLimitWaitMs(attempt: Int, retryAfterSeconds: Long?): Long {
+    val fromHeader = retryAfterSeconds?.let { seconds ->
+        if (seconds > Long.MAX_VALUE / 1000) Long.MAX_VALUE else seconds * 1000
+    }
+    return (fromHeader ?: (2_000L shl attempt.coerceAtMost(20))).coerceIn(1_000L, 15_000L)
+}
+
+internal fun nhentaiRateLimitException(retryAfterSeconds: Long?, body: String): HttpRateLimitException = HttpRateLimitException(retryAfterSeconds, "HTTP 429: ${body.take(120)}")
 
 /**
  * 图床域名。
