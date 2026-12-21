@@ -20,6 +20,11 @@ import java.util.concurrent.TimeUnit
 import okio.Path
 import splitties.init.appCtx
 
+private const val LOG_DIR_NAME = "logs"
+private const val CRASH_DIR_NAME = "crash"
+private const val DAY_MS = 24L * 60 * 60 * 1000
+private const val LOG_RETENTION_MS = 7L * DAY_MS
+
 /**
  * 文件日志。
  *
@@ -68,21 +73,27 @@ object AppLog {
 
     /** 应用内日志目录，永远可用。 */
     val internalDir: File
-        get() = File(appCtx.filesDir, "logs").apply { if (!exists()) mkdirs() }
+        get() = File(appCtx.filesDir, LOG_DIR_NAME).apply { if (!exists()) mkdirs() }
 
     /** 应用内崩溃目录，永远可用。 */
     val backupDir: File
-        get() = File(appCtx.filesDir, "crash").apply { if (!exists()) mkdirs() }
+        get() = File(appCtx.filesDir, CRASH_DIR_NAME).apply { if (!exists()) mkdirs() }
 
     fun install() {
         ready = true
         runCatching {
             writer.execute {
-                if (!isEnabled()) return@execute
                 runCatching {
-                    internalDir
-                    backupDir
-                    pruneOldLogs()
+                    // 过期清理与普通日志开关解耦：只处理已经存在的目录，不调用会 mkdirs 的 getter。
+                    // 否则 log_enabled=false、save_crash_log=true 时 files/crash 会无限增长。
+                    pruneOldLogs(
+                        logsDir = File(appCtx.filesDir, LOG_DIR_NAME),
+                        crashDir = File(appCtx.filesDir, CRASH_DIR_NAME),
+                    )
+                    if (isEnabled()) {
+                        internalDir
+                        backupDir
+                    }
                 }
             }
             ensureMirrorTimer()
@@ -169,10 +180,10 @@ object AppLog {
         if (count == 0) "" else memory.subList(memory.size - count, memory.size).joinToString("\n")
     }
 
-    /** 应用内日志占用（KB）。 */
+    /** 应用内日志与崩溃诊断占用（KB）；只统计已存在的目录，不为统计创建目录。 */
     fun internalSizeKb(): Long = runCatching {
-        val files = internalDir.listFiles() ?: return 0
-        files.sumOf { it.length() } / 1024
+        listOf(File(appCtx.filesDir, LOG_DIR_NAME), File(appCtx.filesDir, CRASH_DIR_NAME))
+            .sumOf { dir -> dir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L } / 1024
     }.getOrDefault(0)
 
     /** 立即把缓冲内容写到用户选的文件夹。 */
@@ -236,16 +247,6 @@ object AppLog {
     fun mirrorName(): String = runCatching { Settings.logFolderName.value }.getOrDefault("")
 
     fun fileNameOfDay(): String = "hentaiworld-${today()}.log"
-
-    /** 应用内只留最近 7 天的日志，免得越攒越大。 */
-    private fun pruneOldLogs() {
-        val deadline = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-        listOf(internalDir, backupDir).forEach { dir ->
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile && file.lastModified() < deadline) file.delete()
-            }
-        }
-    }
 
     private fun today(): String = dayFormat.get()!!.format(Date())
 
@@ -391,4 +392,33 @@ object AppLog {
         append("START=").append(timeFormat.get()!!.format(Date())).append('\n')
         append("================================\n")
     }
+}
+
+/**
+ * 清理已有日志目录里超过保留期的普通文件，返回实际删除数量。
+ *
+ * - 不创建目录：目录不存在直接跳过；[File.listFiles] 只读已存在目录；
+ * - 保留 `lastModified >= nowMillis - retentionMillis` 的文件（与既有 7 天口径一致，
+ *   当前/未来时间点文件不会误删）；
+ * - 只删普通文件，不递归进子目录；删除失败不抛异常。
+ *
+ * 抽成顶层函数便于主机单测覆盖；生产由 [AppLog.install] 在写线程里无论日志/崩溃开关
+ * 都调用，覆盖 `files/logs` 与 `files/crash` 两处已有目录。
+ */
+internal fun pruneOldLogs(
+    logsDir: File,
+    crashDir: File,
+    nowMillis: Long = System.currentTimeMillis(),
+    retentionMillis: Long = LOG_RETENTION_MS,
+): Int {
+    val deadline = nowMillis - retentionMillis
+    var deleted = 0
+    listOf(logsDir, crashDir).forEach { dir ->
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < deadline && runCatching { file.delete() }.getOrDefault(false)) {
+                deleted++
+            }
+        }
+    }
+    return deleted
 }
