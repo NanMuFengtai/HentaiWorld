@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.jm.JmFavorites
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.loginErrorNoticeMessage
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -41,6 +43,7 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var formHint by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -106,17 +109,29 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
             )
-            error?.let {
+            formHint?.let {
                 Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            error?.let { raw ->
+                val notice = loginErrorNoticeMessage(raw)
+                ErrorNotice(
+                    classification = notice.classification,
+                    modifier = Modifier.fillMaxWidth(),
+                    actionHandlers = emptyMap(),
+                    actions = emptyList(),
+                    compact = true,
+                )
             }
             Button(
                 onClick = {
                     if (loading) return@Button
                     if (username.isBlank() || password.isBlank()) {
-                        error = "请填账号和密码"
+                        formHint = "请填账号和密码"
+                        error = null
                         return@Button
                     }
                     loading = true
+                    formHint = null
                     error = null
                     scope.launch {
                         runCatching { JmAuth.login(username, password) }

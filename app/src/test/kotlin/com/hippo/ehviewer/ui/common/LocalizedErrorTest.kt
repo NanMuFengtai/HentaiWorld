@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.ui.common
 
+import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorContext
 import com.hippo.ehviewer.error.ErrorKind
@@ -172,5 +173,42 @@ class LocalizedErrorTest {
         assertNotNull(errorNoticeReasonRes(network.classification, null))
         assertNotNull(errorNoticeReasonRes(network.classification, "   "))
         assertNull(errorNoticeReasonRes(network.classification, network.titleText))
+    }
+
+    @Test
+    fun `登录表单失败用分类人话标题与建议，原始文本留在可折叠详情`() {
+        val wrongPassword = loginErrorNoticeMessage("账号或密码错误")
+        assertEquals(ErrorKind.AUTH_EXPIRED, wrongPassword.classification.kind)
+        assertEquals(R.string.error_auth_title, wrongPassword.classification.titleRes)
+        assertEquals(R.string.error_auth_reason, wrongPassword.classification.reasonRes)
+        assertEquals("账号或密码错误", wrongPassword.classification.technicalDetail)
+        assertNull(wrongPassword.titleText)
+
+        val offline = loginErrorNoticeMessage("连不上哔咔，检查网络或代理")
+        assertEquals(ErrorKind.OFFLINE, offline.classification.kind)
+        assertEquals(R.string.error_offline_title, offline.classification.titleRes)
+        assertEquals(R.string.error_check_network, offline.classification.reasonRes)
+        assertEquals("连不上哔咔，检查网络或代理", offline.classification.technicalDetail)
+
+        val parse = loginErrorNoticeMessage("禁漫接口返回空数据")
+        assertEquals(ErrorKind.PARSE_FAILED, parse.classification.kind)
+        assertEquals(R.string.error_parse_title, parse.classification.titleRes)
+        assertEquals(R.string.error_parse_reason, parse.classification.reasonRes)
+        assertEquals("禁漫接口返回空数据", parse.classification.technicalDetail)
+
+        val timeout = loginErrorNoticeMessage("java.net.SocketTimeoutException: read timed out")
+        assertEquals(ErrorKind.TIMEOUT, timeout.classification.kind)
+        assertEquals(R.string.error_timeout_title, timeout.classification.titleRes)
+        assertEquals("java.net.SocketTimeoutException: read timed out", timeout.classification.technicalDetail)
+
+        val unknown = loginErrorNoticeMessage("HTTP 418")
+        assertEquals(ErrorKind.UNKNOWN, unknown.classification.kind)
+        assertEquals(R.string.error_unknown_title, unknown.classification.titleRes)
+        assertEquals("HTTP 418", unknown.classification.technicalDetail)
+
+        // 空白原文兜底成「登录失败」，仍走分类并保留可展开详情。
+        val blank = loginErrorNoticeMessage("   ")
+        assertEquals(ErrorKind.AUTH_EXPIRED, blank.classification.kind)
+        assertEquals("登录失败", blank.classification.technicalDetail)
     }
 }

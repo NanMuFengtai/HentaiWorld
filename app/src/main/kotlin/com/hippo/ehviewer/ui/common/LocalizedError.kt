@@ -105,6 +105,23 @@ fun localizedErrorNoticeMessage(
     )
 }
 
+/**
+ * 登录表单内联错误：先用现有人话匹配得到类别，再按类别生成统一的人话标题/建议，
+ * 原始错误文本只放进可折叠的「错误详情」（表单自己的「登录」按钮就是重试入口）。
+ */
+fun loginErrorNoticeMessage(raw: String): ErrorNoticeMessage {
+    val text = raw.trim().ifEmpty { "登录失败" }
+    val matched = localizedErrorNoticeMessage(text, ErrorContext.GENERAL)
+    val detail = matched.classification.technicalDetail?.takeIf { it.isNotBlank() } ?: text
+    return ErrorNoticeMessage(
+        classification = ErrorMapper.forKind(
+            kind = matched.classification.kind,
+            context = ErrorContext.GENERAL,
+            technicalDetail = detail,
+        ),
+    )
+}
+
 @Composable
 fun LocalizedErrorNotice(
     raw: String?,

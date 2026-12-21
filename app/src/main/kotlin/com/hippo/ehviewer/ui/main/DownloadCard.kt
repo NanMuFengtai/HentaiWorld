@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.ui.main
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +82,24 @@ fun downloadCardAction(state: Int): DownloadCardAction = when (state) {
     DownloadInfo.STATE_FINISH -> DownloadCardAction.Read
     DownloadInfo.STATE_FAILED, DownloadInfo.STATE_NONE -> DownloadCardAction.Start
     else -> DownloadCardAction.None
+}
+
+/**
+ * 开始类操作显示成带文字的主按钮：失败 →「重试」；已暂停 / 未启动（STATE_NONE）→「继续下载」。
+ * 运行中 / 已完成沿用图标操作，返回 null。文案沿用现有资源，不新增 key。
+ */
+@StringRes
+fun downloadCardActionLabelRes(state: Int): Int? = when (downloadCardAction(state)) {
+    DownloadCardAction.Start -> if (state == DownloadInfo.STATE_FAILED) R.string.action_retry else R.string.nhentai_download_resume
+    else -> null
+}
+
+/** 图标操作的无障碍名称（开始类已用带文字的按钮，由文字本身朗读）。 */
+@StringRes
+fun downloadCardActionDescriptionRes(state: Int): Int? = when (downloadCardAction(state)) {
+    DownloadCardAction.Pause -> R.string.downloads_action_pause
+    DownloadCardAction.Read -> R.string.read
+    else -> null
 }
 
 @Composable
@@ -282,12 +301,26 @@ fun DownloadCard(
                         Icon(imageVector = icon, contentDescription = null)
                     }
                 } else {
-                    IconButton(
-                        onClick = onActionClick,
-                        enabled = action != DownloadCardAction.None,
-                        modifier = Modifier.offset(4.dp),
-                    ) {
-                        Icon(imageVector = icon, contentDescription = null)
+                    val actionLabelRes = downloadCardActionLabelRes(downloadState)
+                    if (actionLabelRes != null) {
+                        TextButton(
+                            onClick = onActionClick,
+                            modifier = Modifier.offset(4.dp).heightIn(min = 48.dp),
+                        ) {
+                            Text(text = stringResource(actionLabelRes))
+                        }
+                    } else {
+                        val descriptionRes = downloadCardActionDescriptionRes(downloadState)
+                        IconButton(
+                            onClick = onActionClick,
+                            enabled = action != DownloadCardAction.None,
+                            modifier = Modifier.offset(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = descriptionRes?.let { stringResource(it) },
+                            )
+                        }
                     }
                 }
             }
