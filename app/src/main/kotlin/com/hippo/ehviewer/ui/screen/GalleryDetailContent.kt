@@ -124,6 +124,9 @@ import com.hippo.ehviewer.ktbuilder.executeIn
 import com.hippo.ehviewer.ktbuilder.imageRequest
 import com.hippo.ehviewer.ui.GalleryInfoBottomSheet
 import com.hippo.ehviewer.ui.MainActivity
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.switchSourceHandler
 import com.hippo.ehviewer.ui.confirmRemoveDownload
 import com.hippo.ehviewer.ui.destinations.GalleryCommentsScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
@@ -178,7 +181,7 @@ import moe.tarsin.snackbar
 import moe.tarsin.string
 
 @Composable
-context(_: CoroutineScope, _: DestinationsNavigator, _: DialogState, _: MainActivity, _: SnackbarHostState, _: SharedTransitionScope, _: TransitionsVisibilityScope)
+context(_: CoroutineScope, navigator: DestinationsNavigator, _: DialogState, _: MainActivity, _: SnackbarHostState, _: SharedTransitionScope, _: TransitionsVisibilityScope)
 fun GalleryDetailContent(
     galleryInfo: GalleryInfo,
     contentPadding: PaddingValues,
@@ -324,7 +327,14 @@ fun GalleryDetailContent(
                         }
                     }
                     if (getDetailError.isNotBlank()) {
-                        GalleryDetailErrorTip(error = getDetailError, onClick = onRetry)
+                        GalleryDetailErrorTip(
+                            error = getDetailError,
+                            onClick = onRetry,
+                            onBack = { navigator.popBackStack() },
+                            onLogin = errorLoginHandler(navigator, SiteKey.EH),
+                            onSwitchSource = switchSourceHandler(navigator, SiteKey.EH, EhUtils.getSuitableTitle(galleryInfo)),
+                            onViewDownloads = finishedDownloadsHandler(navigator),
+                        )
                     } else if (galleryDetail != null) {
                         BelowHeader(galleryDetail, voteTag)
                     } else {
@@ -404,7 +414,14 @@ fun GalleryDetailContent(
                 LocalPinnableContainer.current!!.run { remember { pin() } }
                 Column {
                     if (getDetailError.isNotBlank()) {
-                        GalleryDetailErrorTip(error = getDetailError, onClick = onRetry)
+                        GalleryDetailErrorTip(
+                            error = getDetailError,
+                            onClick = onRetry,
+                            onBack = { navigator.popBackStack() },
+                            onLogin = errorLoginHandler(navigator, SiteKey.EH),
+                            onSwitchSource = switchSourceHandler(navigator, SiteKey.EH, EhUtils.getSuitableTitle(galleryInfo)),
+                            onViewDownloads = finishedDownloadsHandler(navigator),
+                        )
                     } else if (galleryDetail != null) {
                         BelowHeader(galleryDetail, voteTag)
                     } else {

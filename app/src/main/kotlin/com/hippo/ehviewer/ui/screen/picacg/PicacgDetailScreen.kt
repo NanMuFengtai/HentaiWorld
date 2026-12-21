@@ -51,9 +51,6 @@ import com.ehviewer.core.source.SourceChapter
 import com.ehviewer.core.source.SourceGallery
 import com.ehviewer.core.source.SourceGalleryDetail
 import com.ehviewer.core.util.launchUI
-import com.hippo.ehviewer.error.ErrorAction
-import com.hippo.ehviewer.error.ErrorContext
-import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.picacg.PicacgChapterDownload
 import com.hippo.ehviewer.picacg.PicacgChapterRequest
 import com.hippo.ehviewer.picacg.PicacgHistory
@@ -62,8 +59,10 @@ import com.hippo.ehviewer.picacg.continuePoint
 import com.hippo.ehviewer.picacg.picacgGalleryEntity
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.common.ErrorNotice
-import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.switchSourceHandler
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
@@ -200,10 +199,15 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LocalizedErrorNotice(
+                    val switchTitle = detail?.gallery?.title.orEmpty()
+                    PageErrorNotice(
                         raw = vm.error,
-                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.load() }),
-                        actions = listOf(ErrorAction.RETRY),
+                        onRetry = { vm.load() },
+                        onBack = { navigator.popBackStack() },
+                        hasSwitchSourceQuery = switchTitle.isNotBlank(),
+                        onLogin = errorLoginHandler(navigator, SiteKey.PICACG),
+                        onSwitchSource = switchSourceHandler(navigator, SiteKey.PICACG, switchTitle),
+                        onViewDownloads = finishedDownloadsHandler(navigator),
                         modifier = Modifier.padding(24.dp),
                     )
                 }

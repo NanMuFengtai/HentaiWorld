@@ -69,7 +69,6 @@ import com.ehviewer.core.source.SourceGallery
 import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorContext
 import com.hippo.ehviewer.error.ErrorKind
-import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.nhentai.NhentaiApi
 import com.hippo.ehviewer.nhentai.NhentaiCdn
 import com.hippo.ehviewer.search.GalleryKey
@@ -77,10 +76,12 @@ import com.hippo.ehviewer.search.LocalMirror
 import com.hippo.ehviewer.search.LocalMirrorState
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.common.ErrorNotice
-import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
 import com.hippo.ehviewer.ui.common.joinMeta
 import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
+import com.hippo.ehviewer.ui.common.pageErrorActions
 import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
@@ -262,6 +263,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                 AllSourcesGrid(
                     vm = vm,
                     queryText = shownQuery,
+                    navigator = navigator,
                     onOpen = { open(navigator, it) },
                     onOpenJm = { id -> navigator.navigate(JmDetailScreenDestination(JmDetailArgs(id))) },
                     onEditQuery = ::openEditSearch,
@@ -272,6 +274,7 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                 JmOnlyGrid(
                     vm = vm,
                     queryText = shownQuery,
+                    navigator = navigator,
                     onOpenJm = { id -> navigator.navigate(JmDetailScreenDestination(JmDetailArgs(id))) },
                     onEditQuery = ::openEditSearch,
                 )
@@ -327,14 +330,33 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = ::openEditSearch,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(R.string.search_edit_keyword))
+                            }
+                            TextButton(
+                                onClick = { vm.loadAll() },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(R.string.search_try_another_source))
+                            }
+                        }
                     }
                 }
                 state.items.isEmpty() && state.loading -> Centered { CircularProgressIndicator() }
                 state.items.isEmpty() && state.firstError != null -> Centered {
-                    LocalizedErrorNotice(
+                    PageErrorNotice(
                         raw = state.firstError,
-                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload(current) }),
-                        actions = listOf(ErrorAction.RETRY),
+                        onRetry = { vm.reload(current) },
+                        onBack = { navigator.popBackStack() },
+                        hasSwitchSourceQuery = query.isNotBlank(),
+                        onLogin = errorLoginHandler(navigator, current.siteKey),
+                        onSwitchSource = if (query.isNotBlank()) ({ vm.loadAll() }) else null,
+                        onViewDownloads = finishedDownloadsHandler(navigator),
                         actionLabels = mapOf(ErrorAction.RETRY to R.string.search_reload),
                         loading = state.loading,
                         modifier = Modifier.padding(24.dp),
@@ -374,7 +396,12 @@ fun AnimatedVisibilityScope.SourceResearchScreen(
                         }
                     } else if (state.pageError != null) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "page-error-single") {
-                            PageErrorFooter(enabled = !state.loading) { vm.retryFailedPage(current) }
+                            PageErrorFooter(
+                                enabled = !state.loading,
+                                rawError = state.pageError,
+                                onRetry = { vm.retryFailedPage(current) },
+                                onLogin = errorLoginHandler(navigator, current.siteKey),
+                            )
                         }
                     }
                 }
@@ -428,6 +455,7 @@ private fun SourceResearchChips(
 private fun JmOnlyGrid(
     vm: SourceResearchViewModel,
     queryText: String,
+    navigator: DestinationsNavigator,
     onOpenJm: (Long) -> Unit,
     onEditQuery: () -> Unit,
 ) {
@@ -455,11 +483,20 @@ private fun JmOnlyGrid(
             }
     }
     when {
-        jm.items.isEmpty() && jm.firstError != null -> ConnectionErrorBlock(
-            detail = jm.firstError,
-            enabled = !jm.loading,
-            onRetry = { vm.reloadJm() },
-        )
+        jm.items.isEmpty() && jm.firstError != null -> Centered {
+            PageErrorNotice(
+                raw = jm.firstError,
+                onRetry = { vm.reloadJm() },
+                onBack = { navigator.popBackStack() },
+                hasSwitchSourceQuery = queryText.isNotBlank(),
+                onLogin = errorLoginHandler(navigator, SiteKey.JM),
+                onSwitchSource = if (queryText.isNotBlank()) ({ vm.loadAll() }) else null,
+                onViewDownloads = finishedDownloadsHandler(navigator),
+                actionLabels = mapOf(ErrorAction.RETRY to R.string.search_reload),
+                loading = jm.loading,
+                modifier = Modifier.padding(24.dp),
+            )
+        }
         jm.items.isEmpty() && jm.loaded -> Centered {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -503,7 +540,12 @@ private fun JmOnlyGrid(
                 }
             } else if (jm.pageError != null) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "page-error-jm-only") {
-                    PageErrorFooter(enabled = !jm.loading) { vm.retryFailedPageJm() }
+                    PageErrorFooter(
+                        enabled = !jm.loading,
+                        rawError = jm.pageError,
+                        onRetry = { vm.retryFailedPageJm() },
+                        onLogin = errorLoginHandler(navigator, SiteKey.JM),
+                    )
                 }
             } else if (jm.hasMore && jm.items.size >= AUTO_PAGE_LIMIT) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "more-jm-only") {
@@ -528,6 +570,7 @@ private fun JmOnlyGrid(
 private fun AllSourcesGrid(
     vm: SourceResearchViewModel,
     queryText: String,
+    navigator: DestinationsNavigator,
     onOpen: (ResearchItem) -> Unit,
     onOpenJm: (Long) -> Unit,
     onEditQuery: () -> Unit,
@@ -611,22 +654,26 @@ private fun AllSourcesGrid(
                         name = source.displayName,
                         phase = phase,
                         failureTitle = failureTitleOf(vm.stateOf(source).firstError),
+                        rawError = vm.stateOf(source).firstError,
                         onRetry = if (phase == SourcePhase.FailedFirst) {
                             { vm.reload(source) }
                         } else {
                             null
                         },
+                        onLogin = errorLoginHandler(navigator, source.siteKey),
                     )
                 }
                 SourceStatusRow(
                     name = "禁漫",
                     phase = jmPhase,
                     failureTitle = failureTitleOf(vm.jm.firstError),
+                    rawError = vm.jm.firstError,
                     onRetry = if (jmPhase == SourcePhase.FailedFirst) {
                         { vm.reloadJm() }
                     } else {
                         null
                     },
+                    onLogin = errorLoginHandler(navigator, SiteKey.JM),
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(
@@ -756,7 +803,12 @@ private fun AllSourcesGrid(
                     }
                 } else if (state.pageError != null) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "page-error-${source.name}") {
-                        PageErrorFooter(enabled = !state.loading) { vm.retryFailedPage(source) }
+                        PageErrorFooter(
+                            enabled = !state.loading,
+                            rawError = state.pageError,
+                            onRetry = { vm.retryFailedPage(source) },
+                            onLogin = errorLoginHandler(navigator, source.siteKey),
+                        )
                     }
                 } else if (state.hasMore && state.items.size >= AUTO_PAGE_LIMIT) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "more-${source.name}") {
@@ -788,7 +840,12 @@ private fun AllSourcesGrid(
                     }
                 } else if (jm.pageError != null) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "page-error-jm") {
-                        PageErrorFooter(enabled = !jm.loading) { vm.retryFailedPageJm() }
+                        PageErrorFooter(
+                            enabled = !jm.loading,
+                            rawError = jm.pageError,
+                            onRetry = { vm.retryFailedPageJm() },
+                            onLogin = errorLoginHandler(navigator, SiteKey.JM),
+                        )
                     }
                 } else if (jm.hasMore && jm.items.size >= AUTO_PAGE_LIMIT) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "more-jm") {
@@ -816,11 +873,13 @@ private fun AllSourcesGrid(
                                     name = source.displayName,
                                     phase = phase,
                                     failureTitle = failureTitleOf(vm.stateOf(source).firstError),
+                                    rawError = vm.stateOf(source).firstError,
                                     onRetry = if (phase == SourcePhase.FailedFirst) {
                                         { vm.reload(source) }
                                     } else {
                                         null
                                     },
+                                    onLogin = errorLoginHandler(navigator, source.siteKey),
                                 )
                             }
                         }
@@ -831,11 +890,13 @@ private fun AllSourcesGrid(
                                 name = "禁漫",
                                 phase = jmPhase,
                                 failureTitle = failureTitleOf(vm.jm.firstError),
+                                rawError = vm.jm.firstError,
                                 onRetry = if (jmPhase == SourcePhase.FailedFirst) {
                                     { vm.reloadJm() }
                                 } else {
                                     null
                                 },
+                                onLogin = errorLoginHandler(navigator, SiteKey.JM),
                             )
                         }
                     }
@@ -901,6 +962,8 @@ private fun SourceStatusRow(
     name: String,
     phase: SourcePhase,
     onRetry: (() -> Unit)?,
+    rawError: String? = null,
+    onLogin: (() -> Unit)? = null,
     failureTitle: String? = null,
 ) {
     Row(
@@ -917,9 +980,27 @@ private fun SourceStatusRow(
             style = MaterialTheme.typography.labelSmall,
             color = if (phase == SourcePhase.FailedFirst) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (onRetry != null) {
+        val primary = if (phase == SourcePhase.FailedFirst && !rawError.isNullOrBlank()) {
+            val handlers = buildMap {
+                onRetry?.let {
+                    put(ErrorAction.RETRY, it)
+                    put(ErrorAction.RETRY_LATER, it)
+                }
+                onLogin?.let { put(ErrorAction.LOGIN, it) }
+            }
+            pageErrorActions(
+                localizedErrorNoticeMessage(rawError).classification,
+                hasSwitchSourceQuery = false,
+            ).firstOrNull { it in handlers }?.let { it to handlers.getValue(it) }
+        } else {
+            null
+        }
+        if (primary != null) {
             Spacer(Modifier.width(8.dp))
-            RetryButton(onClick = onRetry)
+            RetryButton(
+                onClick = primary.second,
+                text = stringResource(primary.first.labelRes),
+            )
         }
     }
 }
@@ -975,7 +1056,21 @@ private fun LoadingMoreIndicator() {
 }
 
 @Composable
-private fun PageErrorFooter(enabled: Boolean, onRetry: () -> Unit) {
+private fun PageErrorFooter(
+    enabled: Boolean,
+    rawError: String?,
+    onRetry: () -> Unit,
+    onLogin: (() -> Unit)? = null,
+) {
+    val message = rawError?.let { localizedErrorNoticeMessage(it) }
+    val handlers = buildMap {
+        put(ErrorAction.RETRY, onRetry)
+        put(ErrorAction.RETRY_LATER, onRetry)
+        onLogin?.let { put(ErrorAction.LOGIN, it) }
+    }
+    val primary = message?.let { notice ->
+        pageErrorActions(notice.classification, hasSwitchSourceQuery = false).firstOrNull { it in handlers }
+    } ?: ErrorAction.RETRY
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -987,9 +1082,13 @@ private fun PageErrorFooter(enabled: Boolean, onRetry: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         RetryButton(
-            onClick = onRetry,
+            onClick = handlers.getValue(primary),
             enabled = enabled,
-            text = stringResource(R.string.search_retry_page),
+            text = if (primary == ErrorAction.RETRY) {
+                stringResource(R.string.search_retry_page)
+            } else {
+                stringResource(primary.labelRes)
+            },
         )
     }
 }
@@ -1007,24 +1106,6 @@ private fun ContinueLoadRow(text: String, onClick: () -> Unit) {
             .clickable(role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
     )
-}
-
-@Composable
-private fun ConnectionErrorBlock(
-    detail: String?,
-    enabled: Boolean,
-    onRetry: () -> Unit,
-) {
-    Centered {
-        LocalizedErrorNotice(
-            raw = detail,
-            actionHandlers = mapOf(ErrorAction.RETRY to onRetry),
-            actions = listOf(ErrorAction.RETRY),
-            actionLabels = mapOf(ErrorAction.RETRY to R.string.search_reload),
-            loading = !enabled,
-            modifier = Modifier.padding(24.dp),
-        )
-    }
 }
 
 /** 禁漫在聚合结果里的卡片：封面走禁漫自己的候选域名，跟它列表页一致。 */

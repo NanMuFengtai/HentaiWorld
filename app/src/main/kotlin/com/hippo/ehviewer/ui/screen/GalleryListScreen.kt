@@ -109,6 +109,9 @@ import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.awaitSelectDate
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.switchSourceHandler
 import com.hippo.ehviewer.ui.destinations.ProgressScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
 import com.hippo.ehviewer.ui.doGalleryInfoAction
@@ -117,6 +120,7 @@ import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryInfoListItem
 import com.hippo.ehviewer.ui.main.GalleryList
 import com.hippo.ehviewer.ui.main.LocalQuickPageActions
+import com.hippo.ehviewer.ui.main.LocalSourcePager
 import com.hippo.ehviewer.ui.main.QuickMenuItem
 import com.hippo.ehviewer.ui.main.SearchFilter
 import com.hippo.ehviewer.ui.navToDetail
@@ -547,6 +551,9 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     ) { contentPadding ->
         val showPages by Settings.showGalleryPages.collectAsState()
         val showProgress by Settings.showReadingProgress.collectAsState()
+        val errorSwitchQuery = urlBuilder.keyword?.takeIf {
+            it.isNotBlank() && urlBuilder.mode in arrayOf(MODE_NORMAL, MODE_TAG, MODE_UPLOADER)
+        }
         val searchBarConnection = remember {
             val slop = ViewConfiguration.get(contextOf<Context>()).scaledTouchSlop
             val topPaddingPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
@@ -599,6 +606,10 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                 fabHidden = false
                 headerReset.request()
             },
+            errorLogin = errorLoginHandler(navigator, SiteKey.EH),
+            errorBack = if (LocalSourcePager.current == null) ({ navigator.popBackStack() }) else null,
+            errorSwitchSource = switchSourceHandler(navigator, SiteKey.EH, errorSwitchQuery),
+            errorViewDownloads = finishedDownloadsHandler(navigator),
         )
     }
 

@@ -49,12 +49,14 @@ import com.ehviewer.core.util.launchUI
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.source.sourceGalleryEntity
-import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.favorites.LocalFavoriteToggle
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.switchSourceHandler
 import com.hippo.ehviewer.ui.destinations.HitomiDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
@@ -170,10 +172,14 @@ fun AnimatedVisibilityScope.HitomiDetailScreen(
                     CircularProgressIndicator()
                 }
                 detail == null && error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LocalizedErrorNotice(
+                    PageErrorNotice(
                         raw = error,
-                        actionHandlers = mapOf(ErrorAction.RETRY to { vm.reload() }),
-                        actions = listOf(ErrorAction.RETRY),
+                        onRetry = { vm.reload() },
+                        onBack = { navigator.popBackStack() },
+                        hasSwitchSourceQuery = title.isNotBlank(),
+                        onLogin = errorLoginHandler(navigator, SiteKey.HITOMI),
+                        onSwitchSource = switchSourceHandler(navigator, SiteKey.HITOMI, title),
+                        onViewDownloads = finishedDownloadsHandler(navigator),
                         modifier = Modifier.padding(24.dp),
                     )
                 }

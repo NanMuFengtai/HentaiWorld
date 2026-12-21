@@ -49,21 +49,21 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.source.SourceGallery
-import com.hippo.ehviewer.error.ErrorAction
-import com.hippo.ehviewer.error.ErrorContext
-import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.common.ErrorNotice
-import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
 import com.hippo.ehviewer.ui.common.joinMeta
 import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
+import com.hippo.ehviewer.ui.common.switchSourceHandler
 import com.hippo.ehviewer.ui.destinations.PicacgAccountScreenDestination
 import com.hippo.ehviewer.ui.destinations.PicacgDetailScreenDestination
 import com.hippo.ehviewer.ui.destinations.SourceResearchScreenDestination
+import com.hippo.ehviewer.ui.main.LocalSourcePager
 import com.hippo.ehviewer.ui.main.hostedSourceTabStrip
 import com.hippo.ehviewer.ui.screen.SearchBarScreen
 import com.hippo.ehviewer.ui.screen.research.openUnifiedSearch
@@ -228,18 +228,22 @@ fun AnimatedVisibilityScope.PicacgListScreen(
             }
 
             val failure = vm.error
+            val errorBack: (() -> Unit)? = if (LocalSourcePager.current == null) ({ navigator.popBackStack() }) else null
+            val switchQuery = vm.appliedQuery.trim()
             when {
                 vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                 vm.items.isEmpty() && failure != null -> Centered {
-                    LocalizedErrorNotice(
+                    PageErrorNotice(
                         raw = failure,
-                        actionHandlers = mapOf(
-                            ErrorAction.RETRY to {
-                                headerReset.request()
-                                vm.reload()
-                            },
-                        ),
-                        actions = listOf(ErrorAction.RETRY),
+                        onRetry = {
+                            headerReset.request()
+                            vm.reload()
+                        },
+                        onBack = errorBack,
+                        hasSwitchSourceQuery = switchQuery.isNotBlank(),
+                        onLogin = errorLoginHandler(navigator, SiteKey.PICACG),
+                        onSwitchSource = switchSourceHandler(navigator, SiteKey.PICACG, switchQuery),
+                        onViewDownloads = finishedDownloadsHandler(navigator),
                         modifier = Modifier.padding(24.dp),
                     )
                 }

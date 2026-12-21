@@ -61,10 +61,11 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.exception.NoHitsFoundException
 import com.hippo.ehviewer.coil.PrefetchAround
 import com.hippo.ehviewer.collectAsState
-import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ktbuilder.imageRequest
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.pageErrorActions
+import com.hippo.ehviewer.ui.common.pageErrorHandlers
 import com.hippo.ehviewer.ui.screen.collectDetailSizeAsState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
@@ -87,6 +88,10 @@ fun GalleryList(
     scrollToTopOnRefresh: Boolean = true,
     onRefresh: () -> Unit,
     onLoading: () -> Unit,
+    errorLogin: (() -> Unit)? = null,
+    errorBack: (() -> Unit)? = null,
+    errorSwitchSource: (() -> Unit)? = null,
+    errorViewDownloads: (() -> Unit)? = null,
 ) {
     val marginH = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h)
     val marginV = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v)
@@ -144,9 +149,13 @@ fun GalleryList(
                 }
                 if (showLoadStateIndicator) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        LoadStateIndicator(state = data.loadState.append) {
-                            data.retry()
-                        }
+                        LoadStateIndicator(
+                            state = data.loadState.append,
+                            retry = { data.retry() },
+                            onLogin = errorLogin,
+                            onSwitchSource = errorSwitchSource,
+                            onViewDownloads = errorViewDownloads,
+                        )
                     }
                 }
             }
@@ -174,9 +183,13 @@ fun GalleryList(
                 }
                 if (showLoadStateIndicator) {
                     item(span = StaggeredGridItemSpan.FullLine) {
-                        LoadStateIndicator(state = data.loadState.append) {
-                            data.retry()
-                        }
+                        LoadStateIndicator(
+                            state = data.loadState.append,
+                            retry = { data.retry() },
+                            onLogin = errorLogin,
+                            onSwitchSource = errorSwitchSource,
+                            onViewDownloads = errorViewDownloads,
+                        )
                     }
                 }
             }
@@ -204,12 +217,19 @@ fun GalleryList(
                 }
             }
             is LoadState.Error -> {
+                val classification = ErrorMapper.classify(state.error, hasOfflineDownloads = errorViewDownloads != null)
                 Surface {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ErrorNotice(
-                            classification = ErrorMapper.classify(state.error),
-                            actionHandlers = mapOf(ErrorAction.RETRY to { data.retry() }),
-                            actions = listOf(ErrorAction.RETRY),
+                            classification = classification,
+                            actionHandlers = pageErrorHandlers(
+                                onRetry = { data.retry() },
+                                onBack = errorBack,
+                                onLogin = errorLogin,
+                                onSwitchSource = errorSwitchSource,
+                                onViewDownloads = errorViewDownloads,
+                            ),
+                            actions = pageErrorActions(classification, hasSwitchSourceQuery = errorSwitchSource != null),
                             modifier = Modifier.padding(24.dp),
                         )
                     }

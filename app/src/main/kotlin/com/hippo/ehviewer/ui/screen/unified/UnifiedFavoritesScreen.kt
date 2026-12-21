@@ -45,7 +45,7 @@ import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
-import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.common.pagesMetaText
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -93,6 +93,19 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
             error = e.message ?: context.getString(
                 com.ehviewer.core.i18n.R.string.unified_favorites_load_failed,
             )
+        }
+    }
+
+    /** 错误区「重试」：只重读本地镜像，不走站内同步（syncNow）。 */
+    fun retryLocalEntries() {
+        if (loading) return
+        loading = true
+        scope.launch {
+            try {
+                refreshEntries()
+            } finally {
+                loading = false
+            }
         }
     }
 
@@ -285,8 +298,10 @@ fun AnimatedVisibilityScope.UnifiedFavoritesScreen(navigator: DestinationsNaviga
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    error != null -> LocalizedErrorNotice(
+                    error != null -> PageErrorNotice(
                         raw = error,
+                        onRetry = ::retryLocalEntries,
+                        onBack = { navigator.popBackStack() },
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
                     entries.isEmpty() -> Column(

@@ -41,6 +41,7 @@ import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.model.GalleryDetail
 import com.ehviewer.core.model.GalleryInfo
+import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.ui.util.LocalWindowSizeClass
 import com.ehviewer.core.ui.util.isExpanded
 import com.ehviewer.core.ui.util.launchInVM
@@ -63,6 +64,8 @@ import com.hippo.ehviewer.ktbuilder.imageRequest
 import com.hippo.ehviewer.spider.SpiderDen
 import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.errorLoginHandler
+import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
 import com.hippo.ehviewer.ui.main.GalleryDetailErrorTip
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.navToReader
@@ -327,7 +330,13 @@ fun AnimatedVisibilityScope.GalleryDetailScreen(args: GalleryDetailScreenArgs, n
                 modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             )
         } else if (getDetailError.isNotBlank()) {
-            GalleryDetailErrorTip(error = getDetailError, onClick = { getDetailError = "" })
+            GalleryDetailErrorTip(
+                error = getDetailError,
+                onClick = { getDetailError = "" },
+                onBack = { navigator.popBackStack() },
+                onLogin = errorLoginHandler(navigator, SiteKey.EH),
+                onViewDownloads = finishedDownloadsHandler(navigator),
+            )
         } else {
             Box(
                 modifier = Modifier.fillMaxSize(),

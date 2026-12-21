@@ -63,6 +63,7 @@ import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.LocalizedErrorNotice
+import com.hippo.ehviewer.ui.common.PageErrorNotice
 import com.hippo.ehviewer.ui.common.SourceFilterChips
 import com.hippo.ehviewer.ui.common.sourceNameRes
 import com.hippo.ehviewer.ui.main.NavigationIcon
@@ -308,8 +309,10 @@ fun AnimatedVisibilityScope.UnifiedHistoryScreen(navigator: DestinationsNavigato
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    error != null -> LocalizedErrorNotice(
+                    error != null -> PageErrorNotice(
                         raw = error,
+                        onRetry = { loadTrigger += 1 },
+                        onBack = { navigator.popBackStack() },
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
                     else -> {
