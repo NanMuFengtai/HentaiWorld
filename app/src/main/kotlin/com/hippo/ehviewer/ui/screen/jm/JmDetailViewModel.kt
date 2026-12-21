@@ -9,6 +9,8 @@ import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.jm.JmCache
 import com.hippo.ehviewer.jm.JmHistory
 import com.hippo.ehviewer.jm.JmHistoryEntry
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.launch
 
@@ -20,7 +22,7 @@ class JmDetailViewModel(private val albumId: Long) : ViewModel() {
     var album by mutableStateOf(JmCache.album(albumId))
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     var loading by mutableStateOf(false)
@@ -56,7 +58,7 @@ class JmDetailViewModel(private val albumId: Long) : ViewModel() {
                     JmHistory.record(it)
                 }
                 .onFailure {
-                    error = it.message ?: it.javaClass.simpleName
+                    error = it.toUiError(it.message ?: it.javaClass.simpleName)
                     AppLog.e(TAG, "album $albumId load failed", it)
                 }
             loading = false

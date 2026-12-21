@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.ehviewer.core.source.SourceGalleryDetail
 import com.hippo.ehviewer.htmanga.HtmangaRepository
 import com.hippo.ehviewer.htmanga.htmangaErrorText
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.launch
 
@@ -22,7 +24,7 @@ class HtmangaDetailViewModel(private val id: String) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     private var started = false
@@ -47,7 +49,7 @@ class HtmangaDetailViewModel(private val id: String) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = htmangaErrorText(e)
+                error = e.toUiError(htmangaErrorText(e))
                 AppLog.w(TAG, "detail $id failed", e)
             } finally {
                 loading = false

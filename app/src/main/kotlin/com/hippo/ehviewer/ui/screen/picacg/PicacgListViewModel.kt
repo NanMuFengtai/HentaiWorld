@@ -13,6 +13,8 @@ import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
 import com.hippo.ehviewer.picacg.PicacgRepository
 import com.hippo.ehviewer.picacg.picacgErrorText
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.screen.mergeSourceGalleryPage
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
@@ -65,7 +67,7 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     var hasMore by mutableStateOf(false)
@@ -195,7 +197,7 @@ class PicacgListViewModel(private val args: PicacgListArgs) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = picacgErrorText(e)
+                error = e.toUiError(picacgErrorText(e))
                 AppLog.w(TAG, "page $next failed", e)
             } finally {
                 loading = false

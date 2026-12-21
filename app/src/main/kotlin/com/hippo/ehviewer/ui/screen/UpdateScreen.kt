@@ -39,9 +39,11 @@ import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.error.ErrorAction
 import com.hippo.ehviewer.error.ErrorClassification
 import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorKind
 import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.rememberRateLimitCountdown
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.tools.ReleaseNotes
 import com.hippo.ehviewer.update.Updater
@@ -80,6 +82,11 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
     var downloadToken by remember { mutableStateOf(0) }
     // 用组合期的 Locale，避免在 onClick 里读 Locale.getDefault()（NonObservableLocale）
     val javaLocale = LocalLocale.current.platformLocale
+    val rateLimitedFailure = failure?.kind == ErrorKind.RATE_LIMITED
+    val failureCountdown = rememberRateLimitCountdown(
+        retryAfterSeconds = failure?.retryAfterSeconds,
+        enabled = rateLimitedFailure,
+    )
 
     fun check() {
         if (checking || downloading) return
@@ -199,7 +206,10 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { check() }, enabled = !checking && !downloading) {
+                Button(
+                    onClick = { check() },
+                    enabled = !checking && !downloading && !(rateLimitedFailure && failureCountdown.active),
+                ) {
                     Text(if (checking) "检查中…" else "检查更新")
                 }
                 if (checking) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -224,23 +234,23 @@ fun AnimatedVisibilityScope.UpdateScreen(navigator: DestinationsNavigator) = Scr
                 )
             }
             failure?.let { classification ->
-                val rateLimited = ErrorAction.RETRY_LATER in classification.actions
+                val rateLimited = classification.kind == ErrorKind.RATE_LIMITED
+                val retry = {
+                    val target = failedDownload
+                    failure = null
+                    failedDownload = null
+                    if (target != null) downloadAndInstall(target) else check()
+                }
                 ErrorNotice(
                     classification = classification,
                     actionHandlers = if (rateLimited) {
-                        emptyMap()
+                        mapOf(ErrorAction.RETRY_LATER to retry, ErrorAction.RETRY to retry)
                     } else {
-                        mapOf(
-                            ErrorAction.RETRY to {
-                                val target = failedDownload
-                                failure = null
-                                failedDownload = null
-                                if (target != null) downloadAndInstall(target) else check()
-                            },
-                        )
+                        mapOf(ErrorAction.RETRY to retry)
                     },
                     actions = if (rateLimited) listOf(ErrorAction.RETRY_LATER) else listOf(ErrorAction.RETRY),
                     loading = checking || downloading,
+                    countdown = if (rateLimited) failureCountdown else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

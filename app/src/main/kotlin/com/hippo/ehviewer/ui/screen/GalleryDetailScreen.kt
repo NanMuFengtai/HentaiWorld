@@ -66,6 +66,7 @@ import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.errorLoginHandler
 import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.main.GalleryDetailErrorTip
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.navToReader
@@ -121,6 +122,8 @@ fun AnimatedVisibilityScope.GalleryDetailScreen(args: GalleryDetailScreenArgs, n
     }
 
     var getDetailError by rememberSaveable { mutableStateOf("") }
+    var getDetailErrorRateLimited by rememberSaveable { mutableStateOf(false) }
+    var getDetailErrorRetryAfterSeconds by rememberSaveable { mutableStateOf(-1L) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     (galleryInfo as? GalleryDetail)?.apply {
@@ -142,7 +145,10 @@ fun AnimatedVisibilityScope.GalleryDetailScreen(args: GalleryDetailScreenArgs, n
                     detailCache[galleryDetail.gid] = galleryDetail
                 }.onFailure { e ->
                     galleryInfo?.let { EhDB.putHistoryInfo(it) }
-                    getDetailError = e.displayString()
+                    val ui = e.toUiError(e.displayString())
+                    getDetailError = ui.message
+                    getDetailErrorRateLimited = ui.rateLimited
+                    getDetailErrorRetryAfterSeconds = ui.retryAfterSeconds ?: -1L
                 }.getOrNull()
             galleryDetail?.let {
                 EhDB.putHistoryInfo(it)
@@ -236,6 +242,8 @@ fun AnimatedVisibilityScope.GalleryDetailScreen(args: GalleryDetailScreenArgs, n
                                 // Trigger recompose
                                 galleryInfo = galleryInfo?.findBaseInfo()
                                 getDetailError = ""
+                                getDetailErrorRateLimited = false
+                                getDetailErrorRetryAfterSeconds = -1L
                             },
                             icon = {
                                 Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
@@ -325,6 +333,8 @@ fun AnimatedVisibilityScope.GalleryDetailScreen(args: GalleryDetailScreenArgs, n
                 galleryInfo = gi,
                 contentPadding = it,
                 getDetailError = getDetailError,
+                getDetailErrorRateLimited = getDetailErrorRateLimited,
+                getDetailErrorRetryAfterSeconds = getDetailErrorRetryAfterSeconds.takeIf { it >= 0L },
                 onRetry = { getDetailError = "" },
                 voteTag = voteTag,
                 modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -332,6 +342,8 @@ fun AnimatedVisibilityScope.GalleryDetailScreen(args: GalleryDetailScreenArgs, n
         } else if (getDetailError.isNotBlank()) {
             GalleryDetailErrorTip(
                 error = getDetailError,
+                rateLimited = getDetailErrorRateLimited,
+                retryAfterSeconds = getDetailErrorRetryAfterSeconds.takeIf { it >= 0L },
                 onClick = { getDetailError = "" },
                 onBack = { navigator.popBackStack() },
                 onLogin = errorLoginHandler(navigator, SiteKey.EH),

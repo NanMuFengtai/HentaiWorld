@@ -41,6 +41,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -65,6 +66,7 @@ import com.hippo.ehviewer.ui.common.errorLoginHandler
 import com.hippo.ehviewer.ui.common.finishedDownloadsHandler
 import com.hippo.ehviewer.ui.common.joinMeta
 import com.hippo.ehviewer.ui.common.pagesMetaText
+import com.hippo.ehviewer.ui.common.rememberRateLimitRetryBlocked
 import com.hippo.ehviewer.ui.common.sourceGridCells
 import com.hippo.ehviewer.ui.common.sourceGridContentPadding
 import com.hippo.ehviewer.ui.common.sourceGridSpacing
@@ -95,14 +97,18 @@ fun AnimatedVisibilityScope.HitomiListScreen(
     val searchFieldState = rememberTextFieldState(args.initialQuery)
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var domainDialog by remember { mutableStateOf(false) }
+    val retryBlocked = rememberRateLimitRetryBlocked(vm.error)
+    val retryBlockedState = rememberUpdatedState(retryBlocked)
 
     // 转圈只跟「用户拉过」走，且带超时上限（不超过 8 秒）：绑 vm.loading 时源一卡住就会一直转，
     // PullToRefreshBox 会因此吞掉竖向手势（连上滑都不响应）。
     val pullRefresh = rememberPullRefresh(
         isLoading = { vm.loading },
         onRefresh = {
-            headerReset.request()
-            vm.reload()
+            if (!retryBlocked) {
+                headerReset.request()
+                vm.reload()
+            }
         },
     )
     LaunchedEffect(vm.loading, vm.items.isEmpty()) {
@@ -116,7 +122,7 @@ fun AnimatedVisibilityScope.HitomiListScreen(
     LaunchedEffect(gridState, vm) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (last >= vm.items.size - 6) vm.loadMore()
+                if (!retryBlockedState.value && last >= vm.items.size - 6) vm.loadMore()
             }
     }
 
@@ -156,6 +162,7 @@ fun AnimatedVisibilityScope.HitomiListScreen(
                     headerReset.request()
                     vm.reload()
                 },
+                enabled = !retryBlocked,
             ) {
                 Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新")
             }
@@ -196,7 +203,9 @@ fun AnimatedVisibilityScope.HitomiListScreen(
                 vm.items.isEmpty() && vm.loading -> Centered { CircularProgressIndicator() }
                 vm.items.isEmpty() && failure != null -> Centered {
                     PageErrorNotice(
-                        raw = failure,
+                        raw = failure.message,
+                        rateLimited = failure.rateLimited,
+                        retryAfterSeconds = failure.retryAfterSeconds,
                         onRetry = {
                             headerReset.request()
                             vm.reload()

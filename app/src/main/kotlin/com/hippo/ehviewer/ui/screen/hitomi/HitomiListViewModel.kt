@@ -13,6 +13,8 @@ import com.ehviewer.core.source.SourceQuery
 import com.ehviewer.core.source.SourceTag
 import com.hippo.ehviewer.hitomi.HitomiRepository
 import com.hippo.ehviewer.hitomi.hitomiErrorText
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.screen.mergeSourceGalleryPage
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
@@ -33,7 +35,7 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     var hasMore by mutableStateOf(false)
@@ -103,7 +105,7 @@ class HitomiListViewModel(private val args: HitomiListArgs) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = hitomiErrorText(e)
+                error = e.toUiError(hitomiErrorText(e))
                 AppLog.w(TAG, "page $next failed", e)
             } finally {
                 loading = false

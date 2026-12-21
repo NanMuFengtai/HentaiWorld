@@ -12,6 +12,7 @@ import com.hippo.ehviewer.gallery.PagePrefetchCache
 import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.image.PathSource
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import com.hippo.ehviewer.util.displayString
 import java.util.concurrent.ConcurrentHashMap
@@ -189,7 +190,8 @@ class PicacgPageLoader(
                         AppLog.w(TAG, "连续 $streak 次取图失败，暂停自动重试 chapter=$chapterId last=${it.displayString()}")
                         notifyPageFailed(index, GIVE_UP_MESSAGE)
                     } else {
-                        notifyPageFailed(index, it.displayString())
+                        val ui = it.toUiError(it.displayString())
+                        notifyPageFailed(index, ui.message, ui.rateLimited, ui.retryAfterSeconds)
                     }
                 }
             }

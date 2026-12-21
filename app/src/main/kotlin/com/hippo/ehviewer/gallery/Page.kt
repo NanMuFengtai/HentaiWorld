@@ -41,7 +41,11 @@ sealed interface PageStatus {
 
     @JvmInline value class Ready(val image: Image) : PageStatus
 
-    @JvmInline value class Error(val message: String?) : PageStatus
+    data class Error(
+        val message: String?,
+        val rateLimited: Boolean = false,
+        val retryAfterSeconds: Long? = null,
+    ) : PageStatus
 
     @JvmInline value class Loading(val progress: MutableStateFlow<Float>) : PageStatus
 }

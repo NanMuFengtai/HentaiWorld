@@ -204,7 +204,25 @@ fun PagerItem(
                     if (onNextPage != null) put(ErrorAction.NEXT_PAGE, onNextPage)
                     if (exit != null) put(ErrorAction.BACK, exit)
                 }
-                val notice = localizedErrorNoticeMessage(state.message, ErrorContext.IMAGE)
+                val notice = localizedErrorNoticeMessage(
+                    raw = state.message,
+                    context = if (state.rateLimited) ErrorContext.GENERAL else ErrorContext.IMAGE,
+                    rateLimited = state.rateLimited,
+                    retryAfterSeconds = state.retryAfterSeconds,
+                ).let { base ->
+                    if (state.rateLimited) {
+                        base.copy(
+                            classification = base.classification.copy(
+                                actions = buildList {
+                                    add(ErrorAction.RETRY_CURRENT_PAGE)
+                                    if (onNextPage != null) add(ErrorAction.NEXT_PAGE)
+                                },
+                            ),
+                        )
+                    } else {
+                        base
+                    }
+                }
                 ErrorNotice(
                     classification = notice.classification,
                     titleText = notice.titleText,

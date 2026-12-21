@@ -10,6 +10,9 @@ import com.ehviewer.core.model.SiteKey
 import com.ehviewer.core.util.withNonCancellableContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.error.ErrorContext
+import com.hippo.ehviewer.error.ErrorKind
+import com.hippo.ehviewer.error.ErrorMapper
 import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.progress.ProgressStore
@@ -327,18 +330,33 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         AppLog.i(TAG, "page ${index + 1} request cancelled, preview=${preview != null}")
     }
 
-    fun notifyPageFailed(index: Int, error: String?) {
+    fun notifyPageFailed(
+        index: Int,
+        error: String?,
+        rateLimited: Boolean = false,
+        retryAfterSeconds: Long? = null,
+    ) {
         // SpiderQueen 在下载任务被取消时上报的就是这个字符串
         if (error == CANCELLED_MESSAGE) {
             notifyPageCancelled(index)
             return
         }
+        val inferred = if (!rateLimited && error != null) {
+            ErrorMapper.classifyMessage(error, ErrorContext.GENERAL)
+        } else {
+            null
+        }
+        val effectiveRateLimited = rateLimited || inferred?.kind == ErrorKind.RATE_LIMITED
+        val effectiveRetryAfter = (retryAfterSeconds ?: inferred?.retryAfterSeconds)
+            ?.takeIf { effectiveRateLimited }
+            ?.coerceAtLeast(0L)
         // 连续失败要退避：否则一页永远失败的图会每轮都占住补页名额，
         // 后面所有页都被饿死，表现就是「翻到二十几页之后再也不动了」。
         markProgress()
         val failures = failCount.merge(index, 1, Int::plus) ?: 1
         val wait = backoffOf(failures)
-        retryAt[index] = SystemClock.elapsedRealtime() + wait
+        // 限流页只能由用户点「重试当前页」：补页 worker 与预取都不自动重试。
+        retryAt[index] = if (effectiveRateLimited) Long.MAX_VALUE else SystemClock.elapsedRealtime() + wait
         AppLog.w(TAG, "page ${index + 1} failed $failures 次: ${error ?: "unknown"}，${wait}ms 后重试")
         // 失败时把预览图留下来当底图（钉住引用，缓存移除后仍可用），错误提示叠在上面
         val preview = lock.read { cache[index] }?.takeIf { it.isPreview }
@@ -347,8 +365,10 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         }
         // 缓存里的预览图要清掉：否则下次 request() 会把它当成"已加载"贴回去，状态从 Error 变回 Ready
         lock.write { cache.remove(index) }
-        pages[index].statusFlow.update { PageStatus.Error(error) }
+        pages[index].statusFlow.update { PageStatus.Error(error, effectiveRateLimited, effectiveRetryAfter) }
     }
+
+    private fun isRateLimitedError(index: Int): Boolean = (pages.getOrNull(index)?.status as? PageStatus.Error)?.rateLimited == true
 
     /** 失败页可以拿来当底图的预览图；没有就是 null。 */
     fun errorPreview(index: Int): Image? = lock.read { errorPreviews[index] }
@@ -507,6 +527,8 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
     open val prefetchScope: String? get() = null
 
     fun request(index: Int) {
+        // 限流失败的页不因重新进入组合/滑回而自动重试，等用户点错误区的「重试当前页」。
+        if (isRateLimitedError(index)) return
         // 上一话停在末屏时可能已经把这一话第一屏解好了：直接命中，省掉磁盘读 + 解码，
         // 切话后的第一帧就是图。所有权从预取缓存转到本 loader 的页缓存（那边 evict 时 unpin）。
         prefetchScope?.let { scope ->
@@ -538,7 +560,7 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         }
 
         // Prefetch to disk
-        val pagesAbsent = prefetchRange.filter { pages[it].needsOriginal }
+        val pagesAbsent = prefetchRange.filter { pages[it].needsOriginal && !isRateLimitedError(it) }
         val start = if (prefetchRange.step > 0) prefetchRange.first else prefetchRange.last
         val end = if (prefetchRange.step > 0) prefetchRange.last else prefetchRange.first
         prefetchPages(pagesAbsent, start - 5..end + 5)

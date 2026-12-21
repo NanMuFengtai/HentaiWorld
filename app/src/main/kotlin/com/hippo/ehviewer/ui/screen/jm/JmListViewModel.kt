@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hippo.ehviewer.jm.JmApi
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import kotlinx.coroutines.launch
 
 /** 禁漫列表页状态：分类、排序、搜索、分页都在这里，跟着导航记录存活。 */
@@ -26,7 +28,7 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     private var page = 0
@@ -52,7 +54,7 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
                     endReached = it.content.isEmpty() || it.content.size < 30 ||
                         (it.total in 1..9999 && items.size >= it.total)
                 }
-                .onFailure { error = it.message ?: it.javaClass.simpleName }
+                .onFailure { error = it.toUiError(it.message ?: it.javaClass.simpleName) }
             loading = false
         }
     }
@@ -69,7 +71,7 @@ class JmListViewModel(initialCategory: String = JmApi.CATEGORY_ALL) : ViewModel(
                     items = items + it.content.filter { item -> seen.add(item.id) }
                     endReached = it.content.isEmpty()
                 }
-                .onFailure { error = it.message ?: it.javaClass.simpleName }
+                .onFailure { error = it.toUiError(it.message ?: it.javaClass.simpleName) }
             loading = false
         }
     }

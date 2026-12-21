@@ -28,7 +28,12 @@ import com.hippo.ehviewer.jm.JmAuth
 import com.hippo.ehviewer.jm.JmFavorites
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
+import com.hippo.ehviewer.ui.common.UiError
 import com.hippo.ehviewer.ui.common.loginErrorNoticeMessage
+import com.hippo.ehviewer.ui.common.rateLimitCountdownLabel
+import com.hippo.ehviewer.ui.common.rateLimitCountdownText
+import com.hippo.ehviewer.ui.common.rememberRateLimitCountdown
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -44,7 +49,18 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
     var password by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var formHint by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<UiError?>(null) }
+    val errorRateLimited = error?.rateLimited == true
+    val errorCountdown = rememberRateLimitCountdown(
+        retryAfterSeconds = error?.retryAfterSeconds,
+        enabled = errorRateLimited,
+    )
+    val loginBlocked = errorRateLimited && errorCountdown.active
+    val countdownLabel = if (loginBlocked) {
+        rateLimitCountdownText(rateLimitCountdownLabel(errorCountdown.remainingSeconds, errorCountdown.approximate))
+    } else {
+        null
+    }
 
     Scaffold(
         topBar = {
@@ -112,8 +128,12 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
             formHint?.let {
                 Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            error?.let { raw ->
-                val notice = loginErrorNoticeMessage(raw)
+            error?.let { failure ->
+                val notice = loginErrorNoticeMessage(
+                    raw = failure.message,
+                    rateLimited = failure.rateLimited,
+                    retryAfterSeconds = failure.retryAfterSeconds,
+                )
                 ErrorNotice(
                     classification = notice.classification,
                     titleText = notice.titleText,
@@ -125,7 +145,7 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
             }
             Button(
                 onClick = {
-                    if (loading) return@Button
+                    if (loading || loginBlocked) return@Button
                     if (username.isBlank() || password.isBlank()) {
                         formHint = "请填账号和密码"
                         error = null
@@ -142,14 +162,14 @@ fun AnimatedVisibilityScope.JmLoginScreen(navigator: DestinationsNavigator) = Sc
                             }
                             .onFailure {
                                 loading = false
-                                error = it.message ?: "登录失败"
+                                error = it.toUiError(it.message ?: "登录失败")
                             }
                     }
                 },
-                enabled = !loading,
+                enabled = !loading && !loginBlocked,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (loading) "登录中…" else "登录")
+                Text(if (loading) "登录中…" else countdownLabel ?: "登录")
             }
             Text(
                 text = "用你自己的禁漫账号登录。账号密码只在这台手機上提交给禁漫，登录后的 cookie 存在本地，App 不會上傳。",

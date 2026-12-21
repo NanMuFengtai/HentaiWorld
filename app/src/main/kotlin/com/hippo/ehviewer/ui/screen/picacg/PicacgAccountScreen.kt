@@ -39,6 +39,9 @@ import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.common.ErrorNotice
 import com.hippo.ehviewer.ui.common.loginErrorNoticeMessage
+import com.hippo.ehviewer.ui.common.rateLimitCountdownLabel
+import com.hippo.ehviewer.ui.common.rateLimitCountdownText
+import com.hippo.ehviewer.ui.common.rememberRateLimitCountdown
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -63,6 +66,17 @@ fun AnimatedVisibilityScope.PicacgAccountScreen(navigator: DestinationsNavigator
     var email by remember(state.email) { mutableStateOf(state.email.orEmpty()) }
     var password by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val errorRateLimited = state.error != null && state.rateLimited
+    val errorCountdown = rememberRateLimitCountdown(
+        retryAfterSeconds = state.retryAfterSeconds,
+        enabled = !state.checking && !state.signedIn && errorRateLimited,
+    )
+    val loginBlocked = errorRateLimited && errorCountdown.active
+    val countdownLabel = if (loginBlocked) {
+        rateLimitCountdownText(rateLimitCountdownLabel(errorCountdown.remainingSeconds, errorCountdown.approximate))
+    } else {
+        null
+    }
 
     LaunchedEffect(Unit) { PicacgRepository.ensureRestored() }
 
@@ -133,19 +147,24 @@ fun AnimatedVisibilityScope.PicacgAccountScreen(navigator: DestinationsNavigator
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
+                        if (loginBlocked || state.checking) return@Button
                         scope.launch {
                             PicacgRepository.login(email.trim(), password)
                             if (PicacgRepository.state.signedIn) password = ""
                         }
                     },
-                    enabled = email.isNotBlank() && password.isNotEmpty(),
+                    enabled = email.isNotBlank() && password.isNotEmpty() && !loginBlocked,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(text = "登录")
+                    Text(text = countdownLabel ?: "登录")
                 }
                 state.error?.let { message ->
                     Spacer(Modifier.height(12.dp))
-                    val notice = loginErrorNoticeMessage(message)
+                    val notice = loginErrorNoticeMessage(
+                        raw = message,
+                        rateLimited = state.rateLimited,
+                        retryAfterSeconds = state.retryAfterSeconds,
+                    )
                     ErrorNotice(
                         classification = notice.classification,
                         titleText = notice.titleText,

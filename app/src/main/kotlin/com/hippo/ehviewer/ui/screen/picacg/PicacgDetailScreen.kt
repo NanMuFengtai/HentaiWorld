@@ -189,19 +189,22 @@ fun AnimatedVisibilityScope.PicacgDetailScreen(
         },
     ) { paddingValues ->
         val detail = vm.detail
+        val error = vm.error
         Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
             when {
                 detail == null && vm.loading -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator() }
-                detail == null && vm.error != null -> Box(
+                detail == null && error != null -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     val switchTitle = detail?.gallery?.title.orEmpty()
                     PageErrorNotice(
-                        raw = vm.error,
+                        raw = error.message,
+                        rateLimited = error.rateLimited,
+                        retryAfterSeconds = error.retryAfterSeconds,
                         onRetry = { vm.load() },
                         onBack = { navigator.popBackStack() },
                         hasSwitchSourceQuery = switchTitle.isNotBlank(),

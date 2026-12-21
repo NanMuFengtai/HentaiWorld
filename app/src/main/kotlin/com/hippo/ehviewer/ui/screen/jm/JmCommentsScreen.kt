@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -39,12 +40,16 @@ import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.jm.JmApi
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.common.PageErrorNotice
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.util.AppLog
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -72,11 +77,13 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
     var loading by remember { mutableStateOf(false) }
     var loadedOnce by remember { mutableStateOf(false) }
     var hasMore by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<UiError?>(null) }
     var apiPage by remember { mutableStateOf(1) }
+    val scope = rememberCoroutineScope()
 
     suspend fun loadMore() {
         if (loading || !hasMore) return
+        if (error?.rateLimited == true) return
         loading = true
         try {
             val batch = mutableListOf<JmApi.JmComment>()
@@ -105,11 +112,17 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
             if (batch.isEmpty()) hasMore = false
             error = null
         } catch (e: Exception) {
-            error = e.message ?: "载入失败"
+            error = e.toUiError(e.message ?: "载入失败")
         } finally {
             loading = false
             loadedOnce = true
         }
+    }
+
+    fun retryLoad() {
+        if (loading) return
+        error = null
+        scope.launch { loadMore() }
     }
 
     LaunchedEffect(args.albumId) {
@@ -148,8 +161,18 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
                 !loadedOnce && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
+                comments.isEmpty() && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
                 error != null && comments.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = error!!, color = MaterialTheme.colorScheme.error)
+                    PageErrorNotice(
+                        raw = error?.message,
+                        rateLimited = error?.rateLimited == true,
+                        retryAfterSeconds = error?.retryAfterSeconds,
+                        onRetry = ::retryLoad,
+                        compact = true,
+                        modifier = Modifier.padding(24.dp),
+                    )
                 }
                 comments.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
@@ -181,10 +204,12 @@ fun AnimatedVisibilityScope.JmCommentsScreen(
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             when {
                                 loading -> CircularProgressIndicator()
-                                error != null -> Text(
-                                    text = error!!,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
+                                error != null -> PageErrorNotice(
+                                    raw = error?.message,
+                                    rateLimited = error?.rateLimited == true,
+                                    retryAfterSeconds = error?.retryAfterSeconds,
+                                    onRetry = ::retryLoad,
+                                    compact = true,
                                 )
                                 hasMore -> Text(
                                     text = stringResource(R.string.jm_comments_load_more),

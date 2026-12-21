@@ -11,6 +11,8 @@ import com.ehviewer.core.source.SourceGalleryDetail
 import com.ehviewer.core.source.SourceQuery
 import com.hippo.ehviewer.hitomi.HitomiRepository
 import com.hippo.ehviewer.hitomi.hitomiErrorText
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.launch
 
@@ -28,7 +30,7 @@ class HitomiDetailViewModel(private val id: String) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     private var started = false
@@ -54,7 +56,7 @@ class HitomiDetailViewModel(private val id: String) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = hitomiErrorText(e)
+                error = e.toUiError(hitomiErrorText(e))
                 AppLog.w(TAG, "detail $id failed", e)
             } finally {
                 loading = false

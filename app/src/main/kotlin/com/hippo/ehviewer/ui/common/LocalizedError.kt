@@ -93,11 +93,47 @@ fun localizedErrorNoticeMessage(
     raw: String?,
     context: ErrorContext = ErrorContext.GENERAL,
     hasOfflineDownloads: Boolean = false,
+    rateLimited: Boolean = false,
+    retryAfterSeconds: Long? = null,
 ): ErrorNoticeMessage {
     val base = ErrorMapper.classifyMessage(raw, context, hasOfflineDownloads)
     val text = raw?.trim().orEmpty()
-    if (text.isEmpty()) return ErrorNoticeMessage(base)
-    val localized = matchLocalizedError(text) ?: return ErrorNoticeMessage(base)
+    val seconds = (retryAfterSeconds ?: base.retryAfterSeconds)?.coerceAtLeast(0L)
+    if (text.isEmpty()) {
+        if (!rateLimited && retryAfterSeconds == null && base.kind != ErrorKind.RATE_LIMITED) {
+            return ErrorNoticeMessage(base)
+        }
+        val classification = if (base.kind == ErrorKind.RATE_LIMITED) {
+            base
+        } else {
+            ErrorMapper.forKind(ErrorKind.RATE_LIMITED, context, hasOfflineDownloads, technicalDetail = base.technicalDetail)
+        }
+        return ErrorNoticeMessage(classification.copy(retryAfterSeconds = seconds))
+    }
+    val localized = matchLocalizedError(text)
+    val localizedRateLimited = rateLimited || retryAfterSeconds != null ||
+        base.kind == ErrorKind.RATE_LIMITED || (localized?.kind == ErrorKind.RATE_LIMITED && context != ErrorContext.IMAGE)
+    if (localizedRateLimited) {
+        val classification = if (localized == null) {
+            if (base.kind == ErrorKind.RATE_LIMITED) {
+                base
+            } else {
+                ErrorMapper.forKind(
+                    ErrorKind.RATE_LIMITED,
+                    context,
+                    hasOfflineDownloads,
+                    technicalDetail = base.technicalDetail ?: text,
+                )
+            }
+        } else {
+            ErrorMapper.forKind(ErrorKind.RATE_LIMITED, context, hasOfflineDownloads, technicalDetail = null)
+        }
+        return ErrorNoticeMessage(
+            classification = classification.copy(retryAfterSeconds = seconds),
+            titleText = if (localized == null) null else text,
+        )
+    }
+    if (localized == null) return ErrorNoticeMessage(base)
     val kind = if (context == ErrorContext.IMAGE) base.kind else localized.kind ?: base.kind
     return ErrorNoticeMessage(
         classification = ErrorMapper.forKind(kind, context, hasOfflineDownloads, technicalDetail = null),
@@ -112,16 +148,21 @@ fun localizedErrorNoticeMessage(
  * - 未识别的技术文本回退到分类标题 + 建议；
  * - 原始错误文本始终放进可折叠的「错误详情」（表单自己的「登录」按钮就是重试入口）。
  */
-fun loginErrorNoticeMessage(raw: String): ErrorNoticeMessage {
+fun loginErrorNoticeMessage(
+    raw: String,
+    rateLimited: Boolean = false,
+    retryAfterSeconds: Long? = null,
+): ErrorNoticeMessage {
     val text = raw.trim().ifEmpty { "登录失败" }
-    val matched = localizedErrorNoticeMessage(text, ErrorContext.GENERAL)
+    val matched = localizedErrorNoticeMessage(
+        raw = text,
+        context = ErrorContext.GENERAL,
+        rateLimited = rateLimited,
+        retryAfterSeconds = retryAfterSeconds,
+    )
     val detail = matched.classification.technicalDetail?.takeIf { it.isNotBlank() } ?: text
     return ErrorNoticeMessage(
-        classification = ErrorMapper.forKind(
-            kind = matched.classification.kind,
-            context = ErrorContext.GENERAL,
-            technicalDetail = detail,
-        ),
+        classification = matched.classification.copy(technicalDetail = detail),
         titleText = matched.titleText,
     )
 }
@@ -132,6 +173,8 @@ fun LocalizedErrorNotice(
     modifier: Modifier = Modifier,
     context: ErrorContext = ErrorContext.GENERAL,
     hasOfflineDownloads: Boolean = false,
+    rateLimited: Boolean = false,
+    retryAfterSeconds: Long? = null,
     actionHandlers: Map<ErrorAction, () -> Unit> = emptyMap(),
     actions: List<ErrorAction>? = null,
     actionLabels: Map<ErrorAction, Int> = emptyMap(),
@@ -140,7 +183,13 @@ fun LocalizedErrorNotice(
     darkBackground: Boolean = false,
     showDetails: Boolean = true,
 ) {
-    val message = localizedErrorNoticeMessage(raw, context, hasOfflineDownloads)
+    val message = localizedErrorNoticeMessage(
+        raw = raw,
+        context = context,
+        hasOfflineDownloads = hasOfflineDownloads,
+        rateLimited = rateLimited,
+        retryAfterSeconds = retryAfterSeconds,
+    )
     ErrorNotice(
         classification = message.classification,
         modifier = modifier,

@@ -37,6 +37,7 @@ import com.hippo.ehviewer.ui.common.ErrorNoticeMessage
 import com.hippo.ehviewer.ui.common.errorLoginHandler
 import com.hippo.ehviewer.ui.common.localizedErrorNoticeMessage
 import com.hippo.ehviewer.ui.common.pageErrorHandlers
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -52,7 +53,12 @@ internal fun isInvalidProgressParams(gid: Long, token: String, page: Int): Boole
  * - 参数无效：用「被玩坏了」作标题、只留返回（不再原样重试死循环）；
  * - 其余错误：按现有人话匹配 / ErrorMapper 分类，并保留原始错误文本作可折叠详情。
  */
-internal fun progressErrorNotice(error: String, invalidParams: Boolean): ErrorNoticeMessage {
+internal fun progressErrorNotice(
+    error: String,
+    invalidParams: Boolean,
+    rateLimited: Boolean = false,
+    retryAfterSeconds: Long? = null,
+): ErrorNoticeMessage {
     if (invalidParams) {
         return ErrorNoticeMessage(
             classification = ErrorClassification(
@@ -65,7 +71,12 @@ internal fun progressErrorNotice(error: String, invalidParams: Boolean): ErrorNo
         )
     }
     val raw = error.trim()
-    val base = localizedErrorNoticeMessage(raw, ErrorContext.GENERAL)
+    val base = localizedErrorNoticeMessage(
+        raw = raw,
+        context = ErrorContext.GENERAL,
+        rateLimited = rateLimited,
+        retryAfterSeconds = retryAfterSeconds,
+    )
     val detail = base.classification.technicalDetail?.takeIf { it.isNotBlank() } ?: raw.takeIf { it.isNotEmpty() }
     return if (detail == base.classification.technicalDetail) {
         base
@@ -100,10 +111,14 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
     val wrong = stringResource(id = R.string.error_something_wrong_happened)
     val invalidParams = isInvalidProgressParams(gid, token, page)
     var error by rememberSaveable { mutableStateOf("") }
+    var errorRateLimited by rememberSaveable { mutableStateOf(false) }
+    var errorRetryAfterSeconds by rememberSaveable { mutableStateOf(-1L) }
     LaunchedEffect(error) {
         if (error.isEmpty()) {
             if (invalidParams) {
                 error = wrong
+                errorRateLimited = false
+                errorRetryAfterSeconds = -1L
             } else {
                 runSuspendCatching {
                     EhEngine.getGalleryToken(gid, token, page)
@@ -113,7 +128,10 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
                         navigate(gid asDstPageTo page with it)
                     }
                 }.onFailure {
-                    error = it.displayString()
+                    val ui = it.toUiError(it.displayString())
+                    error = ui.message
+                    errorRateLimited = ui.rateLimited
+                    errorRetryAfterSeconds = ui.retryAfterSeconds ?: -1L
                 }
             }
         }
@@ -123,7 +141,12 @@ fun AnimatedVisibilityScope.ProgressScreen(gid: Long, token: String, page: Int, 
         contentAlignment = Alignment.Center,
     ) {
         if (error.isNotBlank()) {
-            val notice = progressErrorNotice(error, invalidParams)
+            val notice = progressErrorNotice(
+                error = error,
+                invalidParams = invalidParams,
+                rateLimited = errorRateLimited,
+                retryAfterSeconds = errorRetryAfterSeconds.takeIf { it >= 0L },
+            )
             ErrorNotice(
                 classification = notice.classification,
                 titleText = notice.titleText,

@@ -13,6 +13,8 @@ import com.ehviewer.core.source.SourceTag
 import com.hippo.ehviewer.htmanga.HtmangaRepository
 import com.hippo.ehviewer.htmanga.htmangaErrorText
 import com.hippo.ehviewer.htmanga.mergeCollectionPages
+import com.hippo.ehviewer.ui.common.UiError
+import com.hippo.ehviewer.ui.common.toUiError
 import com.hippo.ehviewer.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -71,7 +73,7 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiError?>(null)
         private set
 
     var hasMore by mutableStateOf(false)
@@ -145,7 +147,7 @@ class HtmangaListViewModel(private val args: HtmangaListArgs) : ViewModel() {
                 throw e
             } catch (e: Throwable) {
                 if (!requestGate.isCurrent(token)) return@launch
-                error = htmangaErrorText(e)
+                error = e.toUiError(htmangaErrorText(e))
                 AppLog.w(TAG, "page $next failed", e)
             } finally {
                 if (requestGate.finish(token)) {

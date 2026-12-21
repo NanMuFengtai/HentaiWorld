@@ -144,6 +144,8 @@ fun GalleryDetailHeaderCard(
 fun GalleryDetailErrorTip(
     error: String,
     onClick: () -> Unit,
+    rateLimited: Boolean = false,
+    retryAfterSeconds: Long? = null,
     onBack: (() -> Unit)? = null,
     onLogin: (() -> Unit)? = null,
     onSwitchSource: (() -> Unit)? = null,
@@ -155,6 +157,8 @@ fun GalleryDetailErrorTip(
     PageErrorNotice(
         raw = error,
         onRetry = onClick,
+        rateLimited = rateLimited,
+        retryAfterSeconds = retryAfterSeconds,
         hasSwitchSourceQuery = onSwitchSource != null,
         onBack = onBack,
         onLogin = onLogin,

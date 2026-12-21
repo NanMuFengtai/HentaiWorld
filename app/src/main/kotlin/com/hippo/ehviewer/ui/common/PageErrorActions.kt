@@ -129,8 +129,16 @@ fun PageErrorNotice(
     loading: Boolean = false,
     actionLabels: Map<ErrorAction, Int> = emptyMap(),
     darkBackground: Boolean = false,
+    /** 由 [UiError] 带来的限流类别/等待秒数；未传时仍可从 E 站封禁原文恢复秒数。 */
+    rateLimited: Boolean = false,
+    retryAfterSeconds: Long? = null,
 ) {
-    val message = localizedErrorNoticeMessage(raw, hasOfflineDownloads = onViewDownloads != null)
+    val message = localizedErrorNoticeMessage(
+        raw = raw,
+        hasOfflineDownloads = onViewDownloads != null,
+        rateLimited = rateLimited,
+        retryAfterSeconds = retryAfterSeconds,
+    )
     ErrorNotice(
         classification = message.classification,
         actionHandlers = pageErrorHandlers(
